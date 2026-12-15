@@ -21,6 +21,7 @@ tidak mengarang jawabannya.
 ## Keputusan kerja (boleh diusulkan berubah, catat bila berubah)
 
 - Login sementara memakai **dummy auth** selama tahap pengembangan awal (atas arahan pemilik) agar pembangunan UI & alur fitur bisa berjalan lebih cepat sebelum integrasi autentikasi produksi.
+- Socket lingkaran ujung kedua pada navbar notch diisi tombol **Akun / Login Dummy** (berpasangan simetris dengan toggle tema Obsidian/Braun).
 - Rumus skor urgensi awal (`docs/04`), dikalibrasi setelah data nyata.
 - Kategori awal 9 item (`docs/04`).
 

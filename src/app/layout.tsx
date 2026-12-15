@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import { Archivo, IBM_Plex_Mono } from 'next/font/google';
+import { AppShell } from '@/components/nav/AppShell';
 import { DEFAULT_THEME, THEME_BG_COLORS, THEME_INIT_SCRIPT } from '@/lib/theme';
 import '@/styles/tokens.css';
 import '@/styles/base.css';
@@ -45,7 +46,9 @@ export default function RootLayout({
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
-      <body>{children}</body>
+      <body>
+        <AppShell>{children}</AppShell>
+      </body>
     </html>
   );
 }

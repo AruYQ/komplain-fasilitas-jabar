@@ -1,0 +1,76 @@
+.voteColumn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35rem;
+  flex-shrink: 0;
+}
+
+.socket {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  padding: 4px;
+  display: grid;
+  place-items: center;
+  background-color: var(--well);
+  box-shadow: var(--icon-well);
+  transition:
+    box-shadow 220ms var(--ease-out),
+    background-color 220ms var(--ease-out);
+}
+
+.socketActive {
+  box-shadow: var(--icon-well-deep);
+}
+
+/* Same circle geometry; active state shifts tone, never shape */
+.disc {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background-color: var(--surface);
+  color: var(--secondary);
+  box-shadow: var(--btn-shadow);
+  transition:
+    transform 160ms var(--ease-out),
+    background-color 200ms var(--ease-out),
+    color 200ms var(--ease-out),
+    box-shadow 200ms var(--ease-out);
+}
+
+@media (hover: hover) {
+  .disc:hover {
+    background-color: var(--surface-hover);
+    color: var(--text);
+    transform: translateY(-1px);
+  }
+}
+
+.disc:active {
+  transform: scale(0.93);
+  box-shadow: var(--pressed);
+}
+
+.discActive {
+  background-color: var(--well);
+  color: var(--accent);
+  box-shadow: var(--pressed);
+}
+
+.chevron {
+  width: 17px;
+  height: 17px;
+}
+
+.count {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--secondary);
+}
+
+.countActive {
+  color: var(--accent);
+}

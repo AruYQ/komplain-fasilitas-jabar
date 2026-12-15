@@ -1,30 +1,31 @@
 'use client';
 
 import { toggleTheme, useTheme } from '@/lib/theme-store';
+import socketStyles from './nav/CircularSocket.module.css';
 import styles from './ThemeToggle.module.css';
 
 interface ThemeToggleProps {
   showLabel?: boolean;
+  socketTestId?: string;
 }
 
-export function ThemeToggle({ showLabel = false }: ThemeToggleProps) {
+export function ThemeToggle({ showLabel = false, socketTestId }: ThemeToggleProps) {
   const theme = useTheme();
   const isBraun = theme === 'braun';
   const nextThemeLabel = isBraun ? 'Obsidian (gelap)' : 'Braun (terang)';
 
   return (
     <div className={styles.wrapper}>
-      <div className={styles.socket}>
+      <div className={socketStyles.socket} data-testid={socketTestId}>
         <button
           type="button"
-          className={styles.disc}
+          className={socketStyles.disc}
           onClick={toggleTheme}
           aria-label={`Ganti tema ke ${nextThemeLabel}`}
           aria-pressed={isBraun}
           title={`Tema aktif: ${isBraun ? 'Braun' : 'Obsidian'} — klik untuk ganti`}
         >
           <span className={styles.iconStack} aria-hidden="true">
-            {/* Moon icon (Obsidian) */}
             <svg
               className={`${styles.icon} ${!isBraun ? styles.iconActive : styles.iconHidden}`}
               viewBox="0 0 24 24"
@@ -37,7 +38,6 @@ export function ThemeToggle({ showLabel = false }: ThemeToggleProps) {
               <path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11Z" />
             </svg>
 
-            {/* Sun icon (Braun) */}
             <svg
               className={`${styles.icon} ${isBraun ? styles.iconActive : styles.iconHidden}`}
               viewBox="0 0 24 24"

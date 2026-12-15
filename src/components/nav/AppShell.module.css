@@ -1,0 +1,21 @@
+.shell {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+
+.main {
+  flex: 1;
+  padding: clamp(1.35rem, 3.5vw, 2.75rem) clamp(0.95rem, 3.5vw, 2rem)
+    calc(6.75rem + env(safe-area-inset-bottom));
+  display: flex;
+  justify-content: center;
+}
+
+.container {
+  width: 100%;
+  max-width: 920px;
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}

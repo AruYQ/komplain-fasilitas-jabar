@@ -1,0 +1,191 @@
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 1.45rem;
+}
+
+.header {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.title {
+  margin: 0;
+  font-size: clamp(1.6rem, 3.4vw, 2.1rem);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--text);
+}
+
+.subtitle {
+  margin: 0;
+  max-width: 62ch;
+  font-size: 0.95rem;
+  color: var(--secondary);
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  gap: 1.25rem;
+  align-items: start;
+}
+
+.stageCard,
+.rankCard {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.stageHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.sectionTitle {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.monoHint {
+  font-size: 0.76rem;
+  color: var(--secondary);
+}
+
+.tileStage {
+  padding: 1.5rem 1rem 1.15rem;
+}
+
+.tileGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.2rem 0.9rem;
+  align-items: end;
+}
+
+.tileSlot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.tileBar {
+  width: 58px;
+  border-radius: 12px 12px 10px 10px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 0.35rem;
+  background-color: var(--surface);
+  box-shadow: var(--raised);
+  transform: perspective(480px) rotateX(10deg);
+  transition: transform 220ms var(--ease-out);
+}
+
+.tileBar:hover {
+  transform: perspective(480px) rotateX(10deg) translateY(-3px);
+}
+
+.toneHigh {
+  color: var(--accent);
+}
+
+.toneMedium {
+  color: var(--text);
+}
+
+.toneLow {
+  color: var(--secondary);
+}
+
+.toneEmpty {
+  background-color: var(--well);
+  box-shadow: var(--inset);
+  color: var(--secondary);
+}
+
+.tileCount {
+  font-size: 0.76rem;
+  font-weight: 600;
+}
+
+.tileName {
+  font-size: 0.72rem;
+  color: var(--secondary);
+  text-align: center;
+}
+
+.stageNote {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--secondary);
+}
+
+.rankIntro {
+  margin: 0;
+  font-size: 0.87rem;
+  color: var(--secondary);
+}
+
+.rankList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.rankItem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.75rem 0.95rem;
+  border-radius: 14px;
+  background-color: var(--well);
+  box-shadow: var(--inset);
+  transition:
+    background-color 180ms var(--ease-out),
+    box-shadow 180ms var(--ease-out);
+}
+
+@media (hover: hover) {
+  .rankItem:hover {
+    background-color: var(--surface-hover);
+    box-shadow: var(--btn-shadow);
+  }
+}
+
+.rankName {
+  display: block;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.rankCat {
+  display: block;
+  font-size: 0.73rem;
+  color: var(--secondary);
+}
+
+.rankMetric {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--accent);
+  white-space: nowrap;
+}
+
+@media (max-width: 820px) {
+  .layout {
+    grid-template-columns: 1fr;
+  }
+}

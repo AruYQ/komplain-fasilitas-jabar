@@ -27,12 +27,12 @@ benar di kedua tema, desktop dan mobile."
 ## Fase 1 — Kerangka UI & design system
 
 - [ ] Navbar notch bawah simetris (Beranda/Peta/Statistik/Lapor),
-      socket toggle lingkaran identik, spring terpadu, spam-klik aman
+      socket toggle lingkaran identik, spring terpadu, spam-klik aman *(implementasi selesai & lolos build, menunggu pengukuran DOM + verifikasi render browser)*
 - [ ] Komponen dasar: kartu morphism, baris laporan, vote disc cekung,
-      chip kategori/status, tombol, input well, tooltip, toast
-- [ ] Halaman kerangka 4 section dengan data contoh statis (dilabeli contoh)
-- [ ] Mobile: top bar + drawer, notch bottom bar simetris
-- [ ] Audit kontras AA kedua tema; fokus keyboard terlihat
+      chip kategori/status, tombol, input well, tooltip, toast *(implementasi selesai, menunggu verifikasi render browser)*
+- [ ] Halaman kerangka 4 section dengan data contoh statis (dilabeli contoh) *(rute `/`, `/peta`, `/statistik`, `/lapor` ter-build, menunggu verifikasi render browser)*
+- [ ] Mobile: top bar + drawer, notch bottom bar simetris *(implementasi selesai, menunggu verifikasi mobile browser)*
+- [ ] Audit kontras AA kedua tema; fokus keyboard terlihat *(token & focus-visible terpasang, menunggu verifikasi render browser)*
 
 Prompt: "Kerjakan Fase 1: bangun design system dan navbar notch sesuai
 docs/02. Tunjukkan render desktop+mobile kedua tema dan buktikan simetri
