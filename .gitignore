@@ -1,0 +1,17 @@
+# dependencies
+node_modules/
+
+# env & secrets — never commit
+.env
+.env.local
+.env.*.local
+
+# build output
+.next/
+dist/
+build/
+out/
+
+# misc
+.DS_Store
+*.log
