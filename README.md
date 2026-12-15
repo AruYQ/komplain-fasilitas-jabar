@@ -15,8 +15,30 @@ seberapa cepat masalahnya selesai.
 
 ## Status
 
-Tahap perencanaan. Repo ini berisi dokumen arah pengembangan; kode aplikasi
-dibangun di **Antigravity** mengikuti dokumen-dokumen di bawah ini.
+**Fase 0 (Setup proyek)** — kerangka Next.js App Router + TypeScript strict + token desain Obsidian/Braun siap dijalankan lokal. Pengembangan berjalan bertahap mengikuti `docs/05-ROADMAP-TASKS.md` dan `docs/08-EXECUTION-PLAN.md`.
+
+## Menjalankan Secara Lokal
+
+Prasyarat: Node.js 20+ dan npm.
+
+```bash
+npm install
+cp .env.example .env.local
+npm run dev
+```
+
+Buka `http://localhost:3000`.
+
+Perintah kualitas kode:
+
+```bash
+npm run typecheck
+npm run lint
+npm run format:check
+npm run build
+```
+
+> Catatan: Jangan pernah men-commit `.env.local` ke Git. Untuk deploy ke Vercel, hubungkan repo GitHub ini ke proyek Vercel dengan preset Next.js (environment variable bisa ditambahkan mulai Fase 2 saat Supabase aktif).
 
 ## Dokumen
 

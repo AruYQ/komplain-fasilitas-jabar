@@ -13,11 +13,11 @@ satu fase tidak dikerjakan dua orang di file yang sama tanpa koordinasi.
 
 ## Fase 0 — Setup proyek
 
-- [ ] Konfirmasi stack final (catat di `docs/07`)
-- [ ] Scaffold Next.js + TypeScript strict, ESLint, Prettier
-- [ ] Salin `design/tokens.css` ke `src/styles/`, font Archivo + IBM Plex Mono
-- [ ] Toggle tema Obsidian/Braun tanpa kedip, lantai background terkunci
-- [ ] `.env.example`, `.gitignore`, README cara menjalankan lokal
+- [x] Konfirmasi stack final (catat di `docs/07`)
+- [x] Scaffold Next.js + TypeScript strict, ESLint, Prettier
+- [x] Salin `design/tokens.css` ke `src/styles/`, font Archivo + IBM Plex Mono
+- [ ] Toggle tema Obsidian/Braun tanpa kedip, lantai background terkunci *(kode siap & lolos build, menunggu verifikasi render browser)*
+- [x] `.env.example`, `.gitignore`, README cara menjalankan lokal
 - [ ] Deploy kosong ke Vercel dari GitHub (pipeline terbukti jalan)
 
 Prompt: "Baca AGENTS.md dan docs/. Kerjakan Fase 0 roadmap: scaffold

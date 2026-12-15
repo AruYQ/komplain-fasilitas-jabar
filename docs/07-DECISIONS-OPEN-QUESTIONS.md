@@ -16,10 +16,11 @@ tidak mengarang jawabannya.
 | 2026-12-15 | Data contoh wajib dilabeli; daerah kosong = "belum ada data" | Statistik tidak boleh menipu |
 | 2026-12-15 | Pengembangan di Antigravity, repo ini sumber arahnya | Pilihan pemilik |
 | 2026-12-15 | Repo private selama pengembangan | Belum rilis; kolaborator ditambah manual |
+| 2026-12-15 | Stack final: Next.js (App Router) + TypeScript strict + CSS Custom Properties (`design/tokens.css`) + Supabase + Vercel | Dikonfirmasi pemilik pada Fase 0; SSR untuk halaman publik/statistik, gratis untuk mulai, satu codebase |
 
 ## Keputusan kerja (boleh diusulkan berubah, catat bila berubah)
 
-- Stack rekomendasi Next.js + TypeScript + Supabase + Vercel (`docs/03`).
+- Login sementara memakai **dummy auth** selama tahap pengembangan awal (atas arahan pemilik) agar pembangunan UI & alur fitur bisa berjalan lebih cepat sebelum integrasi autentikasi produksi.
 - Rumus skor urgensi awal (`docs/04`), dikalibrasi setelah data nyata.
 - Kategori awal 9 item (`docs/04`).
 
@@ -27,7 +28,7 @@ tidak mengarang jawabannya.
 
 1. **Nama produk final** — kandidat arah: LaporJabar, Suara Jabar, atau
    nama yang lebih khas. Nama repo saat ini nama kerja.
-2. **Metode login** — email+password, Google, atau magic link?
+2. **Metode login produksi** — email+password, Google, atau magic link? *(Catatan: untuk pengembangan awal disepakati memakai login dummy sementara.)*
 3. **Lapor tanpa akun** — boleh anonim dengan moderasi ketat, atau wajib login?
 4. **Foto wajib atau opsional** pada laporan?
 5. **Domain** — subdomain gratis dulu atau beli domain sejak MVP?
