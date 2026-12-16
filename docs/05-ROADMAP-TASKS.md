@@ -40,11 +40,11 @@ navbar dengan pengukuran, bukan perkiraan."
 
 ## Fase 2 — Database & auth
 
-- [ ] Proyek Supabase; migrasi skema sesuai `docs/03`
-- [ ] Seed 27 regions + kategori (`docs/04`)
-- [ ] RLS di semua tabel + uji aturan akses (publik/user/moderator)
-- [ ] Auth (metode sesuai keputusan di `docs/07`), profil, peran
-- [ ] Storage foto + kebijakan ukuran/tipe + hapus EXIF
+- [ ] Proyek Supabase; migrasi skema sesuai `docs/03` *(file SQL `0001_initial_schema.sql` selesai & teruji lokal, menunggu koneksi proyek Supabase via `.env.local`)*
+- [ ] Seed 27 regions + kategori (`docs/04`) *(file SQL `0003_seed_regions_categories.sql` & `seed.sql` selesai, menunggu eksekusi ke instance Supabase)*
+- [ ] RLS di semua tabel + uji aturan akses (publik/user/moderator) *(kebijakan RLS di `0002_rls_and_storage.sql` + skrip uji `supabase/tests/verify_rls.sql` selesai, menunggu uji di DB Supabase hidup)*
+- [x] Auth (mode dummy sementara sesuai arahan pemilik & `docs/07`), profil, peran *(sinkronisasi cookie + `localStorage` + `getServerSession` + client SSR Supabase siap)*
+- [x] Storage foto + kebijakan ukuran/tipe + hapus EXIF *(pipeline `/api/upload` + `sharp` strip EXIF/GPS + validasi magic bytes teruji 8/8 di Vitest; policy bucket di `0002_rls_and_storage.sql`)*
 
 Prompt: "Kerjakan Fase 2: skema database, RLS, auth, dan seed wilayah.
 Uji bahwa pengguna biasa tidak bisa mengubah laporan orang lain dan

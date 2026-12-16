@@ -1,52 +1,13 @@
 'use client';
 
 import { useSyncExternalStore } from 'react';
+import { DUMMY_PERSONAS, type DummyRole, type DummyUser } from './dummy-personas';
+import { DUMMY_AUTH_COOKIE_NAME, findDummyPersonaById } from './dummy-personas-utils';
 
-export type DummyRole = 'user' | 'moderator' | 'admin';
+export { DUMMY_PERSONAS, type DummyRole, type DummyUser };
 
-export interface DummyUser {
-  id: string;
-  username: string;
-  displayName: string;
-  initials: string;
-  role: DummyRole;
-  regionHint: string;
-}
-
-export const DUMMY_PERSONAS: readonly DummyUser[] = [
-  {
-    id: 'dummy-warga-1',
-    username: 'raka.bandung',
-    displayName: 'Raka Pratama',
-    initials: 'RP',
-    role: 'user',
-    regionHint: 'Kota Bandung',
-  },
-  {
-    id: 'dummy-warga-2',
-    username: 'siti.bekasi',
-    displayName: 'Siti Nurhaliza',
-    initials: 'SN',
-    role: 'user',
-    regionHint: 'Kota Bekasi',
-  },
-  {
-    id: 'dummy-mod-1',
-    username: 'mod.jabar',
-    displayName: 'Moderator Jabar',
-    initials: 'MJ',
-    role: 'moderator',
-    regionHint: 'Jawa Barat',
-  },
-] as const;
-
-const STORAGE_KEY = 'kfj-dummy-user-id';
+const STORAGE_KEY = DUMMY_AUTH_COOKIE_NAME;
 const AUTH_CHANGE_EVENT = 'kfj-dummy-auth-change';
-
-function resolveUser(id: string | null): DummyUser | null {
-  if (!id) return null;
-  return DUMMY_PERSONAS.find((persona) => persona.id === id) ?? null;
-}
 
 function getClientUserId(): string | null {
   if (typeof window === 'undefined') return null;
@@ -66,11 +27,13 @@ export function setDummyUser(userId: string | null): void {
   try {
     if (userId) {
       localStorage.setItem(STORAGE_KEY, userId);
+      document.cookie = `${DUMMY_AUTH_COOKIE_NAME}=${encodeURIComponent(userId)}; Path=/; Max-Age=2592000; SameSite=Lax`;
     } else {
       localStorage.removeItem(STORAGE_KEY);
+      document.cookie = `${DUMMY_AUTH_COOKIE_NAME}=; Path=/; Max-Age=0; SameSite=Lax`;
     }
   } catch {
-    // Ignore storage restriction
+    // Ignore storage or cookie restriction
   }
   window.dispatchEvent(new Event(AUTH_CHANGE_EVENT));
 }
@@ -90,5 +53,5 @@ function subscribeAuth(onStoreChange: () => void): () => void {
 
 export function useDummyUser(): DummyUser | null {
   const userId = useSyncExternalStore(subscribeAuth, getClientUserId, getServerUserId);
-  return resolveUser(userId);
+  return findDummyPersonaById(userId);
 }

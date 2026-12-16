@@ -18,3 +18,4 @@ out/
 *.log
 *.tsbuildinfo
 next-env.d.ts
+.local-dev/
