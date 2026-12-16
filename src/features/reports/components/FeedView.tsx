@@ -2,8 +2,9 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useTransition } from 'react';
 import { Button, EmptyState } from '@/components/ui/Primitives';
+import { FeedCardSkeleton, FeedListSkeleton } from '@/components/ui/Skeleton';
 import type { FeedQueryResult, FeedSortMode, ReportFeedItem } from '@/features/reports/types';
 import {
   FACILITY_CATEGORIES,
@@ -37,6 +38,18 @@ const SHORT_CATEGORY_LABELS: Record<CategorySlug, { id: string; en: string }> = 
   lainnya: { id: 'Lainnya', en: 'Other' },
 };
 
+const CATEGORY_DOT_CLASSES: Record<CategorySlug, string | undefined> = {
+  'jalan-trotoar': styles.catJalan,
+  'lampu-jalan': styles.catLampu,
+  'drainase-banjir': styles.catDrainase,
+  sampah: styles.catSampah,
+  'air-bersih': styles.catAir,
+  transportasi: styles.catTransportasi,
+  'ruang-publik': styles.catRuangPublik,
+  'layanan-publik': styles.catLayanan,
+  lainnya: styles.catLainnya,
+};
+
 const STATUS_CYCLE = ['all', 'active', 'selesai'] as const;
 
 function getNextStatus(current: string): string {
@@ -57,6 +70,7 @@ export function FeedView({
   const router = useRouter();
   const prefs = usePreferences();
   const { locale, t } = useI18n();
+  const [isPending, startTransition] = useTransition();
 
   const feedKey = `${currentSort}|${currentCategory}|${currentRegion}|${currentStatus}|${currentQuery}|${lockedRegionSlug ?? ''}`;
   const [pagination, setPagination] = useState<{
@@ -104,6 +118,11 @@ export function FeedView({
     (item) => prefs.showSeedInFeed || !item.isSeed,
   );
 
+  const photoPosts = combinedItems.filter((item) => Boolean(item.primaryPhoto));
+  const showTrendingCarousel =
+    !lockedRegionSlug && !currentQuery && currentCategory === 'all' && photoPosts.length >= 3;
+  const trendingItems = showTrendingCarousel ? photoPosts.slice(0, 4) : [];
+
   const pushFilterUrl = (overrides: Record<string, string | undefined>) => {
     const params = new URLSearchParams();
     const nextSort = overrides.sort ?? currentSort;
@@ -120,7 +139,10 @@ export function FeedView({
 
     const basePath = lockedRegionSlug ? `/daerah/${lockedRegionSlug}` : '/';
     const qs = params.toString();
-    router.push(qs ? `${basePath}?${qs}` : basePath);
+    const targetUrl = qs ? `${basePath}?${qs}` : basePath;
+    startTransition(() => {
+      router.push(targetUrl);
+    });
   };
 
   const handleLoadMore = async () => {
@@ -182,8 +204,75 @@ export function FeedView({
         ? styles.statusDotAll
         : styles.statusDotActive;
 
+  const trendingHeadingLabel = locale === 'en' ? 'Trending in West Java' : 'Trending di Jawa Barat';
+
   return (
-    <div className={styles.stack}>
+    <div className={styles.stack} aria-busy={isPending}>
+      {showTrendingCarousel ? (
+        <section className={styles.trendingSection} aria-label={trendingHeadingLabel}>
+          <div className={styles.trendingHeader}>
+            <h2 className={styles.trendingHeading}>
+              <svg
+                viewBox="0 0 24 24"
+                width="16"
+                height="16"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className={styles.trendingIcon}
+                aria-hidden="true"
+              >
+                <path d="M12 2c.5 3.5-1.5 5.5-3 7.5C7.6 11.4 7 13 7 15a5 5 0 0 0 10 0c0-2.7-1.4-4.8-2.5-6.2-.4 1.6-1.4 2.5-2.5 2.7.8-2.6.8-5.9 0-9.5Z" />
+              </svg>
+              <span>{trendingHeadingLabel}</span>
+            </h2>
+          </div>
+
+          <div className={styles.trendingRail}>
+            {trendingItems.map((item) => {
+              const photo = item.primaryPhoto;
+              if (!photo) return null;
+              return (
+                <Link
+                  key={item.id}
+                  href={`/laporan/${item.id}`}
+                  className={styles.trendingCard}
+                  style={
+                    photo.blurDataUrl
+                      ? {
+                          backgroundImage: `url(${photo.blurDataUrl})`,
+                          backgroundSize: 'cover',
+                          backgroundPosition: 'center',
+                        }
+                      : undefined
+                  }
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={photo.thumbPath}
+                    alt={item.title}
+                    className={styles.trendingImg}
+                    loading="eager"
+                    decoding="async"
+                  />
+                  <span className={styles.trendingOverlay} aria-hidden="true" />
+                  <div className={styles.trendingTopRow}>
+                    <span className={styles.trendingRegionPill}>{item.regionDisplayName}</span>
+                    <span className={`${styles.trendingVotePill} mono`}>
+                      <span aria-hidden="true">▲</span>
+                      <span>{item.voteCount}</span>
+                    </span>
+                  </div>
+                  <p className={styles.trendingTitle}>{item.title}</p>
+                </Link>
+              );
+            })}
+          </div>
+        </section>
+      ) : null}
+
       <div className={styles.chrome}>
         {/* YouTube-style horizontal scrollable Category Chip Rail */}
         <div className={styles.chipRail} role="group" aria-label={t.nav.categories}>
@@ -206,7 +295,11 @@ export function FeedView({
                 title={t.categories[cat.slug]}
                 onClick={() => pushFilterUrl({ kategori: active ? 'all' : cat.slug })}
               >
-                {SHORT_CATEGORY_LABELS[cat.slug][locale]}
+                <span
+                  className={`${styles.chipDot} ${CATEGORY_DOT_CLASSES[cat.slug] ?? styles.catLainnya}`}
+                  aria-hidden="true"
+                />
+                <span>{SHORT_CATEGORY_LABELS[cat.slug][locale]}</span>
               </button>
             );
           })}
@@ -397,18 +490,29 @@ export function FeedView({
         ) : null}
       </div>
 
-      {combinedItems.length > 0 ? (
+      {isPending ? (
+        <FeedListSkeleton count={4} />
+      ) : combinedItems.length > 0 ? (
         <>
           <div className={styles.list}>
             {combinedItems.map((report) => (
               <ReportPostCard key={report.id} report={report} density={prefs.density} />
             ))}
+            {loadingMore ? (
+              <div
+                role="status"
+                aria-label={locale === 'en' ? 'Loading more reports' : 'Memuat laporan lainnya'}
+              >
+                <FeedCardSkeleton />
+                <FeedCardSkeleton />
+              </div>
+            ) : null}
           </div>
 
           {hasMore ? (
             <div className={styles.loadMoreRow}>
               <Button variant="secondary" onClick={handleLoadMore} disabled={loadingMore}>
-                {loadingMore ? '...' : t.feed.loadMore}
+                {loadingMore ? (locale === 'en' ? 'Loading...' : 'Memuat...') : t.feed.loadMore}
               </Button>
             </div>
           ) : null}

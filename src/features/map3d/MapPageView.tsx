@@ -18,7 +18,7 @@ export interface MapPageViewProps {
 
 export function MapPageView({ realRegions, withSeedRegions, realTotal }: MapPageViewProps) {
   const { locale, t } = useI18n();
-  // Default to real data when real reports exist; allow explicit toggle for demo preview
+  // Default to seed preview when no real reports exist yet so the 3D relief map is immediately vivid
   const [includeSeed, setIncludeSeed] = useState(realTotal === 0);
   const [selectedSlug, setSelectedSlug] = useState<string | null>(null);
 
@@ -39,12 +39,20 @@ export function MapPageView({ realRegions, withSeedRegions, realTotal }: MapPage
     [activeRegions],
   );
 
+  const regionsWithDataCount = useMemo(
+    () => activeRegions.filter((r) => r.totalReports > 0).length,
+    [activeRegions],
+  );
+
   return (
     <div className={styles.stack}>
       <header className={styles.headerRow}>
-        <div className={styles.titleGroup}>
-          <h1 className={styles.title}>{t.map.miniTitle}</h1>
-          {includeSeed ? <SeedBadge label={t.feed.seedBadge} /> : null}
+        <div className={styles.titleBlock}>
+          <div className={styles.titleGroup}>
+            <h1 className={styles.title}>{t.map.pageTitle}</h1>
+            {includeSeed ? <SeedBadge label={t.feed.seedBadge} /> : null}
+          </div>
+          <p className={styles.subtitle}>{t.map.pageSubtitle}</p>
         </div>
 
         <div className={styles.segmented} role="group" aria-label={t.map.includeSeedToggle}>
@@ -76,14 +84,20 @@ export function MapPageView({ realRegions, withSeedRegions, realTotal }: MapPage
       </SectionErrorBoundary>
 
       <section className={styles.rankSection} aria-label={t.nav.allRegions}>
-        <h2 className={styles.sectionHeading}>
-          {locale === 'en' ? '27 West Java Regions' : '27 Kabupaten & Kota'}
-        </h2>
+        <div className={styles.sectionHeader}>
+          <h2 className={styles.sectionHeading}>
+            {locale === 'en' ? '27 West Java Regions' : '27 Kabupaten & Kota'}
+          </h2>
+          <span className={`${styles.coverageMeta} mono`}>
+            {regionsWithDataCount}/27 {locale === 'en' ? 'with reports' : 'berlaporan'}
+          </span>
+        </div>
 
         <ol className={styles.rankList}>
           {rankedRegions.map((reg, idx) => {
             const isEmpty = reg.totalReports === 0;
             const isResolvedOnly = !isEmpty && reg.activeReports === 0;
+            const isSelected = selectedSlug === reg.regionSlug;
             const barWidth = isEmpty
               ? 0
               : isResolvedOnly
@@ -94,7 +108,9 @@ export function MapPageView({ realRegions, withSeedRegions, realTotal }: MapPage
               <li key={reg.regionSlug} className={styles.rankItem}>
                 <Link
                   href={`/daerah/${reg.regionSlug}`}
-                  className={`${styles.rankRow} ${isEmpty ? styles.rankRowEmpty : ''}`}
+                  className={`${styles.rankRow} ${isEmpty ? styles.rankRowEmpty : ''} ${
+                    isSelected ? styles.rankRowSelected : ''
+                  }`}
                   onMouseEnter={() => setSelectedSlug(reg.regionSlug)}
                   onMouseLeave={() => setSelectedSlug(null)}
                   onFocus={() => setSelectedSlug(reg.regionSlug)}
@@ -117,9 +133,11 @@ export function MapPageView({ realRegions, withSeedRegions, realTotal }: MapPage
                         className={`${styles.barFill} ${
                           isResolvedOnly
                             ? styles.barResolved
-                            : reg.normalizedUrgency >= 0.6
+                            : reg.normalizedUrgency >= 0.65
                               ? styles.barHigh
-                              : styles.barMedium
+                              : reg.normalizedUrgency >= 0.3
+                                ? styles.barCoral
+                                : styles.barMedium
                         }`}
                         style={{ width: `${barWidth}%` }}
                       />
@@ -131,7 +149,9 @@ export function MapPageView({ realRegions, withSeedRegions, realTotal }: MapPage
                       <span className={`${styles.numMuted} mono`}>{t.map.noDataLabel}</span>
                     ) : (
                       <>
-                        <span className={`${styles.numActive} mono`}>
+                        <span
+                          className={`${isResolvedOnly ? styles.numResolved : styles.numActive} mono`}
+                        >
                           {reg.activeReports} {locale === 'en' ? 'active' : 'aktif'}
                         </span>
                         <span className={`${styles.numSub} mono`}>

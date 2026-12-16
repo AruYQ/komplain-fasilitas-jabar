@@ -12,7 +12,7 @@ tidak mengarang jawabannya.
 | 2026-12-16 | Rombak total ke gaya **Reddit-Civic Modern** (3-kolom desktop + bottom bar mobile, Light & Dark WCAG AA, loading nyata + safety nets), menggantikan gaya `iciclee.cv` morphism + bottom notch | Arahan pemilik agar lebih akrab seperti Reddit, cepat dipindai, responsif, dan optimal menjelang deadline 17 Des 2026 |
 | 2026-12-16 | Dukungan ganti bahasa (**Bahasa Indonesia** default + **English**) dan halaman **Pengaturan Akun** (`/pengaturan`) | Arahan pemilik untuk aksesibilitas dan personalisasi pengguna |
 | 2026-12-16 | Metode login produksi ditetapkan **Google OAuth (via Supabase)**; tahap pengembangan/demo awal memakai **Dummy Auth + data lokal persisten** | Arahan pemilik agar alur end-to-end berjalan cepat dan siap beralih ke Google OAuth saat kredensial Supabase dipasang |
-| 2026-12-15 | Peta = tile map isometrik 3D khusus 27 kab/kota Jawa Barat, bukan choropleth batas asli | Ringan, terbaca sekilas, indikator jelas |
+| 2026-12-16 | Peta = **Peta 3D ekstrusi poligon geografis asli 27 kab/kota Jawa Barat** (TopoJSON batas resmi BPS disederhanakan, 55 KB, ringan tanpa library 3D berat) | Arahan pemilik agar siluet peta langsung mirip peta Jawa Barat sesungguhnya dengan tinggi = laporan aktif dan warna = urgensi |
 | 2026-12-15 | Tinggi balok = laporan aktif; warna = urgensi | Indikator utama terbaca tanpa legenda rumit |
 | 2026-12-15 | Status "selesai" = klaim komunitas berbukti foto, dinyatakan jujur di UI | Belum ada kerja sama instansi |
 | 2026-12-15 | Data contoh wajib dilabeli; daerah kosong = "belum ada data" | Statistik tidak boleh menipu |

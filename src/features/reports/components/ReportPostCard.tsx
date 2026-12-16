@@ -1,8 +1,10 @@
 'use client';
 
 import Link from 'next/link';
+import { useEffect, useRef, useState } from 'react';
 import { SeedBadge, StatusBadge } from '@/components/ui/Primitives';
 import type { ReportFeedItem } from '@/features/reports/types';
+import type { CategorySlug } from '@/lib/constants';
 import { formatRelativeTime } from '@/lib/format';
 import type { Locale } from '@/lib/i18n';
 import { useI18n, type FeedDensity } from '@/lib/preferences-store';
@@ -61,6 +63,18 @@ const AVATAR_TONES = [
   styles.avatarTone3,
 ] as const;
 
+const CATEGORY_DOT_CLASSES: Record<CategorySlug, string | undefined> = {
+  'jalan-trotoar': styles.catJalan,
+  'lampu-jalan': styles.catLampu,
+  'drainase-banjir': styles.catDrainase,
+  sampah: styles.catSampah,
+  'air-bersih': styles.catAir,
+  transportasi: styles.catTransportasi,
+  'ruang-publik': styles.catRuangPublik,
+  'layanan-publik': styles.catLayanan,
+  lainnya: styles.catLainnya,
+};
+
 export function ReportPostCard({ report, density }: ReportPostCardProps) {
   const { locale, t } = useI18n();
   const isCompact = density === 'compact';
@@ -68,9 +82,28 @@ export function ReportPostCard({ report, density }: ReportPostCardProps) {
   const fullTime = formatRelativeTime(report.createdAt, locale);
   const monogram = getRegionMonogram(report.regionDisplayName);
   const toneClass = AVATAR_TONES[getAvatarToneIndex(report.regionSlug)];
+  const categoryDotClass = CATEGORY_DOT_CLASSES[report.categorySlug] ?? styles.catLainnya;
   const locationContext = report.districtName
     ? `Kec. ${report.districtName}`
     : report.locationLabel;
+
+  const imgSrc = report.primaryPhoto
+    ? isCompact
+      ? report.primaryPhoto.thumbPath
+      : report.primaryPhoto.storagePath
+    : null;
+  const imgRef = useRef<HTMLImageElement | null>(null);
+  const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
+  const imgLoaded = imgSrc !== null && loadedSrc === imgSrc;
+
+  useEffect(() => {
+    const img = imgRef.current;
+    if (!img || !imgSrc) return;
+    if (img.complete && img.naturalWidth > 0) {
+      const frame = window.requestAnimationFrame(() => setLoadedSrc(imgSrc));
+      return () => window.cancelAnimationFrame(frame);
+    }
+  }, [imgSrc]);
 
   const handleShare = async (event: React.MouseEvent) => {
     event.preventDefault();
@@ -83,6 +116,8 @@ export function ReportPostCard({ report, density }: ReportPostCardProps) {
       pushToast(url);
     }
   };
+
+  const isResolved = report.status === 'selesai';
 
   return (
     <article className={styles.row} aria-labelledby={`post-title-${report.id}`}>
@@ -118,8 +153,11 @@ export function ReportPostCard({ report, density }: ReportPostCardProps) {
               </h2>
             </Link>
 
-            <p className={styles.contextLine}>
-              <span>{t.categories[report.categorySlug]}</span>
+            <div className={styles.contextLine}>
+              <span className={styles.categoryPill}>
+                <span className={`${styles.categoryDot} ${categoryDotClass}`} aria-hidden="true" />
+                <span>{t.categories[report.categorySlug]}</span>
+              </span>
               {locationContext ? (
                 <>
                   <span className={styles.dot} aria-hidden="true">
@@ -128,14 +166,14 @@ export function ReportPostCard({ report, density }: ReportPostCardProps) {
                   <span className={styles.locationSegment}>{locationContext}</span>
                 </>
               ) : null}
-            </p>
+            </div>
 
             {!isCompact && !report.primaryPhoto ? (
               <p className={styles.excerpt}>{report.body}</p>
             ) : null}
           </div>
 
-          {report.primaryPhoto ? (
+          {report.primaryPhoto && imgSrc ? (
             <Link
               href={`/laporan/${report.id}`}
               className={isCompact ? styles.compactThumbWrap : styles.mediaWrap}
@@ -149,14 +187,52 @@ export function ReportPostCard({ report, density }: ReportPostCardProps) {
                   : undefined
               }
             >
+              <span
+                className={`${styles.mediaShimmer} ${imgLoaded ? styles.mediaShimmerHidden : ''}`}
+                aria-hidden="true"
+              />
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
-                src={isCompact ? report.primaryPhoto.thumbPath : report.primaryPhoto.storagePath}
+                ref={imgRef}
+                src={imgSrc}
                 alt={report.title}
-                className={styles.photo}
+                className={`${styles.photo} ${imgLoaded ? styles.photoLoaded : ''}`}
                 loading="lazy"
                 decoding="async"
+                onLoad={() => setLoadedSrc(imgSrc)}
+                onError={() => setLoadedSrc(imgSrc)}
               />
+
+              {!isCompact && (isResolved || locationContext) ? (
+                <span
+                  className={`${styles.photoBadge} ${isResolved ? styles.photoBadgeResolved : ''}`}
+                >
+                  {isResolved ? (
+                    <>
+                      <span className={styles.photoBadgeDot} aria-hidden="true" />
+                      <span className={styles.photoBadgeText}>Before &amp; After</span>
+                    </>
+                  ) : (
+                    <>
+                      <svg
+                        viewBox="0 0 24 24"
+                        width="12"
+                        height="12"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2.2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d="M12 21s-6-5.3-6-10a6 6 0 1 1 12 0c0 4.7-6 10-6 10Z" />
+                        <circle cx="12" cy="11" r="2.2" />
+                      </svg>
+                      <span className={styles.photoBadgeText}>{locationContext}</span>
+                    </>
+                  )}
+                </span>
+              ) : null}
             </Link>
           ) : null}
         </div>
