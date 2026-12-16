@@ -1,6 +1,8 @@
 import sharp from 'sharp';
 
 export const MAX_PHOTO_BYTES = 5 * 1024 * 1024; // 5 MB
+export const MAX_IMAGE_DIMENSION_PX = 10_000;
+export const MAX_IMAGE_PIXELS = 25_000_000;
 export const ALLOWED_IMAGE_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
 export type DetectedImageFormat = 'jpeg' | 'png' | 'webp';
@@ -86,8 +88,32 @@ export async function sanitizeReportPhoto(
   }
 
   try {
-    // `.rotate()` bakes EXIF orientation into pixels; omitting `.withMetadata()` strips EXIF/GPS/XMP.
-    const detailResult = await sharp(inputBuffer, { limitInputPixels: 40_000_000 })
+    // Inspect decoded image metadata before full raster decode to catch dimension bombs or mismatched containers
+    const probe = await sharp(inputBuffer, {
+      limitInputPixels: MAX_IMAGE_PIXELS,
+      failOn: 'error',
+      sequentialRead: true,
+    }).metadata();
+
+    if (
+      probe.format !== detected ||
+      !probe.width ||
+      !probe.height ||
+      probe.width > MAX_IMAGE_DIMENSION_PX ||
+      probe.height > MAX_IMAGE_DIMENSION_PX
+    ) {
+      throw new PhotoValidationError(
+        'Dimensi atau struktur gambar tidak valid atau melebihi batas aman server.',
+        400,
+      );
+    }
+
+    // `.rotate()` bakes EXIF orientation into pixels; omitting `.withMetadata()` strips EXIF/GPS/XMP/IPTC/ICC.
+    const detailResult = await sharp(inputBuffer, {
+      limitInputPixels: MAX_IMAGE_PIXELS,
+      failOn: 'error',
+      sequentialRead: true,
+    })
       .rotate()
       .resize({
         width: 1600,

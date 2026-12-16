@@ -10,6 +10,7 @@ import { isModeratorRole } from '@/lib/dummy-personas-utils';
 import { useI18n } from '@/lib/preferences-store';
 import { applyTheme, useTheme } from '@/lib/theme-store';
 import { pushToast } from '@/lib/toast-store';
+import { BrandLogo } from './BrandLogo';
 import styles from './TopHeader.module.css';
 
 interface TopHeaderProps {
@@ -747,9 +748,7 @@ export function TopHeader({ onOpenAuth, onOpenMobileMenu }: TopHeaderProps) {
           </button>
 
           <Link href="/" className={styles.brand}>
-            <span className={styles.brandMark} aria-hidden="true">
-              JB
-            </span>
+            <BrandLogo size={30} />
             <span className={styles.brandTitle}>{t.appName}</span>
           </Link>
         </div>

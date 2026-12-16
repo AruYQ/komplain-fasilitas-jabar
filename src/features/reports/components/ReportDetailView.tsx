@@ -984,6 +984,8 @@ export function ReportDetailView({ initialReport }: { initialReport: ReportDetai
             reportId={report.id}
             title={report.title}
             regionDisplayName={report.regionDisplayName}
+            categoryName={t.categories[report.categorySlug]}
+            voteCount={report.voteCount}
           />
         </div>
       </div>

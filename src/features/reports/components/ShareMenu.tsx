@@ -9,11 +9,27 @@ interface ShareMenuProps {
   reportId: string;
   title: string;
   regionDisplayName: string;
+  categoryName?: string;
+  voteCount?: number;
   compact?: boolean;
 }
 
-export function ShareMenu({ reportId, title, regionDisplayName, compact = false }: ShareMenuProps) {
-  const { t } = useI18n();
+function toHashtag(text: string): string {
+  return text
+    .replace(/^(kab\.|kota)\s+/i, '')
+    .replace(/[^a-zA-Z0-9]/g, '')
+    .slice(0, 28);
+}
+
+export function ShareMenu({
+  reportId,
+  title,
+  regionDisplayName,
+  categoryName,
+  voteCount,
+  compact = false,
+}: ShareMenuProps) {
+  const { locale, t } = useI18n();
   const [open, setOpen] = useState(false);
   const anchorRef = useRef<HTMLDivElement | null>(null);
 
@@ -52,6 +68,39 @@ export function ShareMenu({ reportId, title, regionDisplayName, compact = false 
     event.preventDefault();
     event.stopPropagation();
     setOpen((prev) => !prev);
+  };
+
+  const handleCopyViralFormat = async (event: React.MouseEvent) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const url = getShareUrl();
+    setOpen(false);
+
+    const regionTag = toHashtag(regionDisplayName) || 'Jabar';
+    const supportLine =
+      typeof voteCount === 'number'
+        ? locale === 'en'
+          ? `Citizen support: ${voteCount} votes`
+          : `Dukungan warga: ${voteCount} suara`
+        : '';
+    const catPart = categoryName ? ` (${categoryName})` : '';
+    const viralCaption =
+      locale === 'en'
+        ? `[PUBLIC FACILITY ALERT — ${regionDisplayName}]\n${title}${catPart}\n${supportLine ? `${supportLine}\n` : ''}Detail & photo proof: ${url}\n\nPlease help amplify so local officials follow up.\n#LaporJabar #${regionTag} #WestJava #PublicFacility`
+        : `[SOROTAN FASILITAS PUBLIK — ${regionDisplayName}]\n${title}${catPart}\n${supportLine ? `${supportLine}\n` : ''}Bukti & lokasi lengkap: ${url}\n\nBantu sebarkan agar segera mendapat tindak lanjut pihak berwenang.\n#LaporJabar #${regionTag} #JawaBarat #FasilitasPublik`;
+
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(viralCaption);
+      }
+      pushToast(
+        locale === 'en'
+          ? 'Viral post template copied! Ready for X, IG, TikTok, or WhatsApp.'
+          : 'Teks siap viral disalin! Tinggal tempel ke X, TikTok, IG, atau WA.',
+      );
+    } catch {
+      pushToast(url);
+    }
   };
 
   const handleCopyLink = async (event: React.MouseEvent) => {
@@ -263,6 +312,30 @@ export function ShareMenu({ reportId, title, regionDisplayName, compact = false 
               <span>{t.feed.shareNative}</span>
             </button>
           ) : null}
+
+          <button
+            type="button"
+            role="menuitem"
+            className={styles.menuItem}
+            onClick={handleCopyViralFormat}
+          >
+            <svg
+              className={styles.itemIcon}
+              viewBox="0 0 24 24"
+              width="16"
+              height="16"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.9"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M3 11v2a1 1 0 0 0 1 1h3l8 5V5L7 10H4a1 1 0 0 0-1 1Z" />
+              <path d="M19 9a5 5 0 0 1 0 6" />
+            </svg>
+            <span>{locale === 'en' ? 'Copy Viral Caption' : 'Salin Teks Viralkan'}</span>
+          </button>
 
           <button
             type="button"

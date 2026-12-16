@@ -5,6 +5,7 @@ import { OfflineBanner } from '@/components/ui/OfflineBanner';
 import { ToastViewport } from '@/components/ui/ToastViewport';
 import type { ProvinceStatsSummary, RegionStatsItem } from '@/features/reports/types';
 import { useI18n } from '@/lib/preferences-store';
+import { BrandLogo } from './BrandLogo';
 import { DummyAuthModal } from './DummyAuthModal';
 import { LeftSidebar } from './LeftSidebar';
 import { MobileBottomBar } from './MobileBottomBar';
@@ -19,9 +20,10 @@ interface AppShellProps {
 }
 
 export function AppShell({ children, regions, summary }: AppShellProps) {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
   useEffect(() => {
     const handleOpenAuth = () => setAuthModalOpen(true);
@@ -46,18 +48,62 @@ export function AppShell({ children, regions, summary }: AppShellProps) {
         onOpenMobileMenu={() => setMobileMenuOpen(true)}
       />
 
-      <div className={styles.grid}>
+      <div
+        className={`${styles.layoutFrame} ${sidebarCollapsed ? styles.layoutFrameCollapsed : ''}`}
+      >
+        {/* Flush left Reddit-style rail with signature circular divider toggle */}
         <div className={styles.leftCol}>
           <div className={styles.stickyRail}>
-            <LeftSidebar regions={regions} />
+            {!sidebarCollapsed ? <LeftSidebar regions={regions} /> : null}
           </div>
+
+          <button
+            type="button"
+            className={styles.railToggleBtn}
+            onClick={() => setSidebarCollapsed((prev) => !prev)}
+            aria-expanded={!sidebarCollapsed}
+            aria-label={
+              sidebarCollapsed
+                ? locale === 'en'
+                  ? 'Expand navigation sidebar'
+                  : 'Buka sidebar navigasi'
+                : locale === 'en'
+                  ? 'Collapse navigation sidebar'
+                  : 'Lipat sidebar navigasi'
+            }
+            title={
+              sidebarCollapsed
+                ? locale === 'en'
+                  ? 'Expand sidebar'
+                  : 'Buka sidebar'
+                : locale === 'en'
+                  ? 'Collapse sidebar'
+                  : 'Lipat sidebar'
+            }
+          >
+            <svg
+              viewBox="0 0 24 24"
+              width="14"
+              height="14"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.1"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              {sidebarCollapsed ? <path d="m9 6 6 6-6 6" /> : <path d="M4 7h16M4 12h16M4 17h12" />}
+            </svg>
+          </button>
         </div>
 
-        <main className={styles.centerCol}>{children}</main>
+        <div className={styles.workspaceArea}>
+          <main className={styles.centerCol}>{children}</main>
 
-        <div className={styles.rightCol}>
-          <div className={styles.stickyRail}>
-            <RightSidebar regions={regions} summary={summary} />
+          <div className={styles.rightCol}>
+            <div className={styles.rightStickyRail}>
+              <RightSidebar regions={regions} summary={summary} />
+            </div>
           </div>
         </div>
       </div>
@@ -72,7 +118,10 @@ export function AppShell({ children, regions, summary }: AppShellProps) {
         >
           <aside className={styles.drawerPanel} role="dialog" aria-modal="true" aria-label="Menu">
             <div className={styles.drawerHead}>
-              <strong className={styles.drawerBrand}>{t.appName}</strong>
+              <span className={styles.drawerBrandWrap}>
+                <BrandLogo size={24} />
+                <strong className={styles.drawerBrand}>{t.appName}</strong>
+              </span>
               <button
                 type="button"
                 className={styles.drawerClose}

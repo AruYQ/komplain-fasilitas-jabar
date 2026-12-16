@@ -132,6 +132,8 @@ export function ReportPostCard({ report, density }: ReportPostCardProps) {
   };
 
   const isResolved = report.status === 'selesai';
+  const isViralSpotlight = !isResolved && report.voteCount >= 25;
+  const isRisingTrend = !isResolved && !isViralSpotlight && report.voteCount >= 12;
 
   return (
     <article className={styles.row} aria-labelledby={`post-title-${report.id}`}>
@@ -154,6 +156,16 @@ export function ReportPostCard({ report, density }: ReportPostCardProps) {
             label={t.status[report.status]}
             className={styles.statusBadge}
           />
+          {isViralSpotlight ? (
+            <span className={styles.viralBadge}>
+              <span className={styles.viralDot} aria-hidden="true" />
+              <span>{locale === 'en' ? 'Public Spotlight' : 'Sorotan Publik'}</span>
+            </span>
+          ) : isRisingTrend ? (
+            <span className={styles.risingBadge}>
+              <span>{locale === 'en' ? 'Rising' : 'Naik Tren'}</span>
+            </span>
+          ) : null}
           {report.isSeed ? (
             <SeedBadge label={t.feed.seedBadge} className={styles.seedBadge} />
           ) : null}
@@ -301,6 +313,8 @@ export function ReportPostCard({ report, density }: ReportPostCardProps) {
             reportId={report.id}
             title={report.title}
             regionDisplayName={report.regionDisplayName}
+            categoryName={t.categories[report.categorySlug]}
+            voteCount={report.voteCount}
             compact={isCompact}
           />
         </div>

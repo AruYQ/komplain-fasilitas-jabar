@@ -17,6 +17,17 @@
   color: var(--text);
 }
 
+.roleNote {
+  margin: 0;
+  padding: 0.7rem 0.9rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background-color: var(--surface-subtle);
+  font-size: 0.81rem;
+  line-height: 1.5;
+  color: var(--secondary);
+}
+
 /* Clean underline tab bar */
 .tabBar {
   display: flex;

@@ -1,11 +1,16 @@
 import { NextResponse } from 'next/server';
 import { searchPlatform } from '@/features/reports/repository';
+import { sanitizePlainText } from '@/lib/security/input-sanitizer';
+import { checkIpRateLimit } from '@/lib/security/request-guard';
 
 export const runtime = 'nodejs';
 
 export async function GET(request: Request) {
+  const rateError = checkIpRateLimit(request, 'search', 120, 60 * 1000);
+  if (rateError) return rateError;
+
   const { searchParams } = new URL(request.url);
-  const query = searchParams.get('q') ?? '';
+  const query = sanitizePlainText(searchParams.get('q') ?? '', 120);
   const region = searchParams.get('region');
 
   const payload = await searchPlatform(query, region);

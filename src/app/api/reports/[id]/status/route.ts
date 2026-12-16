@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { RepositoryError, updateReportStatus } from '@/features/reports/repository';
 import { getServerSession } from '@/lib/auth-session';
 import type { ReportStatus } from '@/lib/constants';
+import { assertSameOriginRequest, checkIpRateLimit } from '@/lib/security/request-guard';
 
 export const runtime = 'nodejs';
 
@@ -14,6 +15,12 @@ const VALID_STATUSES = new Set<ReportStatus>([
 ]);
 
 export async function PATCH(request: Request, context: { params: Promise<{ id: string }> }) {
+  const csrfError = assertSameOriginRequest(request);
+  if (csrfError) return csrfError;
+
+  const rateError = checkIpRateLimit(request, 'mod-status', 60, 15 * 60 * 1000);
+  if (rateError) return rateError;
+
   const session = await getServerSession();
   if (!session) {
     return NextResponse.json({ error: 'Autentikasi diperlukan.' }, { status: 401 });

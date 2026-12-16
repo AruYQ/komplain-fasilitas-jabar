@@ -4,7 +4,12 @@ import path from 'node:path';
 import { NextResponse } from 'next/server';
 import { getServerSession } from '@/lib/auth-session';
 import { isModeratorRole } from '@/lib/dummy-personas-utils';
-import { PhotoValidationError, sanitizeReportPhoto } from '@/lib/media/exif-sanitizer';
+import {
+  MAX_PHOTO_BYTES,
+  PhotoValidationError,
+  sanitizeReportPhoto,
+} from '@/lib/media/exif-sanitizer';
+import { assertSameOriginRequest, checkIpRateLimit } from '@/lib/security/request-guard';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { isSupabaseConfigured } from '@/lib/supabase/config';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
@@ -13,8 +18,23 @@ import type { PhotoKind } from '@/lib/supabase/types';
 export const runtime = 'nodejs';
 
 const VALID_KINDS = new Set<PhotoKind>(['awal', 'susulan', 'bukti_selesai']);
+const MAX_MULTIPART_BYTES = MAX_PHOTO_BYTES + 512 * 1024; // 5 MB image + multipart overhead
 
 export async function POST(request: Request) {
+  const csrfError = assertSameOriginRequest(request);
+  if (csrfError) return csrfError;
+
+  const rateError = checkIpRateLimit(request, 'upload', 15, 15 * 60 * 1000);
+  if (rateError) return rateError;
+
+  const contentLength = Number(request.headers.get('content-length') ?? '0');
+  if (Number.isFinite(contentLength) && contentLength > MAX_MULTIPART_BYTES) {
+    return NextResponse.json(
+      { error: 'Ukuran permintaan unggah foto melebihi batas aman 5 MB.' },
+      { status: 413 },
+    );
+  }
+
   const session = await getServerSession();
   if (!session) {
     return NextResponse.json(

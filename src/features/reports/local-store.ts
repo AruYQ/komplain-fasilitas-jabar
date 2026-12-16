@@ -11,6 +11,11 @@ import {
 } from '@/lib/constants';
 import { isModeratorRole } from '@/lib/dummy-personas-utils';
 import { getCategoryBySlug, getRegionBySlug } from '@/lib/format';
+import {
+  isAllowedReportMediaUrl,
+  sanitizeBlurDataUrl,
+  sanitizePlainText,
+} from '@/lib/security/input-sanitizer';
 import type { ContentReportState, ContentReportTarget, PhotoKind } from '@/lib/supabase/types';
 import type {
   CategoryStatsItem,
@@ -1437,13 +1442,20 @@ async function readDb(): Promise<LocalDbSchema> {
   return initial;
 }
 
+async function writeFileAtomically(filePath: string, payload: string): Promise<void> {
+  const dir = path.dirname(filePath);
+  await fs.mkdir(/*turbopackIgnore: true*/ dir, { recursive: true });
+  const tempPath = `${filePath}.${randomUUID()}.tmp`;
+  await fs.writeFile(/*turbopackIgnore: true*/ tempPath, payload, 'utf8');
+  await fs.rename(/*turbopackIgnore: true*/ tempPath, filePath);
+}
+
 async function mutateDb<T>(mutator: (db: LocalDbSchema) => T | Promise<T>): Promise<T> {
   const run = writeQueue.then(async () => {
     const db = await readDb();
     const result = await mutator(db);
     const filePath = getStorePath();
-    await fs.mkdir(/*turbopackIgnore: true*/ path.dirname(filePath), { recursive: true });
-    await fs.writeFile(/*turbopackIgnore: true*/ filePath, JSON.stringify(db, null, 2), 'utf8');
+    await writeFileAtomically(filePath, JSON.stringify(db, null, 2));
     return result;
   });
   writeQueue = run.catch(() => {});
@@ -1660,10 +1672,14 @@ export async function createReport(input: {
     kind?: PhotoKind;
   }>;
 }): Promise<ReportDetailItem> {
-  const title = input.title.trim();
-  const body = input.body.trim();
-  const districtName = input.districtName?.trim() || null;
-  const locationLabel = input.locationLabel?.trim() || null;
+  const title = sanitizePlainText(input.title, 160);
+  const body = sanitizePlainText(input.body, 4000);
+  const districtName = input.districtName
+    ? sanitizePlainText(input.districtName, 80) || null
+    : null;
+  const locationLabel = input.locationLabel
+    ? sanitizePlainText(input.locationLabel, 140) || null
+    : null;
 
   if (title.length < 8 || title.length > 160) {
     throw new RepositoryError('Judul laporan harus antara 8 hingga 160 karakter.', 400);
@@ -1686,6 +1702,21 @@ export async function createReport(input: {
   if (input.photos && input.photos.length > 3) {
     throw new RepositoryError('Maksimal 3 foto awal per laporan.', 400);
   }
+
+  const sanitizedPhotos = (input.photos ?? []).map((photo) => {
+    if (!isAllowedReportMediaUrl(photo.storagePath) || !isAllowedReportMediaUrl(photo.thumbPath)) {
+      throw new RepositoryError(
+        'Tautan foto tidak valid atau tidak melalui jalur unggah resmi.',
+        400,
+      );
+    }
+    return {
+      storagePath: photo.storagePath,
+      thumbPath: photo.thumbPath,
+      blurDataUrl: sanitizeBlurDataUrl(photo.blurDataUrl),
+      kind: 'awal' as const,
+    };
+  });
 
   return mutateDb((db) => {
     // Server-side anti-spam rate limit: max 5 reports per user per hour
@@ -1731,7 +1762,7 @@ export async function createReport(input: {
       createdAt: nowIso,
     });
 
-    const createdPhotos: StoredPhoto[] = (input.photos ?? []).map((photo) => ({
+    const createdPhotos: StoredPhoto[] = sanitizedPhotos.map((photo) => ({
       id: randomUUID(),
       reportId: id,
       storagePath: photo.storagePath,
@@ -1816,7 +1847,7 @@ export async function addComment(input: {
   body: string;
   parentId?: string | null;
 }): Promise<ReportCommentItem> {
-  const body = input.body.trim();
+  const body = sanitizePlainText(input.body, 1500);
   if (body.length < 2 || body.length > 1500) {
     throw new RepositoryError('Komentar harus antara 2 hingga 1500 karakter.', 400);
   }
@@ -1885,12 +1916,31 @@ export async function updateReportStatus(input: {
     );
   }
 
-  const note = input.note?.trim() || null;
+  const note = input.note ? sanitizePlainText(input.note, 500) || null : null;
   if (input.toStatus === 'disembunyikan' && (!note || note.length < 5)) {
     throw new RepositoryError(
       'Alasan penyembunyian wajib diisi (min. 5 karakter) untuk jejak audit moderasi.',
       400,
     );
+  }
+
+  let validatedProofPhoto: {
+    storagePath: string;
+    thumbPath: string;
+    blurDataUrl?: string;
+  } | null = null;
+  if (input.proofPhoto) {
+    if (
+      !isAllowedReportMediaUrl(input.proofPhoto.storagePath) ||
+      !isAllowedReportMediaUrl(input.proofPhoto.thumbPath)
+    ) {
+      throw new RepositoryError('Tautan foto bukti tidak valid.', 400);
+    }
+    validatedProofPhoto = {
+      storagePath: input.proofPhoto.storagePath,
+      thumbPath: input.proofPhoto.thumbPath,
+      blurDataUrl: sanitizeBlurDataUrl(input.proofPhoto.blurDataUrl),
+    };
   }
 
   return mutateDb((db) => {
@@ -1912,13 +1962,13 @@ export async function updateReportStatus(input: {
     report.updatedAt = nowIso;
     report.resolvedAt = input.toStatus === 'selesai' ? nowIso : null;
 
-    if (input.proofPhoto) {
+    if (validatedProofPhoto) {
       db.photos.push({
         id: randomUUID(),
         reportId: report.id,
-        storagePath: input.proofPhoto.storagePath,
-        thumbPath: input.proofPhoto.thumbPath,
-        blurDataUrl: input.proofPhoto.blurDataUrl,
+        storagePath: validatedProofPhoto.storagePath,
+        thumbPath: validatedProofPhoto.thumbPath,
+        blurDataUrl: validatedProofPhoto.blurDataUrl,
         kind: 'bukti_selesai',
         uploaderId: input.actor.userId,
         createdAt: nowIso,

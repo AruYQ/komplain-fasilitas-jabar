@@ -109,6 +109,36 @@
   font-size: 0.66rem;
 }
 
+.viralBadge,
+.risingBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.12rem 0.48rem;
+  border-radius: var(--radius-pill);
+  font-size: 0.68rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.viralBadge {
+  background-color: var(--accent-soft);
+  color: var(--accent);
+}
+
+.viralDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.risingBadge {
+  background-color: var(--status-progress-soft);
+  color: var(--status-progress);
+}
+
 .joinBtn {
   margin-left: auto;
   height: 24px;

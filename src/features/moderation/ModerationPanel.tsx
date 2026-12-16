@@ -143,6 +143,12 @@ export function ModerationPanel({
         <h1 className={styles.title}>{t.moderation.pageTitle}</h1>
       </header>
 
+      <p className={styles.roleNote}>
+        {locale === 'en'
+          ? 'Moderator duties: verify valid citizen reports, hide exposed personal data/spam with mandatory audit notes, review flags, and require after-photo proof before marking any case Resolved.'
+          : 'Tugas moderator: memverifikasi laporan warga yang valid, menyembunyikan konten berisi data pribadi/spam dengan alasan wajib di jejak audit, menindaklanjuti aduan warga, dan memastikan status Selesai hanya diberikan bila disertai bukti foto sesudah.'}
+      </p>
+
       {/* Clean underline tab bar with pill counts */}
       <div className={styles.tabBar} role="tablist" aria-label={t.moderation.pageTitle}>
         <button

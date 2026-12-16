@@ -1,10 +1,17 @@
 import { NextResponse } from 'next/server';
 import { RepositoryError, addComment } from '@/features/reports/repository';
 import { getServerSession } from '@/lib/auth-session';
+import { assertSameOriginRequest, checkIpRateLimit } from '@/lib/security/request-guard';
 
 export const runtime = 'nodejs';
 
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
+  const csrfError = assertSameOriginRequest(request);
+  if (csrfError) return csrfError;
+
+  const rateError = checkIpRateLimit(request, 'comment', 25, 15 * 60 * 1000);
+  if (rateError) return rateError;
+
   const session = await getServerSession();
   if (!session) {
     return NextResponse.json(

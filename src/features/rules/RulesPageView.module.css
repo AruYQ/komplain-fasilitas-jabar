@@ -65,3 +65,98 @@
   color: var(--secondary);
   line-height: 1.55;
 }
+
+.guideCard {
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 1rem 1.15rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.sectionTitle {
+  margin: 0;
+  font-size: 0.98rem;
+  font-weight: 800;
+  color: var(--text);
+}
+
+.statusGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.statusCard {
+  padding: 0.75rem 0.85rem;
+  border-radius: var(--radius-md);
+  background-color: var(--surface-subtle);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.45rem;
+}
+
+.statusChip {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.16rem 0.55rem;
+  border-radius: var(--radius-pill);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.toneAccent {
+  background-color: var(--accent-soft);
+  color: var(--accent);
+}
+
+.toneProgress {
+  background-color: var(--status-progress-soft);
+  color: var(--status-progress);
+}
+
+.toneInfo {
+  background-color: rgba(37, 99, 235, 0.12);
+  color: #1d4ed8;
+}
+
+:global([data-theme='dark']) .toneInfo {
+  background-color: rgba(96, 165, 250, 0.16);
+  color: #93c5fd;
+}
+
+.toneResolved {
+  background-color: var(--status-resolved-soft);
+  color: var(--status-resolved);
+}
+
+.statusDesc {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--secondary);
+  line-height: 1.5;
+}
+
+.dutyList {
+  margin: 0;
+  padding-left: 1.15rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.dutyItem {
+  font-size: 0.84rem;
+  color: var(--secondary);
+  line-height: 1.5;
+}
+
+@media (max-width: 640px) {
+  .statusGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

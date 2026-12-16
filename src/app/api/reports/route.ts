@@ -3,6 +3,7 @@ import { RepositoryError, createReport, queryFeedReports } from '@/features/repo
 import type { FeedSortMode } from '@/features/reports/types';
 import { getServerSession } from '@/lib/auth-session';
 import type { ReportStatus } from '@/lib/constants';
+import { assertSameOriginRequest, checkIpRateLimit } from '@/lib/security/request-guard';
 
 export const runtime = 'nodejs';
 
@@ -40,6 +41,12 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  const csrfError = assertSameOriginRequest(request);
+  if (csrfError) return csrfError;
+
+  const rateError = checkIpRateLimit(request, 'create-report', 10, 15 * 60 * 1000);
+  if (rateError) return rateError;
+
   const session = await getServerSession();
   if (!session) {
     return NextResponse.json(

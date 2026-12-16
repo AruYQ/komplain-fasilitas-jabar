@@ -1,10 +1,17 @@
 import { NextResponse } from 'next/server';
 import { RepositoryError, hideComment } from '@/features/reports/repository';
 import { getServerSession } from '@/lib/auth-session';
+import { assertSameOriginRequest, checkIpRateLimit } from '@/lib/security/request-guard';
 
 export const runtime = 'nodejs';
 
 export async function PATCH(request: Request, context: { params: Promise<{ id: string }> }) {
+  const csrfError = assertSameOriginRequest(request);
+  if (csrfError) return csrfError;
+
+  const rateError = checkIpRateLimit(request, 'mod-comment', 60, 15 * 60 * 1000);
+  if (rateError) return rateError;
+
   const session = await getServerSession();
   if (!session) {
     return NextResponse.json({ error: 'Autentikasi diperlukan.' }, { status: 401 });

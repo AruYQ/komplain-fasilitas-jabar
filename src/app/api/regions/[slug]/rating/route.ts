@@ -5,6 +5,7 @@ import {
   submitRegionRating,
 } from '@/features/reports/repository';
 import { getServerSession } from '@/lib/auth-session';
+import { assertSameOriginRequest, checkIpRateLimit } from '@/lib/security/request-guard';
 
 export const runtime = 'nodejs';
 
@@ -26,6 +27,12 @@ export async function GET(request: Request, context: { params: Promise<{ slug: s
 }
 
 export async function POST(request: Request, context: { params: Promise<{ slug: string }> }) {
+  const csrfError = assertSameOriginRequest(request);
+  if (csrfError) return csrfError;
+
+  const rateError = checkIpRateLimit(request, 'region-rating', 30, 15 * 60 * 1000);
+  if (rateError) return rateError;
+
   const session = await getServerSession();
   if (!session) {
     return NextResponse.json(
