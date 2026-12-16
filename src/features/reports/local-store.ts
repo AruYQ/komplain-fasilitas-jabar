@@ -17,15 +17,21 @@ import type {
   ContentFlagItem,
   FeedQueryParams,
   FeedQueryResult,
+  RegionRatingSummary,
   RegionStatsItem,
   ReportCommentItem,
   ReportDetailItem,
   ReportFeedItem,
   ReportPhotoItem,
+  SearchResultsPayload,
   StatisticsPayload,
+  StatusBreakdown,
   StatusHistoryItem,
   TrendPoint,
+  VoteValue,
 } from './types';
+
+const STORE_VERSION = 4;
 
 export const MAX_REPORTS_PER_HOUR = 5;
 export const MAX_COMMENTS_PER_HOUR = 15;
@@ -61,7 +67,19 @@ interface StoredReport {
 interface StoredVote {
   reportId: string;
   userId: string;
+  value: 1 | -1;
   createdAt: string;
+}
+
+export interface RegionRatingRecord {
+  id: string;
+  regionSlug: string;
+  userId: string;
+  score: 1 | 2 | 3 | 4 | 5;
+  note: string | null;
+  isSeed: boolean;
+  createdAt: string;
+  updatedAt: string;
 }
 
 interface StoredPhoto extends ReportPhotoItem {
@@ -89,6 +107,7 @@ interface LocalDbSchema {
   comments: ReportCommentItem[];
   statusHistory: StatusHistoryItem[];
   flags: StoredFlag[];
+  regionRatings: RegionRatingRecord[];
 }
 
 function getStorePath(): string {
@@ -242,6 +261,7 @@ function buildSeedVotesForReports(
       votes.push({
         reportId: report.id,
         userId,
+        value: 1,
         createdAt: voteTime,
       });
     });
@@ -1258,14 +1278,65 @@ function buildInitialSeedDb(): LocalDbSchema {
   ];
 
   return {
-    version: 3,
+    version: STORE_VERSION,
     reports,
     photos,
     votes,
     comments,
     statusHistory,
     flags: [],
+    regionRatings: buildSeedRegionRatings(),
   };
+}
+
+function buildSeedRegionRatings(): RegionRatingRecord[] {
+  // Realistic seed ratings for the 17 regions with seed reports.
+  // The remaining 10 regions stay empty (0 ratings) so they honestly show "Belum ada data".
+  const seedScoreMap: Record<string, readonly (1 | 2 | 3 | 4 | 5)[]> = {
+    'kota-bandung': [4, 4, 3, 4, 3, 4, 3, 5, 3, 3],
+    'kota-bogor': [5, 4, 4, 4, 5, 3, 4, 4, 4],
+    'kota-depok': [3, 3, 4, 2, 3, 4, 3, 4, 3],
+    'kota-bekasi': [3, 2, 4, 3, 3, 4, 3, 3, 3],
+    'kab-pangandaran': [5, 4, 5, 4, 4, 4, 4],
+    'kab-bandung': [3, 4, 3, 3, 4, 3, 3, 4, 3],
+    'kab-bogor': [3, 4, 3, 3, 4, 2, 4, 3],
+    'kab-garut': [4, 3, 4, 4, 3, 3, 4],
+    'kota-cimahi': [4, 4, 3, 4, 4, 5, 3, 4],
+    'kab-karawang': [3, 2, 3, 4, 3, 2, 3, 4],
+    'kab-sukabumi': [4, 3, 3, 4, 4, 3],
+    'kab-cianjur': [3, 4, 3, 3, 4, 4, 3],
+    'kab-cirebon': [3, 4, 3, 3, 4, 3, 3],
+    'kota-cirebon': [4, 4, 3, 4, 4, 3, 4],
+    'kota-tasikmalaya': [4, 4, 4, 3, 4, 4, 3],
+    'kab-subang': [3, 3, 4, 3, 3, 4],
+    'kab-sumedang': [4, 4, 3, 4, 5, 4, 4],
+  };
+
+  const ratings: RegionRatingRecord[] = [];
+  for (const [regionSlug, scores] of Object.entries(seedScoreMap)) {
+    scores.forEach((score, idx) => {
+      const ts = daysAgo(20 - (idx % 14));
+      ratings.push({
+        id: `seed-rating-${regionSlug}-${idx + 1}`,
+        regionSlug,
+        userId: `seed-rater-${idx + 1}`,
+        score,
+        note: null,
+        isSeed: true,
+        createdAt: ts,
+        updatedAt: ts,
+      });
+    });
+  }
+  return ratings;
+}
+
+function getVoteValue(vote: StoredVote): 1 | -1 {
+  return vote.value === -1 ? -1 : 1;
+}
+
+function computeNetVoteScore(votes: StoredVote[]): number {
+  return votes.reduce((sum, v) => sum + getVoteValue(v), 0);
 }
 
 let writeQueue: Promise<unknown> = Promise.resolve();
@@ -1276,61 +1347,84 @@ async function readDb(): Promise<LocalDbSchema> {
     const raw = await fs.readFile(/*turbopackIgnore: true*/ filePath, 'utf8');
     const parsed = JSON.parse(raw) as LocalDbSchema;
     if (Array.isArray(parsed.reports)) {
-      if ((parsed.version ?? 1) < 3) {
+      const currentVersion = parsed.version ?? 1;
+      if (currentVersion < STORE_VERSION) {
         const seedTemplate = buildInitialSeedDb();
         parsed.photos = Array.isArray(parsed.photos) ? parsed.photos : [];
         parsed.votes = Array.isArray(parsed.votes) ? parsed.votes : [];
         parsed.comments = Array.isArray(parsed.comments) ? parsed.comments : [];
         parsed.statusHistory = Array.isArray(parsed.statusHistory) ? parsed.statusHistory : [];
         parsed.flags = Array.isArray(parsed.flags) ? parsed.flags : [];
+        parsed.regionRatings = Array.isArray(parsed.regionRatings) ? parsed.regionRatings : [];
 
-        const existingReportIds = new Set(parsed.reports.map((r) => r.id));
-        for (const sr of seedTemplate.reports) {
-          if (!existingReportIds.has(sr.id)) {
-            parsed.reports.push(sr);
-            existingReportIds.add(sr.id);
+        if (currentVersion < 3) {
+          const existingReportIds = new Set(parsed.reports.map((r) => r.id));
+          for (const sr of seedTemplate.reports) {
+            if (!existingReportIds.has(sr.id)) {
+              parsed.reports.push(sr);
+              existingReportIds.add(sr.id);
+            }
+          }
+
+          const existingPhotoIds = new Set(parsed.photos.map((p) => p.id));
+          for (const sp of seedTemplate.photos) {
+            if (!existingPhotoIds.has(sp.id)) {
+              parsed.photos.push(sp);
+              existingPhotoIds.add(sp.id);
+            }
+          }
+
+          const existingVoteKeys = new Set(parsed.votes.map((v) => `${v.reportId}::${v.userId}`));
+          for (const sv of seedTemplate.votes) {
+            const key = `${sv.reportId}::${sv.userId}`;
+            if (!existingVoteKeys.has(key)) {
+              parsed.votes.push(sv);
+              existingVoteKeys.add(key);
+            }
+          }
+
+          const existingCommentIds = new Set(parsed.comments.map((c) => c.id));
+          for (const sc of seedTemplate.comments) {
+            if (!existingCommentIds.has(sc.id)) {
+              parsed.comments.push(sc);
+              existingCommentIds.add(sc.id);
+            }
+          }
+
+          const existingHistoryIds = new Set(parsed.statusHistory.map((h) => h.id));
+          for (const sh of seedTemplate.statusHistory) {
+            if (!existingHistoryIds.has(sh.id)) {
+              parsed.statusHistory.push(sh);
+              existingHistoryIds.add(sh.id);
+            }
           }
         }
 
-        const existingPhotoIds = new Set(parsed.photos.map((p) => p.id));
-        for (const sp of seedTemplate.photos) {
-          if (!existingPhotoIds.has(sp.id)) {
-            parsed.photos.push(sp);
-            existingPhotoIds.add(sp.id);
+        // v3 -> v4: ensure every vote has explicit value (1 | -1) and seed regionRatings exist
+        parsed.votes = parsed.votes.map((v) => ({
+          ...v,
+          value: v.value === -1 ? -1 : 1,
+        }));
+
+        const existingRatingKeys = new Set(
+          parsed.regionRatings.map((r) => `${r.regionSlug}::${r.userId}`),
+        );
+        for (const sr of seedTemplate.regionRatings) {
+          const key = `${sr.regionSlug}::${sr.userId}`;
+          if (!existingRatingKeys.has(key)) {
+            parsed.regionRatings.push(sr);
+            existingRatingKeys.add(key);
           }
         }
 
-        const existingVoteKeys = new Set(parsed.votes.map((v) => `${v.reportId}::${v.userId}`));
-        for (const sv of seedTemplate.votes) {
-          const key = `${sv.reportId}::${sv.userId}`;
-          if (!existingVoteKeys.has(key)) {
-            parsed.votes.push(sv);
-            existingVoteKeys.add(key);
-          }
-        }
-
-        const existingCommentIds = new Set(parsed.comments.map((c) => c.id));
-        for (const sc of seedTemplate.comments) {
-          if (!existingCommentIds.has(sc.id)) {
-            parsed.comments.push(sc);
-            existingCommentIds.add(sc.id);
-          }
-        }
-
-        const existingHistoryIds = new Set(parsed.statusHistory.map((h) => h.id));
-        for (const sh of seedTemplate.statusHistory) {
-          if (!existingHistoryIds.has(sh.id)) {
-            parsed.statusHistory.push(sh);
-            existingHistoryIds.add(sh.id);
-          }
-        }
-
-        parsed.version = 3;
+        parsed.version = STORE_VERSION;
         await fs.writeFile(
           /*turbopackIgnore: true*/ filePath,
           JSON.stringify(parsed, null, 2),
           'utf8',
         );
+      } else {
+        parsed.regionRatings = Array.isArray(parsed.regionRatings) ? parsed.regionRatings : [];
       }
       return parsed;
     }
@@ -1364,13 +1458,19 @@ function toFeedItem(
   const region = getRegionBySlug(report.regionSlug);
   const category = getCategoryBySlug(report.categorySlug);
   const reportVotes = db.votes.filter((v) => v.reportId === report.id);
+  const voteCount = computeNetVoteScore(reportVotes);
+  const viewerVoteRecord = viewerUserId
+    ? reportVotes.find((v) => v.userId === viewerUserId)
+    : undefined;
+  const viewerVote: VoteValue = viewerVoteRecord ? getVoteValue(viewerVoteRecord) : 0;
+
   const visibleComments = db.comments.filter((c) => c.reportId === report.id && !c.isHidden);
   const reportPhotos = db.photos.filter((p) => p.reportId === report.id);
   const primaryPhoto = reportPhotos.find((p) => p.kind === 'awal') ?? reportPhotos[0] ?? null;
 
   const ageDays = Math.max(0, (Date.now() - Date.parse(report.createdAt)) / 86400000);
   const urgencyScore = calculateUrgencyScore({
-    votes: reportVotes.length,
+    votes: voteCount,
     ageDays,
     status: report.status,
     hasPhoto: reportPhotos.length > 0,
@@ -1394,12 +1494,13 @@ function toFeedItem(
     createdAt: report.createdAt,
     updatedAt: report.updatedAt,
     resolvedAt: report.resolvedAt,
-    voteCount: reportVotes.length,
+    voteCount,
     commentCount: visibleComments.length,
     hasPhoto: reportPhotos.length > 0,
     primaryPhoto,
     urgencyScore,
-    viewerHasVoted: Boolean(viewerUserId && reportVotes.some((v) => v.userId === viewerUserId)),
+    viewerHasVoted: viewerVote === 1,
+    viewerVote,
   };
 }
 
@@ -1626,6 +1727,7 @@ export async function createReport(input: {
     db.votes.push({
       reportId: id,
       userId: input.author.userId,
+      value: 1,
       createdAt: nowIso,
     });
 
@@ -1666,7 +1768,12 @@ export async function createReport(input: {
 export async function toggleVote(
   reportId: string,
   userId: string,
-): Promise<{ voted: boolean; voteCount: number }> {
+  direction: 1 | -1 = 1,
+): Promise<{ voted: boolean; viewerVote: VoteValue; voteCount: number }> {
+  if (direction !== 1 && direction !== -1) {
+    throw new RepositoryError('Arah suara tidak valid.', 400);
+  }
+
   return mutateDb((db) => {
     const report = db.reports.find((r) => r.id === reportId && r.status !== 'disembunyikan');
     if (!report) {
@@ -1674,22 +1781,32 @@ export async function toggleVote(
     }
 
     const existingIdx = db.votes.findIndex((v) => v.reportId === reportId && v.userId === userId);
+    let viewerVote: VoteValue;
 
-    let voted: boolean;
     if (existingIdx >= 0) {
-      db.votes.splice(existingIdx, 1);
-      voted = false;
+      const existing = db.votes[existingIdx];
+      if (existing && getVoteValue(existing) === direction) {
+        db.votes.splice(existingIdx, 1);
+        viewerVote = 0;
+      } else if (existing) {
+        existing.value = direction;
+        existing.createdAt = new Date().toISOString();
+        viewerVote = direction;
+      } else {
+        viewerVote = 0;
+      }
     } else {
       db.votes.push({
         reportId,
         userId,
+        value: direction,
         createdAt: new Date().toISOString(),
       });
-      voted = true;
+      viewerVote = direction;
     }
 
-    const voteCount = db.votes.filter((v) => v.reportId === reportId).length;
-    return { voted, voteCount };
+    const voteCount = computeNetVoteScore(db.votes.filter((v) => v.reportId === reportId));
+    return { voted: viewerVote === 1, viewerVote, voteCount };
   });
 }
 
@@ -1971,10 +2088,208 @@ function computeMedian(values: number[]): number | null {
   return Number((sorted[mid] ?? 0).toFixed(1));
 }
 
-export async function getStatistics(options?: {
-  includeSeed?: boolean;
-}): Promise<StatisticsPayload> {
-  const includeSeed = options?.includeSeed ?? false;
+function buildRegionRatingSummary(
+  db: LocalDbSchema,
+  regionSlug: string,
+  viewerUserId?: string | null,
+  includeSeed = true,
+): RegionRatingSummary {
+  const allForRegion = (db.regionRatings ?? []).filter((r) => r.regionSlug === regionSlug);
+  const scoped = allForRegion.filter((r) => includeSeed || !r.isSeed);
+  const distribution: [number, number, number, number, number] = [0, 0, 0, 0, 0];
+
+  let scoreSum = 0;
+  for (const r of scoped) {
+    const idx = Math.max(0, Math.min(4, r.score - 1));
+    distribution[idx] = (distribution[idx] ?? 0) + 1;
+    scoreSum += r.score;
+  }
+
+  const totalRatings = scoped.length;
+  const averageScore = totalRatings > 0 ? Number((scoreSum / totalRatings).toFixed(1)) : null;
+
+  const viewerRecord = viewerUserId
+    ? allForRegion.find((r) => r.userId === viewerUserId && (includeSeed || !r.isSeed))
+    : undefined;
+
+  return {
+    regionSlug,
+    averageScore,
+    totalRatings,
+    distribution,
+    viewerRating: viewerRecord?.score ?? null,
+    isSmallSample: totalRatings > 0 && totalRatings < 5,
+    includesSeed: scoped.some((r) => r.isSeed),
+  };
+}
+
+export async function getRegionRating(
+  regionSlug: string,
+  viewerUserId?: string | null,
+  includeSeed = true,
+): Promise<RegionRatingSummary> {
+  if (!getRegionBySlug(regionSlug)) {
+    throw new RepositoryError('Wilayah kabupaten/kota Jawa Barat tidak valid.', 404);
+  }
+  const db = await readDb();
+  return buildRegionRatingSummary(db, regionSlug, viewerUserId, includeSeed);
+}
+
+export async function submitRegionRating(
+  regionSlug: string,
+  userId: string,
+  score: number,
+  note?: string | null,
+): Promise<RegionRatingSummary> {
+  if (!getRegionBySlug(regionSlug)) {
+    throw new RepositoryError('Wilayah kabupaten/kota Jawa Barat tidak valid.', 400);
+  }
+  if (!Number.isInteger(score) || score < 1 || score > 5) {
+    throw new RepositoryError('Nilai rating harus berupa bilangan bulat antara 1 hingga 5.', 400);
+  }
+  const cleanNote = note?.trim() ? note.trim().slice(0, 300) : null;
+  const typedScore = score as 1 | 2 | 3 | 4 | 5;
+
+  return mutateDb((db) => {
+    db.regionRatings = Array.isArray(db.regionRatings) ? db.regionRatings : [];
+    const nowIso = new Date().toISOString();
+    const existing = db.regionRatings.find(
+      (r) => r.regionSlug === regionSlug && r.userId === userId,
+    );
+
+    if (existing) {
+      existing.score = typedScore;
+      existing.note = cleanNote;
+      existing.isSeed = false;
+      existing.updatedAt = nowIso;
+    } else {
+      db.regionRatings.push({
+        id: randomUUID(),
+        regionSlug,
+        userId,
+        score: typedScore,
+        note: cleanNote,
+        isSeed: false,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      });
+    }
+
+    return buildRegionRatingSummary(db, regionSlug, userId, true);
+  });
+}
+
+export async function searchPlatform(
+  query: string,
+  regionSlug?: string | null,
+): Promise<SearchResultsPayload> {
+  const db = await readDb();
+  const normalizedQuery = query.trim().toLowerCase();
+  const scopedRegionSlug =
+    regionSlug && regionSlug !== 'all' && getRegionBySlug(regionSlug) ? regionSlug : null;
+
+  const visibleReports = db.reports.filter((r) => r.status !== 'disembunyikan');
+
+  // Regions matching query
+  const regions = normalizedQuery
+    ? WEST_JAVA_REGIONS.filter((reg) => {
+        const haystack = `${reg.name} ${reg.displayName} ${reg.slug}`.toLowerCase();
+        return haystack.includes(normalizedQuery);
+      })
+        .map((reg) => ({
+          slug: reg.slug,
+          displayName: reg.displayName,
+          type: reg.type,
+          activeReports: visibleReports.filter(
+            (r) => r.regionSlug === reg.slug && r.status !== 'selesai',
+          ).length,
+        }))
+        .sort(
+          (a, b) => b.activeReports - a.activeReports || a.displayName.localeCompare(b.displayName),
+        )
+        .slice(0, 6)
+    : [];
+
+  // Categories matching query
+  const regionScopedReports = scopedRegionSlug
+    ? visibleReports.filter((r) => r.regionSlug === scopedRegionSlug)
+    : visibleReports;
+
+  const categories = normalizedQuery
+    ? FACILITY_CATEGORIES.filter((cat) => {
+        const haystack = `${cat.name} ${cat.slug} ${cat.examples}`.toLowerCase();
+        return haystack.includes(normalizedQuery);
+      })
+        .map((cat) => ({
+          slug: cat.slug,
+          name: cat.name,
+          count: regionScopedReports.filter((r) => r.categorySlug === cat.slug).length,
+        }))
+        .sort((a, b) => b.count - a.count)
+        .slice(0, 5)
+    : [];
+
+  // Reports matching query (scoped by region if provided)
+  const matchingReports = normalizedQuery
+    ? regionScopedReports
+        .filter((r) => {
+          const reg = getRegionBySlug(r.regionSlug);
+          const cat = getCategoryBySlug(r.categorySlug);
+          const haystack = [
+            r.title,
+            r.body,
+            r.districtName ?? '',
+            r.locationLabel ?? '',
+            reg?.displayName ?? '',
+            cat?.name ?? '',
+          ]
+            .join(' ')
+            .toLowerCase();
+          return haystack.includes(normalizedQuery);
+        })
+        .map((r) => {
+          const item = toFeedItem(r, db, null);
+          return {
+            id: item.id,
+            title: item.title,
+            regionSlug: item.regionSlug,
+            regionDisplayName: item.regionDisplayName,
+            categorySlug: item.categorySlug,
+            status: item.status,
+            voteCount: item.voteCount,
+            thumbPath: item.primaryPhoto?.thumbPath ?? null,
+            createdAt: item.createdAt,
+          };
+        })
+        .sort(
+          (a, b) => b.voteCount - a.voteCount || Date.parse(b.createdAt) - Date.parse(a.createdAt),
+        )
+        .slice(0, 6)
+        .map((entry) => ({
+          id: entry.id,
+          title: entry.title,
+          regionSlug: entry.regionSlug,
+          regionDisplayName: entry.regionDisplayName,
+          categorySlug: entry.categorySlug,
+          status: entry.status,
+          voteCount: entry.voteCount,
+          thumbPath: entry.thumbPath,
+        }))
+    : [];
+
+  return {
+    query: query.trim(),
+    regionSlug: scopedRegionSlug,
+    regions,
+    categories,
+    reports: matchingReports,
+  };
+}
+
+export async function getStatistics(
+  options?: { includeSeed?: boolean } | boolean,
+): Promise<StatisticsPayload> {
+  const includeSeed = typeof options === 'boolean' ? options : (options?.includeSeed ?? false);
   const db = await readDb();
   const now = Date.now();
   const ms30d = 30 * 86400 * 1000;
@@ -1987,11 +2302,27 @@ export async function getStatistics(options?: {
     .filter((r) => r.status !== 'disembunyikan' && (includeSeed || !r.isSeed))
     .map((r) => toFeedItem(r, db, null));
 
+  const scopedRatings = (db.regionRatings ?? []).filter((r) => (includeSeed ? true : !r.isSeed));
+
+  const statusBreakdown: StatusBreakdown = {
+    baru: scopedReports.filter((r) => r.status === 'baru').length,
+    ditinjau: scopedReports.filter((r) => r.status === 'terverifikasi').length,
+    diproses: scopedReports.filter((r) => r.status === 'ditangani').length,
+    selesai: scopedReports.filter((r) => r.status === 'selesai').length,
+  };
+
   // Build 27 West Java regional indicators (LEFT JOIN semantics)
   const rawRegions: Omit<RegionStatsItem, 'normalizedUrgency'>[] = WEST_JAVA_REGIONS.map((reg) => {
     const inRegion = scopedReports.filter((r) => r.regionSlug === reg.slug);
     const active = inRegion.filter((r) => r.status !== 'selesai');
     const resolved = inRegion.filter((r) => r.status === 'selesai');
+
+    const regionRatings = scopedRatings.filter((r) => r.regionSlug === reg.slug);
+    const ratingCount = regionRatings.length;
+    const ratingAvg =
+      ratingCount > 0
+        ? Number((regionRatings.reduce((sum, r) => sum + r.score, 0) / ratingCount).toFixed(1))
+        : null;
 
     const catCounts = new Map<CategorySlug, number>();
     for (const r of active) {
@@ -2041,6 +2372,8 @@ export async function getStatistics(options?: {
       reportsLast30d,
       reportsPrev30d,
       medianResolutionDays: computeMedian(resolutionDurations),
+      ratingAvg,
+      ratingCount,
     };
   });
 
@@ -2099,6 +2432,14 @@ export async function getStatistics(options?: {
   const resolvedReports = scopedReports.filter((r) => r.status === 'selesai').length;
   const regionsWithData = regions.filter((r) => r.totalReports > 0).length;
 
+  const totalProvinceRatings = scopedRatings.length;
+  const averageProvinceRating =
+    totalProvinceRatings > 0
+      ? Number(
+          (scopedRatings.reduce((sum, r) => sum + r.score, 0) / totalProvinceRatings).toFixed(1),
+        )
+      : null;
+
   return {
     includeSeed,
     summary: {
@@ -2111,6 +2452,9 @@ export async function getStatistics(options?: {
       regionsWithData,
       totalRegions: WEST_JAVA_REGIONS.length,
     },
+    statusBreakdown,
+    averageProvinceRating,
+    totalProvinceRatings,
     regions,
     categories,
     trend30d,

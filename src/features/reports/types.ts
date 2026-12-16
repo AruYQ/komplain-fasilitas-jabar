@@ -8,6 +8,8 @@ import type {
 
 export type FeedSortMode = 'trending' | 'terbaru' | 'didukung';
 
+export type VoteValue = 1 | -1 | 0;
+
 export interface ReportPhotoItem {
   id: string;
   storagePath: string;
@@ -83,6 +85,17 @@ export interface ReportFeedItem {
   primaryPhoto: ReportPhotoItem | null;
   urgencyScore: number;
   viewerHasVoted: boolean;
+  viewerVote: VoteValue;
+}
+
+export interface RegionRatingSummary {
+  regionSlug: string;
+  averageScore: number | null;
+  totalRatings: number;
+  distribution: [number, number, number, number, number];
+  viewerRating: number | null;
+  isSmallSample: boolean;
+  includesSeed: boolean;
 }
 
 export interface ReportDetailItem extends ReportFeedItem {
@@ -109,6 +122,8 @@ export interface RegionStatsItem {
   reportsLast30d: number;
   reportsPrev30d: number;
   medianResolutionDays: number | null;
+  ratingAvg: number | null;
+  ratingCount: number;
 }
 
 export interface CategoryStatsItem {
@@ -135,12 +150,48 @@ export interface ProvinceStatsSummary {
   totalRegions: number;
 }
 
+export interface StatusBreakdown {
+  baru: number;
+  ditinjau: number;
+  diproses: number;
+  selesai: number;
+}
+
 export interface StatisticsPayload {
   includeSeed: boolean;
   summary: ProvinceStatsSummary;
+  statusBreakdown: StatusBreakdown;
+  averageProvinceRating: number | null;
+  totalProvinceRatings: number;
   regions: RegionStatsItem[];
   categories: CategoryStatsItem[];
   trend30d: TrendPoint[];
+}
+
+export interface SearchResultsPayload {
+  query: string;
+  regionSlug: string | null;
+  regions: Array<{
+    slug: string;
+    displayName: string;
+    type: RegionType;
+    activeReports: number;
+  }>;
+  categories: Array<{
+    slug: CategorySlug;
+    name: string;
+    count: number;
+  }>;
+  reports: Array<{
+    id: string;
+    title: string;
+    regionSlug: string;
+    regionDisplayName: string;
+    categorySlug: CategorySlug;
+    status: ReportStatus;
+    voteCount: number;
+    thumbPath: string | null;
+  }>;
 }
 
 export interface FeedQueryParams {

@@ -68,9 +68,23 @@ export interface Dictionary {
     seedBadge: string;
     upvoteLabel: string;
     upvotedLabel: string;
+    downvoteLabel: string;
+    downvotedLabel: string;
     commentsUnit: string;
     share: string;
     shareCopied: string;
+    shareTitle: string;
+    shareWhatsApp: string;
+    shareX: string;
+    shareFacebook: string;
+    shareTelegram: string;
+    shareCopyLink: string;
+    shareNative: string;
+    joinRegion: string;
+    joinedRegion: string;
+    communityHighlights: string;
+    recentPosts: string;
+    clearRecent: string;
     flagContent: string;
     emptyTitle: string;
     emptyDescription: string;
@@ -152,6 +166,30 @@ export interface Dictionary {
     legendEmpty: string;
     includeSeedToggle: string;
   };
+  search: {
+    recentTitle: string;
+    popularTitle: string;
+    regionsGroup: string;
+    categoriesGroup: string;
+    reportsGroup: string;
+    noResults: string;
+    searchInRegion: string;
+    clearHistory: string;
+    viewAllResults: string;
+  };
+  rating: {
+    title: string;
+    subtitle: string;
+    yourRating: string;
+    submitHint: string;
+    savedToast: string;
+    loginRequired: string;
+    noRatingsYet: string;
+    smallSample: string;
+    includesSeedNote: string;
+    votesCount: (n: number) => string;
+    starLabel: (n: number) => string;
+  };
   stats: {
     pageTitle: string;
     pageSubtitle: string;
@@ -171,6 +209,11 @@ export interface Dictionary {
     smallSampleNote: string;
     noRealReportsYet: string;
     noRealReportsCta: string;
+    previewSeedToggle: string;
+    previewSeedActive: string;
+    statusBreakdown: string;
+    ratingCol: string;
+    avgRatingKpi: string;
   };
   moderation: {
     pageTitle: string;
@@ -279,9 +322,23 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
       seedBadge: 'Contoh',
       upvoteLabel: 'Kuatkan',
       upvotedLabel: 'Dikuatkan',
+      downvoteLabel: 'Turunkan',
+      downvotedLabel: 'Diturunkan',
       commentsUnit: 'komentar',
       share: 'Bagikan',
       shareCopied: 'Tautan disalin.',
+      shareTitle: 'Bagikan laporan',
+      shareWhatsApp: 'WhatsApp',
+      shareX: 'X (Twitter)',
+      shareFacebook: 'Facebook',
+      shareTelegram: 'Telegram',
+      shareCopyLink: 'Salin tautan',
+      shareNative: 'Bagikan lainnya',
+      joinRegion: 'Ikuti Wilayah',
+      joinedRegion: 'Mengikuti',
+      communityHighlights: 'Sorotan Komunitas',
+      recentPosts: 'Terakhir Dilihat',
+      clearRecent: 'Bersihkan',
       flagContent: 'Laporkan',
       emptyTitle: 'Belum ada laporan',
       emptyDescription: 'Ubah filter atau buat laporan pertama di daerah ini.',
@@ -382,6 +439,30 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
       legendEmpty: 'Belum ada data',
       includeSeedToggle: 'Sertakan contoh',
     },
+    search: {
+      recentTitle: 'Pencarian Terakhir',
+      popularTitle: 'Pencarian Populer',
+      regionsGroup: 'Kabupaten / Kota',
+      categoriesGroup: 'Kategori',
+      reportsGroup: 'Laporan',
+      noResults: 'Tidak ada hasil yang cocok.',
+      searchInRegion: 'Cari di wilayah ini',
+      clearHistory: 'Hapus riwayat',
+      viewAllResults: 'Lihat semua hasil',
+    },
+    rating: {
+      title: 'Rating Fasilitas Warga',
+      subtitle: 'Penilaian warga terhadap kondisi fasilitas publik di wilayah ini.',
+      yourRating: 'Rating Anda',
+      submitHint: 'Pilih 1–5 bintang untuk memberi penilaian.',
+      savedToast: 'Rating wilayah tersimpan.',
+      loginRequired: 'Masuk terlebih dahulu untuk memberi rating wilayah.',
+      noRatingsYet: 'Belum ada penilaian warga.',
+      smallSample: 'Sampel masih kecil (< 5 penilaian).',
+      includesSeedNote: 'Menyertakan data contoh untuk pratinjau.',
+      votesCount: (n) => `${n} penilaian`,
+      starLabel: (n) => `${n} bintang`,
+    },
     stats: {
       pageTitle: 'Statistik Jawa Barat',
       pageSubtitle:
@@ -403,6 +484,11 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
       smallSampleNote: 'Sampel < 5 ditampilkan sebagai rasio mentah.',
       noRealReportsYet: 'Belum ada laporan warga nyata.',
       noRealReportsCta: 'Buat Laporan',
+      previewSeedToggle: 'Pratinjau dengan data contoh',
+      previewSeedActive: 'Menampilkan data contoh (bukan statistik resmi)',
+      statusBreakdown: 'Sebaran Status',
+      ratingCol: 'Rating',
+      avgRatingKpi: 'Rata-rata rating',
     },
     moderation: {
       pageTitle: 'Moderasi',
@@ -530,9 +616,23 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
       seedBadge: 'Example',
       upvoteLabel: 'Endorse',
       upvotedLabel: 'Endorsed',
+      downvoteLabel: 'Downvote',
+      downvotedLabel: 'Downvoted',
       commentsUnit: 'comments',
       share: 'Share',
       shareCopied: 'Link copied.',
+      shareTitle: 'Share report',
+      shareWhatsApp: 'WhatsApp',
+      shareX: 'X (Twitter)',
+      shareFacebook: 'Facebook',
+      shareTelegram: 'Telegram',
+      shareCopyLink: 'Copy link',
+      shareNative: 'More options',
+      joinRegion: 'Join Region',
+      joinedRegion: 'Joined',
+      communityHighlights: 'Community Highlights',
+      recentPosts: 'Recent Posts',
+      clearRecent: 'Clear',
       flagContent: 'Flag',
       emptyTitle: 'No reports yet',
       emptyDescription: 'Adjust filters or submit the first report for this region.',
@@ -633,6 +733,30 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
       legendEmpty: 'No data',
       includeSeedToggle: 'Include examples',
     },
+    search: {
+      recentTitle: 'Recent Searches',
+      popularTitle: 'Popular Searches',
+      regionsGroup: 'Regencies & Cities',
+      categoriesGroup: 'Categories',
+      reportsGroup: 'Reports',
+      noResults: 'No matching results found.',
+      searchInRegion: 'Search in this region',
+      clearHistory: 'Clear history',
+      viewAllResults: 'View all results',
+    },
+    rating: {
+      title: 'Citizen Facility Rating',
+      subtitle: 'Citizen ratings of public facility quality in this region.',
+      yourRating: 'Your Rating',
+      submitHint: 'Select 1–5 stars to rate this region.',
+      savedToast: 'Region rating saved.',
+      loginRequired: 'Sign in first to rate this region.',
+      noRatingsYet: 'No citizen ratings yet.',
+      smallSample: 'Small sample (< 5 ratings).',
+      includesSeedNote: 'Includes example data for preview.',
+      votesCount: (n) => `${n} ${n === 1 ? 'rating' : 'ratings'}`,
+      starLabel: (n) => `${n} ${n === 1 ? 'star' : 'stars'}`,
+    },
     stats: {
       pageTitle: 'West Java Statistics',
       pageSubtitle:
@@ -654,6 +778,11 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
       smallSampleNote: 'Samples < 5 are shown as raw ratios.',
       noRealReportsYet: 'No real citizen reports yet.',
       noRealReportsCta: 'New Report',
+      previewSeedToggle: 'Preview with example data',
+      previewSeedActive: 'Showing example data (not official stats)',
+      statusBreakdown: 'Status Breakdown',
+      ratingCol: 'Rating',
+      avgRatingKpi: 'Avg rating',
     },
     moderation: {
       pageTitle: 'Moderation',

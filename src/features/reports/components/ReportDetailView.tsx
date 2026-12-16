@@ -9,7 +9,9 @@ import { useDummyUser } from '@/lib/dummy-auth';
 import { isModeratorRole } from '@/lib/dummy-personas-utils';
 import { formatRelativeTime } from '@/lib/format';
 import { useI18n } from '@/lib/preferences-store';
+import { recordRecentPost } from '@/lib/recent-posts-store';
 import { pushToast } from '@/lib/toast-store';
+import { ShareMenu } from './ShareMenu';
 import { VotePill } from './VotePill';
 import styles from './ReportDetailView.module.css';
 
@@ -136,6 +138,29 @@ export function ReportDetailView({ initialReport }: { initialReport: ReportDetai
     : [...initialPhotos, ...followUpPhotos];
 
   const activeMilestoneIndex = MILESTONE_STEPS.indexOf(report.status);
+
+  // Record viewed report in recent posts external store
+  useEffect(() => {
+    const thumbPath = report.primaryPhoto?.thumbPath ?? report.photos[0]?.thumbPath ?? null;
+    recordRecentPost({
+      id: report.id,
+      title: report.title,
+      regionSlug: report.regionSlug,
+      regionDisplayName: report.regionDisplayName,
+      voteCount: report.voteCount,
+      commentCount: report.commentCount,
+      thumbPath,
+    });
+  }, [
+    report.id,
+    report.title,
+    report.regionSlug,
+    report.regionDisplayName,
+    report.voteCount,
+    report.commentCount,
+    report.primaryPhoto?.thumbPath,
+    report.photos,
+  ]);
 
   // Close menus & modals on Escape or outside click
   useEffect(() => {
@@ -930,12 +955,12 @@ export function ReportDetailView({ initialReport }: { initialReport: ReportDetai
           </div>
         ) : null}
 
-        {/* Sleek Action Bar: VotePill + Comments pill + Share pill */}
+        {/* Sleek Action Bar: VotePill + Comments pill + Share menu */}
         <div className={styles.actionRow}>
           <VotePill
             reportId={report.id}
             initialCount={report.voteCount}
-            initialVoted={report.viewerHasVoted}
+            initialVote={report.viewerVote}
           />
 
           <a href="#komentar" className={styles.actionChip}>
@@ -955,24 +980,11 @@ export function ReportDetailView({ initialReport }: { initialReport: ReportDetai
             <span className="mono">{report.commentCount}</span>
           </a>
 
-          <button type="button" className={styles.actionChip} onClick={handleShare}>
-            <svg
-              viewBox="0 0 24 24"
-              width="15"
-              height="15"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8" />
-              <polyline points="16 6 12 2 8 6" />
-              <line x1="12" y1="2" x2="12" y2="15" />
-            </svg>
-            <span>{t.feed.share}</span>
-          </button>
+          <ShareMenu
+            reportId={report.id}
+            title={report.title}
+            regionDisplayName={report.regionDisplayName}
+          />
         </div>
       </div>
 

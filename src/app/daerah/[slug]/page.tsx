@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation';
 import { FeedView } from '@/features/reports/components/FeedView';
-import { getStatistics, queryFeedReports } from '@/features/reports/repository';
+import { getRegionRating, getStatistics, queryFeedReports } from '@/features/reports/repository';
 import type { FeedSortMode } from '@/features/reports/types';
 import { getServerSession } from '@/lib/auth-session';
 import type { ReportStatus } from '@/lib/constants';
@@ -33,7 +33,7 @@ export default async function RegionFeedPage({
   const status = firstParam(sp.status) || 'all';
   const query = firstParam(sp.q);
 
-  const [feedData, stats] = await Promise.all([
+  const [feedData, stats, regionRating] = await Promise.all([
     queryFeedReports({
       sort,
       categorySlug: category,
@@ -46,6 +46,7 @@ export default async function RegionFeedPage({
       offset: 0,
     }),
     getStatistics({ includeSeed: false }),
+    getRegionRating(regionMeta.slug, session?.userId ?? null, true),
   ]);
 
   const regionStat = stats.regions.find((r) => r.regionSlug === slug);
@@ -53,7 +54,11 @@ export default async function RegionFeedPage({
 
   return (
     <div>
-      <RegionalHeader region={regionStat} />
+      <RegionalHeader
+        region={regionStat}
+        initialRating={regionRating}
+        highlightReport={feedData.items[0] ?? null}
+      />
       <FeedView
         initialData={feedData}
         currentSort={sort}

@@ -9,12 +9,15 @@ import {
   createContentFlag,
   createReport,
   findDuplicateCandidates,
+  getRegionRating,
   getReportDetail,
   getStatistics,
   hideComment,
   listModerationData,
   queryFeedReports,
   reviewContentFlag,
+  searchPlatform,
+  submitRegionRating,
   toggleVote,
   updateReportStatus,
 } from '@/features/reports/repository';
@@ -95,11 +98,13 @@ describe('Alur End-to-End Platform Reddit-Civic Jawa Barat', () => {
     });
     expect(dups.some((d) => d.id === created.id)).toBe(true);
 
-    // 3. Citizen B endorses then cancels vote (idempotent)
-    const up = await toggleVote(created.id, CITIZEN_B.userId);
-    expect(up).toEqual({ voted: true, voteCount: 2 });
-    const down = await toggleVote(created.id, CITIZEN_B.userId);
-    expect(down).toEqual({ voted: false, voteCount: 1 });
+    // 3. Citizen B endorses, switches to downvote, then cancels vote (idempotent)
+    const up = await toggleVote(created.id, CITIZEN_B.userId, 1);
+    expect(up).toEqual({ voted: true, viewerVote: 1, voteCount: 2 });
+    const switchedDown = await toggleVote(created.id, CITIZEN_B.userId, -1);
+    expect(switchedDown).toEqual({ voted: false, viewerVote: -1, voteCount: 0 });
+    const cleared = await toggleVote(created.id, CITIZEN_B.userId, -1);
+    expect(cleared).toEqual({ voted: false, viewerVote: 0, voteCount: 1 });
 
     // 4. Nested comment thread (root + reply)
     const rootComment = await addComment({
@@ -232,6 +237,51 @@ describe('Alur End-to-End Platform Reddit-Civic Jawa Barat', () => {
     // Feed Trending places active Garut reports above resolved Kota Bandung report
     const feed = await queryFeedReports({ sort: 'trending', includeSeed: false });
     expect(feed.items[0]?.regionSlug).toBe('kab-garut');
+  });
+
+  it('mendukung downvote skor negatif, rating wilayah 27 kab/kota, pencarian global, dan statusBreakdown statistik', async () => {
+    // 1. Negative net score via downvotes
+    const feed = await queryFeedReports({ sort: 'terbaru', includeSeed: false });
+    const target = feed.items[0];
+    expect(target).toBeDefined();
+    if (target) {
+      await toggleVote(target.id, 'voter-neg-1', -1);
+      const neg2 = await toggleVote(target.id, 'voter-neg-2', -1);
+      expect(neg2.viewerVote).toBe(-1);
+      expect(neg2.voteCount).toBeLessThan(0);
+    }
+
+    // 2. Region rating: empty region has no seed ratings; seeded region has seed ratings
+    const emptyRating = await getRegionRating('kab-majalengka', null, true);
+    expect(emptyRating.totalRatings).toBe(0);
+    expect(emptyRating.averageScore).toBeNull();
+    expect(emptyRating.includesSeed).toBe(false);
+
+    const seededRating = await getRegionRating('kota-bandung', null, true);
+    expect(seededRating.totalRatings).toBeGreaterThanOrEqual(6);
+    expect(seededRating.includesSeed).toBe(true);
+
+    // Real user rating on Majalengka updates real-only summary
+    const submitted = await submitRegionRating('kab-majalengka', CITIZEN_A.userId, 4, 'Cukup baik');
+    expect(submitted.viewerRating).toBe(4);
+    expect(submitted.totalRatings).toBe(1);
+    expect(submitted.averageScore).toBe(4);
+    expect(submitted.isSmallSample).toBe(true);
+
+    // 3. Global search groups regions, categories, and reports
+    const searchRes = await searchPlatform('bandung');
+    expect(searchRes.regions.some((r) => r.slug === 'kota-bandung')).toBe(true);
+    expect(searchRes.reports.length).toBeGreaterThan(0);
+
+    // 4. Statistics payload includes statusBreakdown & provincial ratings
+    const statsReal = await getStatistics({ includeSeed: false });
+    expect(statsReal.statusBreakdown.selesai).toBeGreaterThanOrEqual(1);
+    expect(statsReal.totalProvinceRatings).toBe(1);
+    expect(statsReal.averageProvinceRating).toBe(4);
+
+    const statsSeed = await getStatistics({ includeSeed: true });
+    expect(statsSeed.totalProvinceRatings).toBeGreaterThan(100);
+    expect(statsSeed.averageProvinceRating).not.toBeNull();
   });
 });
 

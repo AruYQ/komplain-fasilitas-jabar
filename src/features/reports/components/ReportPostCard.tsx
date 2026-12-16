@@ -7,8 +7,14 @@ import type { ReportFeedItem } from '@/features/reports/types';
 import type { CategorySlug } from '@/lib/constants';
 import { formatRelativeTime } from '@/lib/format';
 import type { Locale } from '@/lib/i18n';
-import { useI18n, type FeedDensity } from '@/lib/preferences-store';
-import { pushToast } from '@/lib/toast-store';
+import {
+  togglePinnedRegion,
+  useI18n,
+  usePreferences,
+  type FeedDensity,
+} from '@/lib/preferences-store';
+import { recordRecentPost } from '@/lib/recent-posts-store';
+import { ShareMenu } from './ShareMenu';
 import { VotePill } from './VotePill';
 import styles from './ReportPostCard.module.css';
 
@@ -77,6 +83,8 @@ const CATEGORY_DOT_CLASSES: Record<CategorySlug, string | undefined> = {
 
 export function ReportPostCard({ report, density }: ReportPostCardProps) {
   const { locale, t } = useI18n();
+  const prefs = usePreferences();
+  const isJoined = prefs.pinnedRegions.includes(report.regionSlug);
   const isCompact = density === 'compact';
   const shortTime = formatShortRelativeTime(report.createdAt, locale);
   const fullTime = formatRelativeTime(report.createdAt, locale);
@@ -105,16 +113,22 @@ export function ReportPostCard({ report, density }: ReportPostCardProps) {
     }
   }, [imgSrc]);
 
-  const handleShare = async (event: React.MouseEvent) => {
+  const handleToggleJoin = (event: React.MouseEvent) => {
     event.preventDefault();
     event.stopPropagation();
-    const url = `${window.location.origin}/laporan/${report.id}`;
-    try {
-      await navigator.clipboard.writeText(url);
-      pushToast(t.feed.shareCopied);
-    } catch {
-      pushToast(url);
-    }
+    togglePinnedRegion(report.regionSlug);
+  };
+
+  const handleRecordRecent = () => {
+    recordRecentPost({
+      id: report.id,
+      title: report.title,
+      regionSlug: report.regionSlug,
+      regionDisplayName: report.regionDisplayName,
+      voteCount: report.voteCount,
+      commentCount: report.commentCount,
+      thumbPath: report.primaryPhoto?.thumbPath ?? null,
+    });
   };
 
   const isResolved = report.status === 'selesai';
@@ -143,11 +157,25 @@ export function ReportPostCard({ report, density }: ReportPostCardProps) {
           {report.isSeed ? (
             <SeedBadge label={t.feed.seedBadge} className={styles.seedBadge} />
           ) : null}
+
+          <button
+            type="button"
+            className={`${styles.joinBtn} ${isJoined ? styles.joinBtnJoined : ''}`}
+            onClick={handleToggleJoin}
+            aria-pressed={isJoined}
+            aria-label={`${isJoined ? t.feed.joinedRegion : t.feed.joinRegion} ${report.regionDisplayName}`}
+          >
+            {isJoined ? t.feed.joinedRegion : t.feed.joinRegion}
+          </button>
         </header>
 
         <div className={isCompact ? styles.compactBody : styles.cardBody}>
           <div className={styles.textCol}>
-            <Link href={`/laporan/${report.id}`} className={styles.titleLink}>
+            <Link
+              href={`/laporan/${report.id}`}
+              className={styles.titleLink}
+              onClick={handleRecordRecent}
+            >
               <h2 id={`post-title-${report.id}`} className={styles.title}>
                 {report.title}
               </h2>
@@ -177,6 +205,7 @@ export function ReportPostCard({ report, density }: ReportPostCardProps) {
             <Link
               href={`/laporan/${report.id}`}
               className={isCompact ? styles.compactThumbWrap : styles.mediaWrap}
+              onClick={handleRecordRecent}
               style={
                 report.primaryPhoto.blurDataUrl
                   ? {
@@ -241,13 +270,14 @@ export function ReportPostCard({ report, density }: ReportPostCardProps) {
           <VotePill
             reportId={report.id}
             initialCount={report.voteCount}
-            initialVoted={report.viewerHasVoted}
+            initialVote={report.viewerVote}
             compact={isCompact}
           />
 
           <Link
             href={`/laporan/${report.id}#komentar`}
             className={styles.actionPill}
+            onClick={handleRecordRecent}
             aria-label={`${report.commentCount} ${t.feed.commentsUnit}`}
             title={`${report.commentCount} ${t.feed.commentsUnit}`}
           >
@@ -267,27 +297,12 @@ export function ReportPostCard({ report, density }: ReportPostCardProps) {
             <span className={`${styles.actionCount} mono`}>{report.commentCount}</span>
           </Link>
 
-          <button
-            type="button"
-            className={`${styles.actionPill} ${styles.iconOnlyPill}`}
-            onClick={handleShare}
-            aria-label={t.feed.share}
-            title={t.feed.share}
-          >
-            <svg
-              viewBox="0 0 24 24"
-              width={isCompact ? 14 : 15}
-              height={isCompact ? 14 : 15}
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7M16 6l-4-4-4 4M12 2v13" />
-            </svg>
-          </button>
+          <ShareMenu
+            reportId={report.id}
+            title={report.title}
+            regionDisplayName={report.regionDisplayName}
+            compact={isCompact}
+          />
         </div>
       </div>
     </article>

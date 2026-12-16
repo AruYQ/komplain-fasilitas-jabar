@@ -109,6 +109,47 @@
   font-size: 0.66rem;
 }
 
+.joinBtn {
+  margin-left: auto;
+  height: 24px;
+  padding: 0 0.68rem;
+  border-radius: var(--radius-pill);
+  border: 1px solid transparent;
+  background-color: var(--brand);
+  color: var(--on-brand);
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition:
+    background-color 140ms var(--ease-out),
+    border-color 140ms var(--ease-out),
+    color 140ms var(--ease-out);
+}
+
+.joinBtn:hover {
+  background-color: var(--brand-hover);
+}
+
+.joinBtnJoined {
+  background-color: transparent;
+  border-color: var(--border-strong);
+  color: var(--secondary);
+}
+
+.joinBtnJoined:hover {
+  background-color: var(--surface-subtle);
+  border-color: var(--text);
+  color: var(--text);
+}
+
+.joinBtn:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
 .cardBody {
   display: flex;
   flex-direction: column;
@@ -450,7 +491,8 @@
   .card,
   .photo,
   .mediaShimmer,
-  .actionPill {
+  .actionPill,
+  .joinBtn {
     transition: none;
     animation: none;
   }

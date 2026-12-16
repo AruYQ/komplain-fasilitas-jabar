@@ -1,6 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
+import type { VoteValue } from '@/features/reports/types';
 import { useDummyUser } from '@/lib/dummy-auth';
 import { useI18n } from '@/lib/preferences-store';
 import { pushToast } from '@/lib/toast-store';
@@ -9,19 +10,19 @@ import styles from './VotePill.module.css';
 interface VotePillProps {
   reportId: string;
   initialCount: number;
-  initialVoted: boolean;
+  initialVote: VoteValue;
   compact?: boolean;
 }
 
-export function VotePill({ reportId, initialCount, initialVoted, compact = false }: VotePillProps) {
+export function VotePill({ reportId, initialCount, initialVote, compact = false }: VotePillProps) {
   const user = useDummyUser();
   const { t } = useI18n();
-  const [voted, setVoted] = useState(initialVoted);
+  const [vote, setVote] = useState<VoteValue>(initialVote);
   const [count, setCount] = useState(initialCount);
-  const [popping, setPopping] = useState(false);
+  const [popDir, setPopDir] = useState<'up' | 'down' | null>(null);
   const inFlightRef = useRef(false);
 
-  const handleToggle = async (event: React.MouseEvent) => {
+  const handleVote = async (direction: 1 | -1, event: React.MouseEvent) => {
     event.preventDefault();
     event.stopPropagation();
 
@@ -34,65 +35,110 @@ export function VotePill({ reportId, initialCount, initialVoted, compact = false
     if (inFlightRef.current) return;
     inFlightRef.current = true;
 
-    const prevVoted = voted;
+    const prevVote = vote;
     const prevCount = count;
-    const nextVoted = !prevVoted;
-    const nextCount = Math.max(0, prevCount + (nextVoted ? 1 : -1));
+    const nextVote: VoteValue = prevVote === direction ? 0 : direction;
+    const delta = nextVote - prevVote;
+    const nextCount = prevCount + delta;
 
     // Optimistic 0ms update
-    setVoted(nextVoted);
+    setVote(nextVote);
     setCount(nextCount);
-    if (nextVoted) {
-      setPopping(true);
+    if (nextVote === 1) {
+      setPopDir('up');
+    } else if (nextVote === -1) {
+      setPopDir('down');
+    } else {
+      setPopDir(null);
     }
 
     try {
       const res = await fetch(`/api/reports/${encodeURIComponent(reportId)}/vote`, {
         method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ direction }),
       });
       if (!res.ok) {
         const err = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(err.error ?? 'Gagal menyimpan dukungan.');
+        throw new Error(err.error ?? 'Gagal menyimpan suara.');
       }
-      const data = (await res.json()) as { voted: boolean; voteCount: number };
-      setVoted(data.voted);
+      const data = (await res.json()) as { viewerVote: VoteValue; voteCount: number };
+      setVote(data.viewerVote);
       setCount(data.voteCount);
     } catch (error) {
       // Honest rollback on network or server failure
-      setVoted(prevVoted);
+      setVote(prevVote);
       setCount(prevCount);
-      setPopping(false);
-      pushToast(error instanceof Error ? error.message : 'Gagal memperbarui dukungan.', 'accent');
+      setPopDir(null);
+      pushToast(error instanceof Error ? error.message : 'Gagal memperbarui suara.', 'accent');
     } finally {
       inFlightRef.current = false;
     }
   };
 
+  const iconSize = compact ? 14 : 15;
+  const pillStateClass = vote === 1 ? styles.pillUpvoted : vote === -1 ? styles.pillDownvoted : '';
+
   return (
-    <button
-      type="button"
-      className={`${styles.pill} ${voted ? styles.pillActive : ''} ${compact ? styles.pillCompact : ''}`}
-      onClick={handleToggle}
-      aria-pressed={voted}
-      aria-label={`${voted ? t.feed.upvotedLabel : t.feed.upvoteLabel} (${count})`}
+    <div
+      className={`${styles.pill} ${pillStateClass} ${compact ? styles.pillCompact : ''}`}
+      role="group"
+      aria-label={t.feed.collectiveSupport(count)}
       title={t.feed.collectiveSupport(count)}
     >
-      <svg
-        className={`${styles.arrow} ${popping ? styles.arrowPop : ''}`}
-        onAnimationEnd={() => setPopping(false)}
-        viewBox="0 0 24 24"
-        width={compact ? 14 : 15}
-        height={compact ? 14 : 15}
-        fill={voted ? 'currentColor' : 'none'}
-        stroke="currentColor"
-        strokeWidth="2.2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        aria-hidden="true"
+      <button
+        type="button"
+        className={`${styles.voteBtn} ${styles.upBtn}`}
+        onClick={(event) => handleVote(1, event)}
+        aria-pressed={vote === 1}
+        aria-label={`${vote === 1 ? t.feed.upvotedLabel : t.feed.upvoteLabel} (${count})`}
+        title={vote === 1 ? t.feed.upvotedLabel : t.feed.upvoteLabel}
       >
-        <path d="M12 4l7.5 8.5h-4.8V20H9.3v-7.5H4.5L12 4Z" />
-      </svg>
-      <span className={`${styles.count} mono`}>{count}</span>
-    </button>
+        <svg
+          className={`${styles.arrow} ${popDir === 'up' ? styles.arrowPopUp : ''}`}
+          onAnimationEnd={() => setPopDir(null)}
+          viewBox="0 0 24 24"
+          width={iconSize}
+          height={iconSize}
+          fill={vote === 1 ? 'currentColor' : 'none'}
+          stroke="currentColor"
+          strokeWidth="2.2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M12 4l7.5 8.5h-4.8V20H9.3v-7.5H4.5L12 4Z" />
+        </svg>
+      </button>
+
+      <span className={`${styles.count} mono`} aria-live="polite">
+        {count}
+      </span>
+
+      <button
+        type="button"
+        className={`${styles.voteBtn} ${styles.downBtn}`}
+        onClick={(event) => handleVote(-1, event)}
+        aria-pressed={vote === -1}
+        aria-label={`${vote === -1 ? t.feed.downvotedLabel : t.feed.downvoteLabel} (${count})`}
+        title={vote === -1 ? t.feed.downvotedLabel : t.feed.downvoteLabel}
+      >
+        <svg
+          className={`${styles.arrow} ${popDir === 'down' ? styles.arrowPopDown : ''}`}
+          onAnimationEnd={() => setPopDir(null)}
+          viewBox="0 0 24 24"
+          width={iconSize}
+          height={iconSize}
+          fill={vote === -1 ? 'currentColor' : 'none'}
+          stroke="currentColor"
+          strokeWidth="2.2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M12 20l-7.5-8.5h4.8V4h5.4v7.5h4.8L12 20Z" />
+        </svg>
+      </button>
+    </div>
   );
 }
