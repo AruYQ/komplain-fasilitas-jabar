@@ -100,11 +100,21 @@ describe('Alur End-to-End Platform Reddit-Civic Jawa Barat', () => {
 
     // 3. Citizen B endorses, switches to downvote, then cancels vote (idempotent)
     const up = await toggleVote(created.id, CITIZEN_B.userId, 1);
-    expect(up).toEqual({ voted: true, viewerVote: 1, voteCount: 2 });
+    expect(up).toMatchObject({ voted: true, viewerVote: 1, voteCount: 2, autoVerified: false });
     const switchedDown = await toggleVote(created.id, CITIZEN_B.userId, -1);
-    expect(switchedDown).toEqual({ voted: false, viewerVote: -1, voteCount: 0 });
+    expect(switchedDown).toMatchObject({
+      voted: false,
+      viewerVote: -1,
+      voteCount: 0,
+      autoVerified: false,
+    });
     const cleared = await toggleVote(created.id, CITIZEN_B.userId, -1);
-    expect(cleared).toEqual({ voted: false, viewerVote: 0, voteCount: 1 });
+    expect(cleared).toMatchObject({
+      voted: false,
+      viewerVote: 0,
+      voteCount: 1,
+      autoVerified: false,
+    });
 
     // 4. Nested comment thread (root + reply)
     const rootComment = await addComment({

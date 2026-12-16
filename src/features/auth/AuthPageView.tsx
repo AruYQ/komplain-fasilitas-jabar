@@ -1,0 +1,1216 @@
+'use client';
+
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { BrandLogo } from '@/components/nav/BrandLogo';
+import { WEST_JAVA_REGIONS } from '@/lib/constants';
+import {
+  setAuthenticatedClientUser,
+  signOutEverywhere,
+  useDummyUser,
+  type ClientAuthUser,
+} from '@/lib/dummy-auth';
+import { useI18n } from '@/lib/preferences-store';
+import { pushToast } from '@/lib/toast-store';
+import styles from './AuthPageView.module.css';
+
+interface AuthPageViewProps {
+  initialMode: 'login' | 'register';
+}
+
+interface OtpChallengeState {
+  email: string;
+  purpose: 'login' | 'register';
+  devOtpCode: string | null;
+}
+
+const OTP_LENGTH = 6;
+const OTP_RESEND_SECONDS = 45;
+const EMPTY_OTP_DIGITS = ['', '', '', '', '', ''];
+
+function GoogleMark() {
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+      <path
+        fill="#4285F4"
+        d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.5c-.3 1.5-1.1 2.7-2.4 3.6v3h3.9c2.3-2.1 3.5-5.2 3.5-8.8z"
+      />
+      <path
+        fill="#34A853"
+        d="M12 24c3.2 0 6-1.1 8-2.9l-3.9-3c-1.1.7-2.5 1.2-4.1 1.2-3.1 0-5.8-2.1-6.7-5H1.3v3.1C3.3 21.3 7.3 24 12 24z"
+      />
+      <path
+        fill="#FBBC05"
+        d="M5.3 14.3c-.2-.7-.4-1.5-.4-2.3s.1-1.6.4-2.3V6.6H1.3C.5 8.2 0 10.1 0 12s.5 3.8 1.3 5.4l4-3.1z"
+      />
+      <path
+        fill="#EA4335"
+        d="M12 4.8c1.8 0 3.4.6 4.6 1.8l3.5-3.5C18 1.1 15.2 0 12 0 7.3 0 3.3 2.7 1.3 6.6l4 3.1c.9-2.9 3.6-4.9 6.7-4.9z"
+      />
+    </svg>
+  );
+}
+
+async function resolveClientProfile(directUser: unknown): Promise<ClientAuthUser | null> {
+  if (directUser && typeof directUser === 'object') {
+    return directUser as ClientAuthUser;
+  }
+  try {
+    const res = await fetch('/api/auth/me', {
+      method: 'GET',
+      credentials: 'same-origin',
+      cache: 'no-store',
+    });
+    if (!res.ok) return null;
+    const payload = (await res.json()) as { user?: ClientAuthUser | null };
+    return payload.user ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export function AuthPageView({ initialMode }: AuthPageViewProps) {
+  const router = useRouter();
+  const activeUser = useDummyUser();
+  const { locale } = useI18n();
+  const isEn = locale === 'en';
+  const isLogin = initialMode === 'login';
+
+  // Login form state
+  const [loginEmail, setLoginEmail] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
+  const [showLoginPw, setShowLoginPw] = useState(false);
+  const [requireOtp2fa, setRequireOtp2fa] = useState(false);
+
+  // Register form state
+  const [displayName, setDisplayName] = useState('');
+  const [username, setUsername] = useState('');
+  const [registerEmail, setRegisterEmail] = useState('');
+  const [regionSlug, setRegionSlug] = useState('kota-bandung');
+  const [registerPassword, setRegisterPassword] = useState('');
+  const [showRegisterPw, setShowRegisterPw] = useState(false);
+  const [termsAccepted, setTermsAccepted] = useState(false);
+
+  // Google Auth / local sandbox panel state
+  const [googleLoading, setGoogleLoading] = useState(false);
+  const [googlePanelOpen, setGooglePanelOpen] = useState(false);
+  const [googleEmail, setGoogleEmail] = useState('');
+  const [googleDisplayName, setGoogleDisplayName] = useState('');
+  const [googleRegionSlug, setGoogleRegionSlug] = useState('kota-bandung');
+  const [googleTermsAccepted, setGoogleTermsAccepted] = useState(false);
+
+  // OTP challenge state
+  const [otpState, setOtpState] = useState<OtpChallengeState | null>(null);
+  const [otpDigits, setOtpDigits] = useState<string[]>(EMPTY_OTP_DIGITS);
+  const [resendCooldown, setResendCooldown] = useState(0);
+  const [resendingOtp, setResendingOtp] = useState(false);
+  const otpInputRefs = useRef<Array<HTMLInputElement | null>>([]);
+
+  // Shared submit & error state
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  // 45s OTP resend countdown (updates only asynchronously via interval callback)
+  useEffect(() => {
+    if (!otpState || resendCooldown <= 0) return;
+    const timer = window.setInterval(() => {
+      setResendCooldown((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [otpState, resendCooldown]);
+
+  const passwordChecks = useMemo(() => {
+    const hasLength = registerPassword.length >= 8;
+    const hasUpper = /[A-Z]/.test(registerPassword);
+    const hasLower = /[a-z]/.test(registerPassword);
+    const hasNumber = /[0-9]/.test(registerPassword);
+    const score = [hasLength, hasUpper, hasLower, hasNumber].filter(Boolean).length;
+    return { hasLength, hasUpper, hasLower, hasNumber, score };
+  }, [registerPassword]);
+
+  const strengthText = useMemo(() => {
+    if (registerPassword.length === 0) {
+      return isEn ? 'Enter password' : 'Masukkan kata sandi';
+    }
+    if (passwordChecks.score <= 1) return isEn ? 'Weak' : 'Lemah';
+    if (passwordChecks.score === 2) return isEn ? 'Fair' : 'Cukup';
+    if (passwordChecks.score === 3) return isEn ? 'Good' : 'Baik';
+    return isEn ? 'Strong' : 'Kuat';
+  }, [isEn, passwordChecks.score, registerPassword.length]);
+
+  const completeSignIn = async (directUser: unknown) => {
+    const profile = await resolveClientProfile(directUser);
+    if (profile) {
+      setAuthenticatedClientUser(profile);
+    }
+    const name = profile?.displayName ?? (isEn ? 'Citizen' : 'Warga');
+    pushToast(isEn ? `Signed in as ${name}.` : `Selamat datang, ${name}.`);
+    router.push('/');
+    router.refresh();
+  };
+
+  const enterOtpChallenge = (challenge: OtpChallengeState) => {
+    setOtpState(challenge);
+    setOtpDigits(EMPTY_OTP_DIGITS);
+    setResendCooldown(OTP_RESEND_SECONDS);
+    setErrorMessage(null);
+    requestAnimationFrame(() => {
+      otpInputRefs.current[0]?.focus();
+    });
+  };
+
+  const handleGoogleButtonClick = async () => {
+    setErrorMessage(null);
+    if (googlePanelOpen) {
+      setGooglePanelOpen(false);
+      return;
+    }
+
+    setGoogleLoading(true);
+    try {
+      const response = await fetch('/api/auth/google', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      });
+      const data = (await response.json().catch(() => ({}))) as {
+        redirectUrl?: string;
+        user?: ClientAuthUser;
+        error?: string;
+      };
+
+      if (data.redirectUrl) {
+        window.location.assign(data.redirectUrl);
+        return;
+      }
+
+      if (response.ok && data.user) {
+        await completeSignIn(data.user);
+        return;
+      }
+
+      // Local/sandbox mode: open inline Google verification form cleanly
+      setGooglePanelOpen(true);
+    } catch {
+      setErrorMessage(
+        isEn
+          ? 'Unable to connect to Google authentication service.'
+          : 'Gagal terhubung ke layanan autentikasi Google.',
+      );
+    } finally {
+      setGoogleLoading(false);
+    }
+  };
+
+  const handleGoogleSandboxSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (submitting) return;
+    setErrorMessage(null);
+
+    if (!googleTermsAccepted) {
+      setErrorMessage(
+        isEn
+          ? 'You must agree to the Terms & Conditions and Privacy Policy.'
+          : 'Anda wajib menyetujui Syarat & Ketentuan serta Kebijakan Privasi.',
+      );
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const response = await fetch('/api/auth/google', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: googleEmail.trim(),
+          displayName: googleDisplayName.trim(),
+          regionSlug: googleRegionSlug,
+          termsAccepted: googleTermsAccepted,
+        }),
+      });
+      const data = (await response.json().catch(() => ({}))) as {
+        redirectUrl?: string;
+        user?: ClientAuthUser;
+        error?: string;
+      };
+
+      if (data.redirectUrl) {
+        window.location.assign(data.redirectUrl);
+        return;
+      }
+
+      if (!response.ok) {
+        setErrorMessage(
+          data.error ??
+            (isEn ? 'Google sign-in failed. Check your details.' : 'Gagal masuk dengan Google.'),
+        );
+        return;
+      }
+
+      await completeSignIn(data.user);
+    } catch {
+      setErrorMessage(
+        isEn
+          ? 'Network error while signing in with Google.'
+          : 'Gangguan jaringan saat masuk Google.',
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleLoginSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (submitting) return;
+    setErrorMessage(null);
+    setSubmitting(true);
+
+    try {
+      const response = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: loginEmail.trim(),
+          password: loginPassword,
+          requireOtp2fa,
+        }),
+      });
+
+      const data = (await response.json().catch(() => ({}))) as {
+        status?: 'authenticated' | 'otp_required';
+        email?: string;
+        devOtpCode?: string;
+        user?: ClientAuthUser;
+        error?: string;
+      };
+
+      if (!response.ok) {
+        setErrorMessage(
+          data.error ?? (isEn ? 'Invalid email or password.' : 'Email atau kata sandi salah.'),
+        );
+        return;
+      }
+
+      if (data.status === 'otp_required') {
+        enterOtpChallenge({
+          email: data.email ?? loginEmail.trim().toLowerCase(),
+          purpose: 'login',
+          devOtpCode: typeof data.devOtpCode === 'string' ? data.devOtpCode : null,
+        });
+        pushToast(
+          isEn ? '6-digit verification code sent.' : 'Kode verifikasi OTP 6 digit telah dikirim.',
+        );
+        return;
+      }
+
+      await completeSignIn(data.user);
+    } catch {
+      setErrorMessage(
+        isEn ? 'Network error while signing in.' : 'Gangguan jaringan saat memproses login.',
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleRegisterSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (submitting) return;
+    setErrorMessage(null);
+
+    if (!termsAccepted) {
+      setErrorMessage(
+        isEn
+          ? 'You must accept the Terms & Conditions and Privacy Policy.'
+          : 'Anda wajib menyetujui Syarat & Ketentuan serta Kebijakan Privasi.',
+      );
+      return;
+    }
+
+    if (passwordChecks.score < 4) {
+      setErrorMessage(
+        isEn
+          ? 'Password must be at least 8 characters and include uppercase, lowercase, and a number.'
+          : 'Kata sandi wajib minimal 8 karakter dengan huruf besar, huruf kecil, dan angka.',
+      );
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const response = await fetch('/api/auth/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          displayName: displayName.trim(),
+          username: username.trim().toLowerCase(),
+          email: registerEmail.trim(),
+          regionSlug,
+          password: registerPassword,
+          termsAccepted,
+        }),
+      });
+
+      const data = (await response.json().catch(() => ({}))) as {
+        requiresOtp?: boolean;
+        email?: string;
+        devOtpCode?: string;
+        user?: ClientAuthUser;
+        error?: string;
+      };
+
+      if (!response.ok) {
+        setErrorMessage(data.error ?? (isEn ? 'Registration failed.' : 'Gagal mendaftarkan akun.'));
+        return;
+      }
+
+      if (data.requiresOtp) {
+        enterOtpChallenge({
+          email: data.email ?? registerEmail.trim().toLowerCase(),
+          purpose: 'register',
+          devOtpCode: typeof data.devOtpCode === 'string' ? data.devOtpCode : null,
+        });
+        pushToast(
+          isEn
+            ? 'Account created. Enter the 6-digit OTP code.'
+            : 'Pendaftaran berhasil. Masukkan kode OTP 6 digit.',
+        );
+        return;
+      }
+
+      await completeSignIn(data.user);
+    } catch {
+      setErrorMessage(
+        isEn ? 'Network error during registration.' : 'Gangguan jaringan saat mendaftar.',
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleOtpInputChange = (index: number, rawValue: string) => {
+    const digitsOnly = rawValue.replace(/\D/g, '');
+    if (digitsOnly.length > 1) {
+      const startIndex = digitsOnly.length >= OTP_LENGTH ? 0 : index;
+      const next = [...otpDigits];
+      for (
+        let offset = 0;
+        offset < digitsOnly.length && startIndex + offset < OTP_LENGTH;
+        offset++
+      ) {
+        next[startIndex + offset] = digitsOnly.charAt(offset);
+      }
+      setOtpDigits(next);
+      const focusIdx = Math.min(OTP_LENGTH - 1, startIndex + digitsOnly.length - 1);
+      otpInputRefs.current[focusIdx]?.focus();
+      return;
+    }
+
+    const next = [...otpDigits];
+    next[index] = digitsOnly;
+    setOtpDigits(next);
+    if (digitsOnly && index < OTP_LENGTH - 1) {
+      otpInputRefs.current[index + 1]?.focus();
+    }
+  };
+
+  const handleOtpKeyDown = (index: number, event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === 'Backspace') {
+      const current = otpDigits[index] ?? '';
+      if (current) {
+        const next = [...otpDigits];
+        next[index] = '';
+        setOtpDigits(next);
+        event.preventDefault();
+        return;
+      }
+      if (index > 0) {
+        const next = [...otpDigits];
+        next[index - 1] = '';
+        setOtpDigits(next);
+        otpInputRefs.current[index - 1]?.focus();
+        event.preventDefault();
+      }
+      return;
+    }
+
+    if (event.key === 'ArrowLeft' && index > 0) {
+      event.preventDefault();
+      otpInputRefs.current[index - 1]?.focus();
+      return;
+    }
+
+    if (event.key === 'ArrowRight' && index < OTP_LENGTH - 1) {
+      event.preventDefault();
+      otpInputRefs.current[index + 1]?.focus();
+    }
+  };
+
+  const handleOtpPaste = (index: number, event: React.ClipboardEvent<HTMLInputElement>) => {
+    event.preventDefault();
+    const pasted = event.clipboardData.getData('text').replace(/\D/g, '');
+    if (!pasted) return;
+    const startIndex = pasted.length >= OTP_LENGTH ? 0 : index;
+    const next = [...otpDigits];
+    for (let offset = 0; offset < pasted.length && startIndex + offset < OTP_LENGTH; offset++) {
+      next[startIndex + offset] = pasted.charAt(offset);
+    }
+    setOtpDigits(next);
+    const focusIdx = Math.min(OTP_LENGTH - 1, startIndex + pasted.length - 1);
+    otpInputRefs.current[focusIdx]?.focus();
+  };
+
+  const handleAutoFillDevOtp = () => {
+    if (!otpState?.devOtpCode) return;
+    const clean = otpState.devOtpCode.replace(/\D/g, '').slice(0, OTP_LENGTH);
+    const filled = Array.from({ length: OTP_LENGTH }, (_, idx) => clean.charAt(idx) || '');
+    setOtpDigits(filled);
+    otpInputRefs.current[OTP_LENGTH - 1]?.focus();
+  };
+
+  const handleResendOtp = async () => {
+    if (!otpState || resendCooldown > 0 || resendingOtp) return;
+    setErrorMessage(null);
+    setResendingOtp(true);
+
+    try {
+      const response = await fetch('/api/auth/resend-otp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: otpState.email,
+          purpose: otpState.purpose,
+        }),
+      });
+      const data = (await response.json().catch(() => ({}))) as {
+        devOtpCode?: string;
+        error?: string;
+      };
+
+      if (!response.ok) {
+        setErrorMessage(
+          data.error ?? (isEn ? 'Unable to resend OTP.' : 'Gagal mengirim ulang OTP.'),
+        );
+        return;
+      }
+
+      setOtpState((prev) =>
+        prev
+          ? {
+              ...prev,
+              devOtpCode: typeof data.devOtpCode === 'string' ? data.devOtpCode : prev.devOtpCode,
+            }
+          : null,
+      );
+      setOtpDigits(EMPTY_OTP_DIGITS);
+      setResendCooldown(OTP_RESEND_SECONDS);
+      pushToast(isEn ? 'New OTP code sent.' : 'Kode OTP baru telah dikirim.');
+      otpInputRefs.current[0]?.focus();
+    } catch {
+      setErrorMessage(
+        isEn ? 'Network error while resending OTP.' : 'Gangguan jaringan saat mengirim ulang OTP.',
+      );
+    } finally {
+      setResendingOtp(false);
+    }
+  };
+
+  const handleVerifyOtpSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!otpState || submitting) return;
+    const code = otpDigits.join('');
+    if (!/^\d{6}$/.test(code)) {
+      setErrorMessage(
+        isEn
+          ? 'Please enter the full 6-digit OTP code.'
+          : 'Masukkan 6 digit kode OTP secara lengkap.',
+      );
+      return;
+    }
+
+    setErrorMessage(null);
+    setSubmitting(true);
+    try {
+      const response = await fetch('/api/auth/verify-otp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: otpState.email,
+          code,
+        }),
+      });
+      const data = (await response.json().catch(() => ({}))) as {
+        status?: string;
+        user?: ClientAuthUser;
+        error?: string;
+      };
+
+      if (!response.ok) {
+        setErrorMessage(
+          data.error ??
+            (isEn ? 'Invalid or expired OTP code.' : 'Kode OTP tidak valid atau kedaluwarsa.'),
+        );
+        return;
+      }
+
+      await completeSignIn(data.user);
+    } catch {
+      setErrorMessage(
+        isEn ? 'Network error while verifying OTP.' : 'Gangguan jaringan saat verifikasi OTP.',
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const otpJoined = otpDigits.join('');
+  const headerTitle = otpState
+    ? isEn
+      ? 'Verify 6-Digit OTP'
+      : 'Verifikasi Kode OTP'
+    : isLogin
+      ? isEn
+        ? 'Sign in to Komplain Jabar'
+        : 'Masuk ke Komplain Jabar'
+      : isEn
+        ? 'Create Citizen Account'
+        : 'Daftar Akun Warga';
+
+  const headerSubtitle = otpState
+    ? isEn
+      ? 'Enter the 6-digit verification code sent for your account security.'
+      : 'Masukkan 6 digit kode verifikasi untuk keamanan akun Anda.'
+    : isLogin
+      ? isEn
+        ? 'Sign in to endorse reports, comment, and track West Java facility updates.'
+        : 'Masuk untuk menguatkan laporan, berdiskusi, dan memantau fasilitas Jawa Barat.'
+      : isEn
+        ? 'Join with a verified website account or Google to submit public facility reports.'
+        : 'Buat akun warga terverifikasi untuk melaporkan dan memantau fasilitas publik.';
+
+  return (
+    <div className={styles.pageWrap}>
+      <section className={styles.card} aria-labelledby="auth-page-title">
+        <header className={styles.cardHeader}>
+          <span className={styles.brandMark}>
+            <BrandLogo size={36} />
+          </span>
+          <h1 id="auth-page-title" className={styles.title}>
+            {headerTitle}
+          </h1>
+          <p className={styles.subtitle}>{headerSubtitle}</p>
+        </header>
+
+        {activeUser && !otpState ? (
+          <div className={styles.activeSessionBanner}>
+            <span>
+              {isEn ? 'Currently active:' : 'Sedang masuk:'}{' '}
+              <strong>{activeUser.displayName}</strong>{' '}
+              <span className="mono">(@{activeUser.username})</span>
+            </span>
+            <span className={styles.activeSessionActions}>
+              <Link href="/" className={styles.activeSessionLink}>
+                {isEn ? 'Go to feed' : 'Ke Beranda'}
+              </Link>
+              <button
+                type="button"
+                className={styles.activeSessionSignOut}
+                onClick={() => {
+                  void signOutEverywhere();
+                  pushToast(isEn ? 'Signed out.' : 'Berhasil keluar.');
+                }}
+              >
+                {isEn ? 'Sign out' : 'Keluar'}
+              </button>
+            </span>
+          </div>
+        ) : null}
+
+        {!otpState ? (
+          <>
+            <nav
+              className={styles.modeTabs}
+              aria-label={isEn ? 'Authentication mode' : 'Pilihan autentikasi'}
+            >
+              <Link
+                href="/masuk"
+                className={`${styles.modeTab} ${isLogin ? styles.modeTabActive : ''}`}
+                aria-current={isLogin ? 'page' : undefined}
+              >
+                {isEn ? 'Sign in' : 'Masuk'}
+              </Link>
+              <Link
+                href="/daftar"
+                className={`${styles.modeTab} ${!isLogin ? styles.modeTabActive : ''}`}
+                aria-current={!isLogin ? 'page' : undefined}
+              >
+                {isEn ? 'Sign up' : 'Daftar'}
+              </Link>
+            </nav>
+
+            <button
+              type="button"
+              className={styles.googleBtn}
+              disabled={googleLoading || submitting}
+              onClick={handleGoogleButtonClick}
+              aria-expanded={googlePanelOpen}
+            >
+              <GoogleMark />
+              <span>
+                {googleLoading
+                  ? isEn
+                    ? 'Connecting Google...'
+                    : 'Menghubungkan Google...'
+                  : isEn
+                    ? 'Continue with Google'
+                    : 'Lanjutkan dengan Google'}
+              </span>
+            </button>
+
+            {googlePanelOpen ? (
+              <form
+                className={styles.googleSandboxPanel}
+                onSubmit={handleGoogleSandboxSubmit}
+                noValidate
+              >
+                <div className={styles.sandboxHead}>
+                  <div>
+                    <h2 className={styles.sandboxTitle}>
+                      {isEn ? 'Google Account Verification' : 'Verifikasi Akun Google'}
+                    </h2>
+                    <p className={styles.sandboxDesc}>
+                      {isEn
+                        ? 'Local sandbox mode is active (OAuth redirect not configured). Enter your Google email and name to continue.'
+                        : 'Mode lokal aktif. Masukkan email Google & nama tampilan untuk masuk.'}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className={styles.sandboxCloseBtn}
+                    onClick={() => setGooglePanelOpen(false)}
+                  >
+                    {isEn ? 'Close' : 'Tutup'}
+                  </button>
+                </div>
+
+                <div className={styles.fieldGroup}>
+                  <label htmlFor="google-email" className={styles.label}>
+                    {isEn ? 'Google Email' : 'Email Google'}
+                  </label>
+                  <input
+                    id="google-email"
+                    type="email"
+                    required
+                    autoComplete="email"
+                    className={styles.input}
+                    placeholder="nama@gmail.com"
+                    value={googleEmail}
+                    onChange={(event) => setGoogleEmail(event.target.value)}
+                  />
+                </div>
+
+                <div className={styles.fieldGroup}>
+                  <label htmlFor="google-name" className={styles.label}>
+                    {isEn ? 'Display Name' : 'Nama Tampilan'}
+                  </label>
+                  <input
+                    id="google-name"
+                    type="text"
+                    required
+                    autoComplete="name"
+                    className={styles.input}
+                    placeholder={isEn ? 'e.g. Raka Pratama' : 'Contoh: Raka Pratama'}
+                    value={googleDisplayName}
+                    onChange={(event) => setGoogleDisplayName(event.target.value)}
+                  />
+                </div>
+
+                <div className={styles.fieldGroup}>
+                  <label htmlFor="google-region" className={styles.label}>
+                    {isEn ? 'Regency / City' : 'Kabupaten / Kota'}
+                  </label>
+                  <select
+                    id="google-region"
+                    className={styles.select}
+                    value={googleRegionSlug}
+                    onChange={(event) => setGoogleRegionSlug(event.target.value)}
+                  >
+                    {WEST_JAVA_REGIONS.map((region) => (
+                      <option key={region.slug} value={region.slug}>
+                        {region.displayName}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <label className={styles.checkboxRow}>
+                  <input
+                    type="checkbox"
+                    className={styles.checkboxInput}
+                    checked={googleTermsAccepted}
+                    onChange={(event) => setGoogleTermsAccepted(event.target.checked)}
+                  />
+                  <span>
+                    {isEn ? 'I agree to the ' : 'Saya menyetujui '}
+                    <Link href="/syarat" className={styles.inlineLink}>
+                      {isEn ? 'Terms & Conditions' : 'Syarat & Ketentuan'}
+                    </Link>
+                    {isEn ? ' and ' : ' serta '}
+                    <Link href="/privasi" className={styles.inlineLink}>
+                      {isEn ? 'Privacy Policy' : 'Kebijakan Privasi'}
+                    </Link>
+                    .
+                  </span>
+                </label>
+
+                <button
+                  type="submit"
+                  className={styles.submitBtn}
+                  disabled={submitting || !googleTermsAccepted}
+                >
+                  {submitting
+                    ? isEn
+                      ? 'Verifying...'
+                      : 'Memverifikasi...'
+                    : isEn
+                      ? 'Verify & Continue with Google'
+                      : 'Verifikasi & Lanjutkan'}
+                </button>
+              </form>
+            ) : null}
+
+            <div className={styles.dividerRow}>
+              <span className={styles.dividerLine} />
+              <span className={styles.dividerText}>
+                {isEn ? 'or with website account' : 'atau dengan akun website'}
+              </span>
+              <span className={styles.dividerLine} />
+            </div>
+
+            {errorMessage ? (
+              <div className={styles.errorAlert} role="alert" aria-live="polite">
+                {errorMessage}
+              </div>
+            ) : null}
+
+            {isLogin ? (
+              <form className={styles.form} onSubmit={handleLoginSubmit} noValidate>
+                <div className={styles.fieldGroup}>
+                  <label htmlFor="login-email" className={styles.label}>
+                    Email
+                  </label>
+                  <input
+                    id="login-email"
+                    type="email"
+                    required
+                    autoComplete="email"
+                    className={styles.input}
+                    placeholder="warga@contoh.id"
+                    value={loginEmail}
+                    onChange={(event) => setLoginEmail(event.target.value)}
+                  />
+                </div>
+
+                <div className={styles.fieldGroup}>
+                  <label htmlFor="login-password" className={styles.label}>
+                    {isEn ? 'Password' : 'Kata Sandi'}
+                  </label>
+                  <div className={styles.passwordWrap}>
+                    <input
+                      id="login-password"
+                      type={showLoginPw ? 'text' : 'password'}
+                      required
+                      autoComplete="current-password"
+                      className={`${styles.input} ${styles.passwordInput}`}
+                      placeholder="••••••••"
+                      value={loginPassword}
+                      onChange={(event) => setLoginPassword(event.target.value)}
+                    />
+                    <button
+                      type="button"
+                      className={styles.togglePwBtn}
+                      onClick={() => setShowLoginPw((prev) => !prev)}
+                      aria-label={
+                        showLoginPw
+                          ? isEn
+                            ? 'Hide password'
+                            : 'Sembunyikan kata sandi'
+                          : isEn
+                            ? 'Show password'
+                            : 'Tampilkan kata sandi'
+                      }
+                    >
+                      {showLoginPw ? (isEn ? 'Hide' : 'Tutup') : isEn ? 'Show' : 'Lihat'}
+                    </button>
+                  </div>
+                </div>
+
+                <label className={styles.checkboxRow}>
+                  <input
+                    type="checkbox"
+                    className={styles.checkboxInput}
+                    checked={requireOtp2fa}
+                    onChange={(event) => setRequireOtp2fa(event.target.checked)}
+                  />
+                  <span>
+                    {isEn
+                      ? 'Require 2FA OTP verification on sign-in'
+                      : 'Minta verifikasi OTP 2FA setiap masuk'}
+                  </span>
+                </label>
+
+                <button type="submit" className={styles.submitBtn} disabled={submitting}>
+                  {submitting
+                    ? isEn
+                      ? 'Signing in...'
+                      : 'Memproses...'
+                    : isEn
+                      ? 'Sign in'
+                      : 'Masuk'}
+                </button>
+              </form>
+            ) : (
+              <form className={styles.form} onSubmit={handleRegisterSubmit} noValidate>
+                <div className={styles.fieldGroup}>
+                  <label htmlFor="reg-display-name" className={styles.label}>
+                    {isEn ? 'Full Name' : 'Nama Lengkap'}
+                  </label>
+                  <input
+                    id="reg-display-name"
+                    type="text"
+                    required
+                    minLength={3}
+                    maxLength={60}
+                    autoComplete="name"
+                    className={styles.input}
+                    placeholder={isEn ? 'e.g. Raka Pratama' : 'Contoh: Raka Pratama'}
+                    value={displayName}
+                    onChange={(event) => setDisplayName(event.target.value)}
+                  />
+                </div>
+
+                <div className={styles.fieldGroup}>
+                  <div className={styles.labelRow}>
+                    <label htmlFor="reg-username" className={styles.label}>
+                      Username
+                    </label>
+                    <span className={styles.fieldHint}>
+                      {isEn ? '3–24 lowercase/numbers/._-' : '3–24 huruf kecil/angka/._-'}
+                    </span>
+                  </div>
+                  <input
+                    id="reg-username"
+                    type="text"
+                    required
+                    minLength={3}
+                    maxLength={24}
+                    autoComplete="username"
+                    className={`${styles.input} mono`}
+                    placeholder="raka.bandung"
+                    value={username}
+                    onChange={(event) => setUsername(event.target.value.toLowerCase())}
+                  />
+                </div>
+
+                <div className={styles.fieldGroup}>
+                  <label htmlFor="reg-email" className={styles.label}>
+                    Email
+                  </label>
+                  <input
+                    id="reg-email"
+                    type="email"
+                    required
+                    autoComplete="email"
+                    className={styles.input}
+                    placeholder="warga@contoh.id"
+                    value={registerEmail}
+                    onChange={(event) => setRegisterEmail(event.target.value)}
+                  />
+                </div>
+
+                <div className={styles.fieldGroup}>
+                  <label htmlFor="reg-region" className={styles.label}>
+                    {isEn ? 'Regency / City' : 'Kabupaten / Kota'}
+                  </label>
+                  <select
+                    id="reg-region"
+                    className={styles.select}
+                    value={regionSlug}
+                    onChange={(event) => setRegionSlug(event.target.value)}
+                  >
+                    {WEST_JAVA_REGIONS.map((region) => (
+                      <option key={region.slug} value={region.slug}>
+                        {region.displayName}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className={styles.fieldGroup}>
+                  <label htmlFor="reg-password" className={styles.label}>
+                    {isEn ? 'Password' : 'Kata Sandi'}
+                  </label>
+                  <div className={styles.passwordWrap}>
+                    <input
+                      id="reg-password"
+                      type={showRegisterPw ? 'text' : 'password'}
+                      required
+                      minLength={8}
+                      autoComplete="new-password"
+                      className={`${styles.input} ${styles.passwordInput}`}
+                      placeholder="••••••••"
+                      value={registerPassword}
+                      onChange={(event) => setRegisterPassword(event.target.value)}
+                    />
+                    <button
+                      type="button"
+                      className={styles.togglePwBtn}
+                      onClick={() => setShowRegisterPw((prev) => !prev)}
+                      aria-label={
+                        showRegisterPw
+                          ? isEn
+                            ? 'Hide password'
+                            : 'Sembunyikan kata sandi'
+                          : isEn
+                            ? 'Show password'
+                            : 'Tampilkan kata sandi'
+                      }
+                    >
+                      {showRegisterPw ? (isEn ? 'Hide' : 'Tutup') : isEn ? 'Show' : 'Lihat'}
+                    </button>
+                  </div>
+
+                  <div className={styles.strengthBox} aria-live="polite">
+                    <div className={styles.strengthHeader}>
+                      <span>{isEn ? 'Password strength' : 'Kekuatan kata sandi'}</span>
+                      <span
+                        className={
+                          passwordChecks.score === 4
+                            ? styles.strengthLabelStrong
+                            : passwordChecks.score >= 2
+                              ? styles.strengthLabelMedium
+                              : styles.strengthLabelWeak
+                        }
+                      >
+                        {strengthText}
+                      </span>
+                    </div>
+
+                    <div className={styles.strengthBars} aria-hidden="true">
+                      {[1, 2, 3, 4].map((segment) => {
+                        const active = passwordChecks.score >= segment;
+                        const toneClass = !active
+                          ? ''
+                          : passwordChecks.score === 4
+                            ? styles.strengthBarStrong
+                            : passwordChecks.score >= 2
+                              ? styles.strengthBarFair
+                              : styles.strengthBarWeak;
+                        return (
+                          <span key={segment} className={`${styles.strengthBar} ${toneClass}`} />
+                        );
+                      })}
+                    </div>
+
+                    <ul className={styles.strengthCriteria}>
+                      <li
+                        className={`${styles.criterionItem} ${
+                          passwordChecks.hasLength ? styles.criterionMet : ''
+                        }`}
+                      >
+                        <span className={styles.criterionDot} aria-hidden="true" />
+                        <span>{isEn ? '8+ characters' : 'Min. 8 karakter'}</span>
+                      </li>
+                      <li
+                        className={`${styles.criterionItem} ${
+                          passwordChecks.hasUpper ? styles.criterionMet : ''
+                        }`}
+                      >
+                        <span className={styles.criterionDot} aria-hidden="true" />
+                        <span>{isEn ? 'Uppercase (A-Z)' : 'Huruf besar (A-Z)'}</span>
+                      </li>
+                      <li
+                        className={`${styles.criterionItem} ${
+                          passwordChecks.hasLower ? styles.criterionMet : ''
+                        }`}
+                      >
+                        <span className={styles.criterionDot} aria-hidden="true" />
+                        <span>{isEn ? 'Lowercase (a-z)' : 'Huruf kecil (a-z)'}</span>
+                      </li>
+                      <li
+                        className={`${styles.criterionItem} ${
+                          passwordChecks.hasNumber ? styles.criterionMet : ''
+                        }`}
+                      >
+                        <span className={styles.criterionDot} aria-hidden="true" />
+                        <span>{isEn ? 'Number (0-9)' : 'Angka (0-9)'}</span>
+                      </li>
+                    </ul>
+                  </div>
+                </div>
+
+                <label className={styles.checkboxRow}>
+                  <input
+                    type="checkbox"
+                    className={styles.checkboxInput}
+                    checked={termsAccepted}
+                    onChange={(event) => setTermsAccepted(event.target.checked)}
+                  />
+                  <span>
+                    {isEn ? 'I have read and agree to the ' : 'Saya telah membaca dan menyetujui '}
+                    <Link href="/syarat" className={styles.inlineLink}>
+                      {isEn ? 'Terms & Conditions' : 'Syarat & Ketentuan'}
+                    </Link>
+                    {isEn ? ' and ' : ' serta '}
+                    <Link href="/privasi" className={styles.inlineLink}>
+                      {isEn ? 'Privacy Policy' : 'Kebijakan Privasi'}
+                    </Link>
+                    .
+                  </span>
+                </label>
+
+                <button
+                  type="submit"
+                  className={styles.submitBtn}
+                  disabled={submitting || !termsAccepted}
+                >
+                  {submitting
+                    ? isEn
+                      ? 'Creating account...'
+                      : 'Mendaftarkan...'
+                    : isEn
+                      ? 'Create Account & Send OTP'
+                      : 'Daftar & Kirim OTP'}
+                </button>
+              </form>
+            )}
+          </>
+        ) : (
+          <form className={styles.otpPanel} onSubmit={handleVerifyOtpSubmit} noValidate>
+            <div className={styles.otpHeaderRow}>
+              <button
+                type="button"
+                className={styles.backLinkBtn}
+                onClick={() => {
+                  setOtpState(null);
+                  setErrorMessage(null);
+                }}
+              >
+                <span aria-hidden="true">←</span>
+                <span>{isEn ? 'Change email' : 'Ubah email'}</span>
+              </button>
+              <span className={`${styles.otpEmailPill} mono`} title={otpState.email}>
+                {otpState.email}
+              </span>
+            </div>
+
+            {otpState.devOtpCode ? (
+              <div className={styles.devOtpBox} role="status" aria-live="polite">
+                <span className={styles.devOtpText}>
+                  {isEn
+                    ? 'Local Simulated OTP Inbox (SMTP not configured): Your code '
+                    : 'Kotak Masuk OTP Simulasi Lokal (SMTP belum dikonfigurasi): Kode Anda '}
+                  <strong className={`${styles.devOtpCode} mono`}>{otpState.devOtpCode}</strong>
+                </span>
+                <button type="button" className={styles.autoFillBtn} onClick={handleAutoFillDevOtp}>
+                  {isEn ? 'Auto-fill' : 'Isi Otomatis'}
+                </button>
+              </div>
+            ) : null}
+
+            {errorMessage ? (
+              <div className={styles.errorAlert} role="alert" aria-live="polite">
+                {errorMessage}
+              </div>
+            ) : null}
+
+            <div
+              className={styles.otpInputsRow}
+              role="group"
+              aria-label={isEn ? '6-digit OTP code' : 'Kode OTP 6 digit'}
+            >
+              {Array.from({ length: OTP_LENGTH }, (_, idx) => (
+                <input
+                  key={idx}
+                  ref={(el) => {
+                    otpInputRefs.current[idx] = el;
+                  }}
+                  type="text"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  maxLength={idx === 0 ? 6 : 1}
+                  autoComplete={idx === 0 ? 'one-time-code' : 'off'}
+                  className={styles.otpBox}
+                  aria-label={`${isEn ? 'OTP digit' : 'Digit OTP'} ${idx + 1}`}
+                  value={otpDigits[idx] ?? ''}
+                  onChange={(event) => handleOtpInputChange(idx, event.target.value)}
+                  onKeyDown={(event) => handleOtpKeyDown(idx, event)}
+                  onPaste={(event) => handleOtpPaste(idx, event)}
+                />
+              ))}
+            </div>
+
+            <div className={styles.otpResendRow}>
+              <span>
+                {resendCooldown > 0
+                  ? isEn
+                    ? `Resend available in ${resendCooldown}s`
+                    : `Kirim ulang tersedia dalam ${resendCooldown}d`
+                  : isEn
+                    ? "Didn't receive the code?"
+                    : 'Belum menerima kode?'}
+              </span>
+              <button
+                type="button"
+                className={styles.resendBtn}
+                disabled={resendCooldown > 0 || resendingOtp}
+                onClick={handleResendOtp}
+              >
+                {resendingOtp
+                  ? isEn
+                    ? 'Sending...'
+                    : 'Mengirim...'
+                  : resendCooldown > 0
+                    ? isEn
+                      ? `Resend OTP (${resendCooldown}s)`
+                      : `Kirim Ulang OTP (${resendCooldown}d)`
+                    : isEn
+                      ? 'Resend OTP'
+                      : 'Kirim Ulang OTP'}
+              </button>
+            </div>
+
+            <button
+              type="submit"
+              className={styles.submitBtn}
+              disabled={submitting || otpJoined.length !== OTP_LENGTH}
+            >
+              {submitting
+                ? isEn
+                  ? 'Verifying...'
+                  : 'Memverifikasi...'
+                : isEn
+                  ? 'Verify & Sign In'
+                  : 'Verifikasi & Masuk'}
+            </button>
+          </form>
+        )}
+      </section>
+
+      <footer className={styles.legalFooter}>
+        <Link href="/syarat" className={styles.legalFooterLink}>
+          {isEn ? 'Terms & Conditions' : 'Syarat & Ketentuan'}
+        </Link>
+        <span aria-hidden="true">·</span>
+        <Link href="/privasi" className={styles.legalFooterLink}>
+          {isEn ? 'Privacy Policy' : 'Kebijakan Privasi'}
+        </Link>
+        <span aria-hidden="true">·</span>
+        <Link href="/aturan" className={styles.legalFooterLink}>
+          {isEn ? 'Community Rules' : 'Aturan Komunitas'}
+        </Link>
+      </footer>
+    </div>
+  );
+}

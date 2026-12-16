@@ -545,6 +545,60 @@
   flex-shrink: 0;
 }
 
+/* Mandatory Legal & Privacy Consent */
+.consentBox {
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background-color: var(--surface-subtle);
+  padding: 0.68rem 0.82rem;
+  transition:
+    border-color 140ms var(--ease-out),
+    background-color 140ms var(--ease-out);
+}
+
+.consentBoxError {
+  border-color: var(--accent);
+  background-color: var(--accent-soft);
+}
+
+.consentLabel {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  cursor: pointer;
+}
+
+.consentCheckbox {
+  width: 17px;
+  height: 17px;
+  margin: 0.14rem 0 0;
+  flex-shrink: 0;
+  accent-color: var(--brand);
+  cursor: pointer;
+}
+
+.consentCheckbox:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+.consentText {
+  font-size: 0.79rem;
+  line-height: 1.5;
+  color: var(--secondary);
+}
+
+.consentLink {
+  color: var(--brand);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.consentLink:hover {
+  color: var(--brand-hover);
+}
+
 /* Footer submit bar */
 .submitBar {
   display: flex;
@@ -621,7 +675,8 @@
   .locationToggle,
   .dropzone,
   .removePhotoBtn,
-  .addMoreTile {
+  .addMoreTile,
+  .consentBox {
     transition: none;
   }
 }

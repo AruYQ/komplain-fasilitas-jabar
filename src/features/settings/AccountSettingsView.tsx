@@ -1,7 +1,8 @@
 'use client';
 
+import Link from 'next/link';
 import { WEST_JAVA_REGIONS } from '@/lib/constants';
-import { DUMMY_PERSONAS, setDummyUser, useDummyUser } from '@/lib/dummy-auth';
+import { DUMMY_PERSONAS, setDummyUser, signOutEverywhere, useDummyUser } from '@/lib/dummy-auth';
 import { getRegionBySlug } from '@/lib/format';
 import {
   togglePinnedRegion,
@@ -49,12 +50,24 @@ export function AccountSettingsView() {
   const { locale, t, setLocale } = useI18n();
 
   const roleLabel = user
-    ? user.role === 'moderator'
-      ? 'Moderator'
+    ? user.role === 'moderator' || user.role === 'admin'
+      ? user.role === 'admin'
+        ? 'Admin'
+        : 'Moderator'
       : locale === 'en'
         ? 'Citizen'
         : 'Warga'
     : t.auth.guestMode;
+
+  const providerLabel = user
+    ? user.provider === 'google'
+      ? 'Google'
+      : user.provider === 'website'
+        ? locale === 'en'
+          ? 'Website Account'
+          : 'Akun Website'
+        : 'Demo'
+    : null;
 
   return (
     <div className={styles.stack}>
@@ -81,10 +94,11 @@ export function AccountSettingsView() {
                     {user ? user.displayName : t.auth.guestMode}
                   </strong>
                   <span
-                    className={`${styles.rolePill} ${user?.role === 'moderator' ? styles.roleMod : ''}`}
+                    className={`${styles.rolePill} ${user?.role === 'moderator' || user?.role === 'admin' ? styles.roleMod : ''}`}
                   >
                     {roleLabel}
                   </span>
+                  {providerLabel ? <span className={styles.rolePill}>{providerLabel}</span> : null}
                 </div>
                 <span className={`${styles.handle} mono`}>
                   {user ? `@${user.username}` : locale === 'en' ? 'Not signed in' : 'Belum masuk'}
@@ -92,21 +106,23 @@ export function AccountSettingsView() {
               </div>
             </div>
 
-            <button
-              type="button"
-              className={styles.googleBtn}
-              onClick={() =>
-                pushToast(
-                  locale === 'en'
-                    ? 'Google sign-in will be available soon.'
-                    : 'Login dengan Google segera tersedia.',
-                )
-              }
-            >
-              <GoogleMark />
-              <span>{locale === 'en' ? 'Continue with Google' : 'Masuk dengan Google'}</span>
-              <span className={styles.soonTag}>{locale === 'en' ? 'Soon' : 'Segera'}</span>
-            </button>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem' }}>
+              <Link href="/masuk" className={styles.googleBtn}>
+                <GoogleMark />
+                <span>
+                  {user
+                    ? locale === 'en'
+                      ? 'Manage Account / Google'
+                      : 'Kelola Akun / Google'
+                    : locale === 'en'
+                      ? 'Sign in with Google / Email'
+                      : 'Masuk dengan Google / Email'}
+                </span>
+              </Link>
+              <Link href="/daftar" className={styles.googleBtn}>
+                <span>{locale === 'en' ? 'Create Account' : 'Daftar Akun'}</span>
+              </Link>
+            </div>
           </div>
 
           <div className={styles.personaBar}>
@@ -138,7 +154,7 @@ export function AccountSettingsView() {
                   type="button"
                   className={styles.signOutPill}
                   onClick={() => {
-                    setDummyUser(null);
+                    void signOutEverywhere();
                     pushToast(`${t.auth.guestMode} aktif.`);
                   }}
                 >

@@ -1,7 +1,8 @@
 'use client';
 
+import Link from 'next/link';
 import { useEffect } from 'react';
-import { DUMMY_PERSONAS, setDummyUser, useDummyUser } from '@/lib/dummy-auth';
+import { DUMMY_PERSONAS, setDummyUser, signOutEverywhere, useDummyUser } from '@/lib/dummy-auth';
 import { useI18n } from '@/lib/preferences-store';
 import { pushToast } from '@/lib/toast-store';
 import styles from './DummyAuthModal.module.css';
@@ -14,6 +15,7 @@ interface DummyAuthModalProps {
 export function DummyAuthModal({ open, onClose }: DummyAuthModalProps) {
   const activeUser = useDummyUser();
   const { locale, t } = useI18n();
+  const isEn = locale === 'en';
 
   useEffect(() => {
     if (!open) return;
@@ -35,7 +37,7 @@ export function DummyAuthModal({ open, onClose }: DummyAuthModalProps) {
   const formatRole = (role: string) => {
     if (role === 'admin') return 'Admin';
     if (role === 'moderator') return 'Moderator';
-    return locale === 'en' ? 'Citizen' : 'Warga';
+    return isEn ? 'Citizen' : 'Warga';
   };
 
   return (
@@ -74,44 +76,41 @@ export function DummyAuthModal({ open, onClose }: DummyAuthModalProps) {
           </button>
         </div>
 
-        <button
-          type="button"
-          className={styles.googleBtn}
-          onClick={() =>
-            pushToast(
-              locale === 'en'
-                ? 'Google sign-in is coming soon.'
-                : 'Masuk dengan Google segera hadir.',
-            )
-          }
-        >
-          <span className={styles.googleLeft}>
-            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-              <path
-                fill="#4285F4"
-                d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.5c-.3 1.5-1.1 2.7-2.4 3.6v3h3.9c2.3-2.1 3.5-5.2 3.5-8.8z"
-              />
-              <path
-                fill="#34A853"
-                d="M12 24c3.2 0 6-1.1 8-2.9l-3.9-3c-1.1.7-2.5 1.2-4.1 1.2-3.1 0-5.8-2.1-6.7-5H1.3v3.1C3.3 21.3 7.3 24 12 24z"
-              />
-              <path
-                fill="#FBBC05"
-                d="M5.3 14.3c-.2-.7-.4-1.5-.4-2.3s.1-1.6.4-2.3V6.6H1.3C.5 8.2 0 10.1 0 12s.5 3.8 1.3 5.4l4-3.1z"
-              />
-              <path
-                fill="#EA4335"
-                d="M12 4.8c1.8 0 3.4.6 4.6 1.8l3.5-3.5C18 1.1 15.2 0 12 0 7.3 0 3.3 2.7 1.3 6.6l4 3.1c.9-2.9 3.6-4.9 6.7-4.9z"
-              />
-            </svg>
-            <span>{t.auth.googleButton}</span>
-          </span>
-          <span className={styles.soonChip}>{t.auth.googlePendingNote}</span>
-        </button>
+        <div className={styles.authActions}>
+          <Link href="/masuk" className={styles.primaryAuthBtn} onClick={onClose}>
+            <span>{isEn ? 'Sign in / OTP' : 'Masuk Akun / OTP'}</span>
+          </Link>
+
+          <Link href="/daftar" className={styles.googleBtn} onClick={onClose}>
+            <span className={styles.googleLeft}>
+              <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                <path
+                  fill="#4285F4"
+                  d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.5c-.3 1.5-1.1 2.7-2.4 3.6v3h3.9c2.3-2.1 3.5-5.2 3.5-8.8z"
+                />
+                <path
+                  fill="#34A853"
+                  d="M12 24c3.2 0 6-1.1 8-2.9l-3.9-3c-1.1.7-2.5 1.2-4.1 1.2-3.1 0-5.8-2.1-6.7-5H1.3v3.1C3.3 21.3 7.3 24 12 24z"
+                />
+                <path
+                  fill="#FBBC05"
+                  d="M5.3 14.3c-.2-.7-.4-1.5-.4-2.3s.1-1.6.4-2.3V6.6H1.3C.5 8.2 0 10.1 0 12s.5 3.8 1.3 5.4l4-3.1z"
+                />
+                <path
+                  fill="#EA4335"
+                  d="M12 4.8c1.8 0 3.4.6 4.6 1.8l3.5-3.5C18 1.1 15.2 0 12 0 7.3 0 3.3 2.7 1.3 6.6l4 3.1c.9-2.9 3.6-4.9 6.7-4.9z"
+                />
+              </svg>
+              <span>{isEn ? 'Sign Up / Google' : 'Daftar Akun / Google'}</span>
+            </span>
+          </Link>
+        </div>
 
         <div className={styles.dividerRow}>
           <span className={styles.dividerLine} />
-          <span className={styles.dividerText}>{t.auth.dummyBadge}</span>
+          <span className={styles.dividerText}>
+            {isEn ? 'Demo Account Preview' : 'Pratinjau Akun Demo'}
+          </span>
           <span className={styles.dividerLine} />
         </div>
 
@@ -127,7 +126,7 @@ export function DummyAuthModal({ open, onClose }: DummyAuthModalProps) {
                 onClick={() =>
                   selectPersona(
                     persona.id,
-                    locale === 'en'
+                    isEn
                       ? `Signed in as ${persona.displayName}`
                       : `Masuk sebagai ${persona.displayName}`,
                   )
@@ -161,9 +160,11 @@ export function DummyAuthModal({ open, onClose }: DummyAuthModalProps) {
           <button
             type="button"
             className={styles.signOutBtn}
-            onClick={() =>
-              selectPersona(null, locale === 'en' ? 'Signed out.' : 'Berhasil keluar.')
-            }
+            onClick={() => {
+              void signOutEverywhere();
+              pushToast(isEn ? 'Signed out.' : 'Berhasil keluar.');
+              onClose();
+            }}
           >
             {t.auth.signOut}
           </button>

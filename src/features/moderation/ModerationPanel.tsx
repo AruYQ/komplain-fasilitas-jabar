@@ -29,8 +29,46 @@ export function ModerationPanel({
   const [hiddenReports, setHiddenReports] = useState(initialHidden);
   const [flags, setFlags] = useState(initialFlags);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [autoVerifying, setAutoVerifying] = useState(false);
   const [hideTargetId, setHideTargetId] = useState<string | null>(null);
   const [hideReason, setHideReason] = useState('');
+
+  const handleRunAutoVerify = async () => {
+    setAutoVerifying(true);
+    try {
+      const res = await fetch('/api/admin/auto-verify', { method: 'POST' });
+      const data = (await res.json()) as {
+        scannedCount?: number;
+        verifiedIds?: string[];
+        flaggedCount?: number;
+        error?: string;
+      };
+      if (!res.ok) {
+        pushToast(data.error ?? 'Gagal menjalankan verifikasi otomatis.', 'accent');
+        return;
+      }
+
+      const verifiedSet = new Set(data.verifiedIds ?? []);
+      if (verifiedSet.size > 0) {
+        setReports((prev) =>
+          prev.map((r) => (verifiedSet.has(r.id) ? { ...r, status: 'terverifikasi' } : r)),
+        );
+      }
+
+      pushToast(
+        locale === 'en'
+          ? `Scanned ${data.scannedCount ?? 0} reports: ${verifiedSet.size} auto-verified, ${data.flaggedCount ?? 0} flagged.`
+          : `Memindai ${data.scannedCount ?? 0} laporan: ${verifiedSet.size} otomatis Ditinjau, ${data.flaggedCount ?? 0} ditandai cek manual.`,
+      );
+    } catch {
+      pushToast(
+        locale === 'en' ? 'Failed to run auto-verification.' : 'Gagal menghubungi server.',
+        'accent',
+      );
+    } finally {
+      setAutoVerifying(false);
+    }
+  };
 
   if (!authorized) {
     return (
@@ -141,12 +179,21 @@ export function ModerationPanel({
     <div className={styles.stack}>
       <header className={styles.header}>
         <h1 className={styles.title}>{t.moderation.pageTitle}</h1>
+        <Button variant="brand" size="sm" onClick={handleRunAutoVerify} disabled={autoVerifying}>
+          {autoVerifying
+            ? locale === 'en'
+              ? 'Scanning...'
+              : 'Memindai...'
+            : locale === 'en'
+              ? 'Run Auto-Verify Now'
+              : 'Jalankan Auto-Verify'}
+        </Button>
       </header>
 
       <p className={styles.roleNote}>
         {locale === 'en'
-          ? 'Moderator duties: verify valid citizen reports, hide exposed personal data/spam with mandatory audit notes, review flags, and require after-photo proof before marking any case Resolved.'
-          : 'Tugas moderator: memverifikasi laporan warga yang valid, menyembunyikan konten berisi data pribadi/spam dengan alasan wajib di jejak audit, menindaklanjuti aduan warga, dan memastikan status Selesai hanya diberikan bila disertai bukti foto sesudah.'}
+          ? 'Auto-verify promotes eligible New reports cleanly (photo + >= 5 votes or >= 10 votes, zero PII/spam, 0 open flags). Moderator duties: handle flagged PII/spam, review disputes, and require after-photo proof before marking any case Resolved.'
+          : 'Auto-Verify otomatis menaikkan laporan Baru yang memenuhi syarat (foto + >= 5 dukungan atau >= 10 dukungan, bebas nomor HP/NIK/spam, dan 0 aduan). Tugas moderator: menindak konten sensitif/spam dengan alasan audit wajib, serta mewajibkan foto bukti sesudah sebelum status Selesai.'}
       </p>
 
       {/* Clean underline tab bar with pill counts */}

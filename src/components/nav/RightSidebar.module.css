@@ -178,20 +178,34 @@
 
 .footer {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  flex-direction: column;
   gap: 0.35rem;
-  padding: 0.25rem 0.5rem;
+  padding: 0.35rem 0.5rem 0;
   font-size: 0.72rem;
   color: var(--muted);
+  line-height: 1.45;
+}
+
+.footerLinks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.35rem;
 }
 
 .footerLink {
   color: var(--muted);
+  text-decoration: none;
   transition: color 130ms var(--ease-out);
 }
 
 .footerLink:hover {
   color: var(--text);
   text-decoration: underline;
+}
+
+.footerCopyright {
+  margin: 0;
+  font-size: 0.7rem;
+  color: var(--muted);
 }

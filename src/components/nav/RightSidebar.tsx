@@ -117,16 +117,32 @@ export function RightSidebar({ regions, summary }: RightSidebarProps) {
         <p className={styles.honestNote}>{t.stats.realDataOnlyNote}</p>
       </section>
 
-      <footer className={styles.footer}>
-        <Link href="/aturan" className={styles.footerLink}>
-          {t.nav.rules}
-        </Link>
-        <span aria-hidden="true">·</span>
-        <Link href="/pengaturan" className={styles.footerLink}>
-          {t.nav.settings}
-        </Link>
-        <span aria-hidden="true">·</span>
-        <span>© {t.appName}</span>
+      <footer
+        className={styles.footer}
+        aria-label={locale === 'en' ? 'Legal and settings links' : 'Tautan legal dan pengaturan'}
+      >
+        <div className={styles.footerLinks}>
+          <Link href="/aturan" className={styles.footerLink}>
+            {locale === 'en' ? 'Community Rules' : 'Aturan Komunitas'}
+          </Link>
+          <span aria-hidden="true">·</span>
+          <Link href="/syarat" className={styles.footerLink}>
+            {locale === 'en' ? 'Terms & Conditions' : 'Syarat & Ketentuan'}
+          </Link>
+          <span aria-hidden="true">·</span>
+          <Link href="/privasi" className={styles.footerLink}>
+            {locale === 'en' ? 'Privacy Policy' : 'Kebijakan Privasi'}
+          </Link>
+          <span aria-hidden="true">·</span>
+          <Link href="/pengaturan" className={styles.footerLink}>
+            {t.nav.settings}
+          </Link>
+        </div>
+        <p className={styles.footerCopyright}>
+          {locale === 'en'
+            ? `© 2026 ${t.appName} · All rights reserved.`
+            : `© 2026 ${t.appName} · Semua hak dilindungi.`}
+        </p>
       </footer>
     </aside>
   );

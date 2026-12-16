@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useI18n } from '@/lib/preferences-store';
 import styles from './RulesPageView.module.css';
 
@@ -123,6 +124,49 @@ export function RulesPageView() {
           ))}
         </ul>
       </section>
+
+      <footer className={styles.legalCard} aria-labelledby="legal-docs-heading">
+        <div className={styles.legalHeader}>
+          <h2 id="legal-docs-heading" className={styles.sectionTitle}>
+            {locale === 'en' ? 'Legal & Privacy Documents' : 'Dokumen Legal & Privasi'}
+          </h2>
+          <p className={styles.legalSubtitle}>
+            {locale === 'en'
+              ? 'Review full service terms, public photo licensing, and UU PDP privacy protections.'
+              : 'Pelajari ketentuan layanan lengkap, lisensi publik foto warga, dan perlindungan privasi sesuai UU PDP.'}
+          </p>
+        </div>
+
+        <div className={styles.legalLinksRow}>
+          <Link href="/syarat" className={styles.legalLinkCard}>
+            <span className={styles.legalLinkTitle}>
+              {locale === 'en' ? 'Terms & Conditions' : 'Syarat & Ketentuan'}
+            </span>
+            <span className={styles.legalLinkDesc}>
+              {locale === 'en'
+                ? 'Scope, content integrity, status disclaimers & copyright'
+                : 'Cakupan 27 daerah, aturan konten, disclaimer & hak cipta'}
+            </span>
+          </Link>
+
+          <Link href="/privasi" className={styles.legalLinkCard}>
+            <span className={styles.legalLinkTitle}>
+              {locale === 'en' ? 'Privacy Policy' : 'Kebijakan Privasi'}
+            </span>
+            <span className={styles.legalLinkDesc}>
+              {locale === 'en'
+                ? 'UU PDP data minimization, EXIF stripping & account rights'
+                : 'Minimisasi data UU PDP, hapus EXIF otomatis & hak akun'}
+            </span>
+          </Link>
+        </div>
+
+        <p className={`${styles.copyrightNotice} mono`}>
+          {locale === 'en'
+            ? '© 2026 Komplain Jabar · All rights reserved.'
+            : '© 2026 Komplain Jabar · Seluruh hak cipta dilindungi.'}
+        </p>
+      </footer>
     </div>
   );
 }

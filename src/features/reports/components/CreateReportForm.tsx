@@ -47,11 +47,14 @@ export function CreateReportForm({ initialRegionSlug }: { initialRegionSlug?: st
   const [uploading, setUploading] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [consentAccepted, setConsentAccepted] = useState(false);
+  const [consentError, setConsentError] = useState(false);
   const [recoveredDraft, setRecoveredDraft] = useState(false);
   const [draftSavedAt, setDraftSavedAt] = useState<string | null>(null);
   const [duplicates, setDuplicates] = useState<ReportFeedItem[]>([]);
   const hydratedRef = useRef(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const consentCheckboxRef = useRef<HTMLInputElement | null>(null);
 
   // Restore saved local draft on mount (safety net against accidental refresh/disconnect)
   useEffect(() => {
@@ -149,6 +152,8 @@ export function CreateReportForm({ initialRegionSlug }: { initialRegionSlug?: st
     setLocationLabel('');
     setShowLocationFields(false);
     setBody('');
+    setConsentAccepted(false);
+    setConsentError(false);
     setRecoveredDraft(false);
     setDraftSavedAt(null);
     try {
@@ -251,6 +256,18 @@ export function CreateReportForm({ initialRegionSlug }: { initialRegionSlug?: st
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (submitting) return;
+
+    if (!consentAccepted) {
+      setConsentError(true);
+      pushToast(
+        locale === 'en'
+          ? 'Please agree to the Terms & Conditions and Privacy Policy before publishing.'
+          : 'Centang pernyataan faktual & persetujuan Syarat & Ketentuan serta Kebijakan Privasi terlebih dahulu.',
+        'accent',
+      );
+      consentCheckboxRef.current?.focus();
+      return;
+    }
 
     if (!user) {
       pushToast(t.auth.loginRequiredReport, 'accent');
@@ -687,6 +704,73 @@ export function CreateReportForm({ initialRegionSlug }: { initialRegionSlug?: st
             </svg>
             <span>{privacyMicroNote}</span>
           </p>
+        </div>
+
+        {/* Mandatory Legal & Privacy Consent */}
+        <div className={`${styles.consentBox} ${consentError ? styles.consentBoxError : ''}`}>
+          <label className={styles.consentLabel} htmlFor="report-consent">
+            <input
+              ref={consentCheckboxRef}
+              id="report-consent"
+              type="checkbox"
+              className={styles.consentCheckbox}
+              checked={consentAccepted}
+              aria-required="true"
+              aria-invalid={consentError || undefined}
+              onChange={(event) => {
+                const checked = event.target.checked;
+                setConsentAccepted(checked);
+                if (checked) {
+                  setConsentError(false);
+                }
+              }}
+            />
+            <span className={styles.consentText}>
+              {locale === 'en' ? (
+                <>
+                  I confirm this report is factual, does not expose KTP/ID cards, faces, license
+                  plates, or personal phone numbers, and I agree to the{' '}
+                  <Link
+                    href="/syarat"
+                    className={styles.consentLink}
+                    onClick={(event) => event.stopPropagation()}
+                  >
+                    Terms &amp; Conditions
+                  </Link>{' '}
+                  and{' '}
+                  <Link
+                    href="/privasi"
+                    className={styles.consentLink}
+                    onClick={(event) => event.stopPropagation()}
+                  >
+                    Privacy Policy
+                  </Link>
+                  .
+                </>
+              ) : (
+                <>
+                  Saya menyatakan laporan ini faktual, tidak menampilkan KTP/wajah/plat nomor/nomor
+                  HP pribadi, serta menyetujui{' '}
+                  <Link
+                    href="/syarat"
+                    className={styles.consentLink}
+                    onClick={(event) => event.stopPropagation()}
+                  >
+                    Syarat &amp; Ketentuan
+                  </Link>{' '}
+                  dan{' '}
+                  <Link
+                    href="/privasi"
+                    className={styles.consentLink}
+                    onClick={(event) => event.stopPropagation()}
+                  >
+                    Kebijakan Privasi
+                  </Link>
+                  .
+                </>
+              )}
+            </span>
+          </label>
         </div>
 
         {/* Footer Submit Bar */}

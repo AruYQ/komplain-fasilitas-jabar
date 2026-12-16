@@ -5,7 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { SearchResultsPayload } from '@/features/reports/types';
 import { WEST_JAVA_REGIONS, type RegionOption } from '@/lib/constants';
-import { setDummyUser, useDummyUser } from '@/lib/dummy-auth';
+import { signOutEverywhere, useDummyUser } from '@/lib/dummy-auth';
 import { isModeratorRole } from '@/lib/dummy-personas-utils';
 import { useI18n } from '@/lib/preferences-store';
 import { applyTheme, useTheme } from '@/lib/theme-store';
@@ -925,16 +925,35 @@ export function TopHeader({ onOpenAuth, onOpenMobileMenu }: TopHeaderProps) {
                       </div>
                     </div>
                   ) : (
-                    <button
-                      type="button"
-                      className={styles.popoverSignInBtn}
-                      onClick={() => {
-                        setMenuOpen(false);
-                        onOpenAuth();
-                      }}
-                    >
-                      {t.auth.signIn}
-                    </button>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+                      <Link
+                        href="/masuk"
+                        className={styles.popoverSignInBtn}
+                        style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                        onClick={() => setMenuOpen(false)}
+                      >
+                        {t.auth.signIn}
+                      </Link>
+                      <Link
+                        href="/daftar"
+                        className={styles.menuItem}
+                        role="menuitem"
+                        onClick={() => setMenuOpen(false)}
+                      >
+                        {locale === 'en' ? 'Create account' : 'Daftar akun'}
+                      </Link>
+                      <button
+                        type="button"
+                        className={styles.menuItem}
+                        role="menuitem"
+                        onClick={() => {
+                          setMenuOpen(false);
+                          onOpenAuth();
+                        }}
+                      >
+                        {locale === 'en' ? 'Quick demo account' : 'Pratinjau akun demo'}
+                      </button>
+                    </div>
                   )}
                 </div>
 
@@ -1039,7 +1058,7 @@ export function TopHeader({ onOpenAuth, onOpenMobileMenu }: TopHeaderProps) {
                         className={`${styles.menuItem} ${styles.menuItemDanger}`}
                         role="menuitem"
                         onClick={() => {
-                          setDummyUser(null);
+                          void signOutEverywhere();
                           setMenuOpen(false);
                           pushToast(locale === 'en' ? 'Signed out.' : 'Berhasil keluar.');
                         }}

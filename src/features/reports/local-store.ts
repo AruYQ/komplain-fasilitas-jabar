@@ -1796,11 +1796,101 @@ export async function createReport(input: {
   });
 }
 
+const PHONE_PII_RE = /(?:\+62|62|0)8[1-9][0-9\-\s]{6,12}/;
+const NIK_PII_RE = /\b\d{16}\b/;
+const URL_FLOOD_RE = /https?:\/\//gi;
+
+export const AUTO_VERIFY_PHOTO_VOTES = 5;
+export const AUTO_VERIFY_TEXT_VOTES = 10;
+
+export function detectSensitiveOrSpamReason(title: string, body: string): string | null {
+  const combined = `${title}\n${body}`;
+  if (NIK_PII_RE.test(combined)) {
+    return 'Sistem otomatis: terdeteksi pola 16 digit (diduga NIK/KTP) yang melanggar privasi.';
+  }
+  if (PHONE_PII_RE.test(combined)) {
+    return 'Sistem otomatis: terdeteksi pola nomor telepon pribadi yang perlu dicek moderator.';
+  }
+  const urlMatches = combined.match(URL_FLOOD_RE) ?? [];
+  if (urlMatches.length >= 3) {
+    return 'Sistem otomatis: terdeteksi >= 3 tautan eksternal (potensi spam).';
+  }
+  return null;
+}
+
+function evaluateAutoVerifyReport(db: LocalDbSchema, reportId: string): boolean {
+  const report = db.reports.find((r) => r.id === reportId);
+  if (!report || report.status !== 'baru') return false;
+  if (report.title.trim().length < 12 || report.body.trim().length < 25) return false;
+
+  const hasOpenFlag = db.flags.some(
+    (f) => f.targetType === 'report' && f.targetId === report.id && f.state === 'open',
+  );
+  if (hasOpenFlag) return false;
+
+  const piiOrSpamReason = detectSensitiveOrSpamReason(report.title, report.body);
+  if (piiOrSpamReason) {
+    // Queue suspicious report for human moderator review instead of auto-verifying
+    const alreadyFlagged = db.flags.some(
+      (f) =>
+        f.reporterId === 'system-guard' &&
+        f.targetType === 'report' &&
+        f.targetId === report.id &&
+        f.state === 'open',
+    );
+    if (!alreadyFlagged) {
+      db.flags.unshift({
+        id: randomUUID(),
+        reporterId: 'system-guard',
+        reporterName: 'Penjaga Privasi Otomatis',
+        targetType: 'report',
+        targetId: report.id,
+        reason: piiOrSpamReason,
+        state: 'open',
+        reviewedBy: null,
+        reviewedAt: null,
+        createdAt: new Date().toISOString(),
+      });
+    }
+    return false;
+  }
+
+  const netVotes = computeNetVoteScore(db.votes.filter((v) => v.reportId === report.id));
+  const hasPhoto = db.photos.some((p) => p.reportId === report.id);
+  const threshold = hasPhoto ? AUTO_VERIFY_PHOTO_VOTES : AUTO_VERIFY_TEXT_VOTES;
+
+  if (netVotes < threshold) return false;
+
+  const nowIso = new Date().toISOString();
+  report.status = 'terverifikasi';
+  report.updatedAt = nowIso;
+
+  db.statusHistory.push({
+    id: randomUUID(),
+    reportId: report.id,
+    fromStatus: 'baru',
+    toStatus: 'terverifikasi',
+    actorId: 'system-autoverify',
+    actorName: 'Sistem Verifikasi Otomatis',
+    note: hasPhoto
+      ? `Terverifikasi otomatis: memiliki bukti foto lapangan, dukungan >= ${AUTO_VERIFY_PHOTO_VOTES} suara warga, serta lolos pemeriksaan privasi & anti-spam.`
+      : `Terverifikasi otomatis: mencapai konsensus >= ${AUTO_VERIFY_TEXT_VOTES} suara warga serta lolos pemeriksaan privasi & anti-spam.`,
+    createdAt: nowIso,
+  });
+
+  return true;
+}
+
 export async function toggleVote(
   reportId: string,
   userId: string,
   direction: 1 | -1 = 1,
-): Promise<{ voted: boolean; viewerVote: VoteValue; voteCount: number }> {
+): Promise<{
+  voted: boolean;
+  viewerVote: VoteValue;
+  voteCount: number;
+  autoVerified: boolean;
+}> {
   if (direction !== 1 && direction !== -1) {
     throw new RepositoryError('Arah suara tidak valid.', 400);
   }
@@ -1836,8 +1926,37 @@ export async function toggleVote(
       viewerVote = direction;
     }
 
+    const autoVerified = evaluateAutoVerifyReport(db, reportId);
     const voteCount = computeNetVoteScore(db.votes.filter((v) => v.reportId === reportId));
-    return { voted: viewerVote === 1, viewerVote, voteCount };
+    return { voted: viewerVote === 1, viewerVote, voteCount, autoVerified };
+  });
+}
+
+export async function runAutoVerificationSweep(actor: ActiveSession): Promise<{
+  scannedCount: number;
+  verifiedIds: string[];
+  flaggedCount: number;
+}> {
+  if (!isModeratorRole(actor.role)) {
+    throw new RepositoryError('Akses ditolak: khusus moderator/admin.', 403);
+  }
+
+  return mutateDb((db) => {
+    const pendingIds = db.reports.filter((r) => r.status === 'baru').map((r) => r.id);
+    const flagsBefore = db.flags.length;
+    const verifiedIds: string[] = [];
+
+    for (const id of pendingIds) {
+      if (evaluateAutoVerifyReport(db, id)) {
+        verifiedIds.push(id);
+      }
+    }
+
+    return {
+      scannedCount: pendingIds.length,
+      verifiedIds,
+      flaggedCount: Math.max(0, db.flags.length - flagsBefore),
+    };
   });
 }
 
