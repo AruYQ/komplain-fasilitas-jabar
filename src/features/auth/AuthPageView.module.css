@@ -10,11 +10,14 @@
 
 .standaloneTopBar {
   width: 100%;
-  padding: 0.9rem 1.25rem;
+  max-width: 1060px;
+  margin: 0 auto;
+  padding: 0.9rem 1.5rem 0.25rem;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
+  flex-shrink: 0;
 }
 
 .backHomeLink {
@@ -65,37 +68,165 @@
 
 .pageWrap {
   width: 100%;
-  max-width: 448px;
-  margin: auto;
-  padding: 0.5rem 1rem 2.25rem;
+  max-width: 980px;
+  flex: 1;
+  margin: 0 auto;
+  padding: 0.85rem 1.5rem 2rem;
   display: flex;
   flex-direction: column;
-  gap: 1rem;
+  justify-content: center;
+  gap: 0.85rem;
 }
 
-.card {
+.splitCard {
+  width: 100%;
   background-color: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-md);
-  padding: 1.65rem 1.55rem;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: 0.9fr 1.1fr;
+}
+
+.showcaseCol {
+  background:
+    linear-gradient(155deg, var(--brand-soft) 0%, transparent 62%),
+    linear-gradient(335deg, var(--accent-soft) 0%, transparent 55%), var(--surface-subtle);
+  border-right: 1px solid var(--border);
+  padding: 1.85rem 1.65rem;
   display: flex;
   flex-direction: column;
-  gap: 1.05rem;
+  justify-content: space-between;
+  gap: 1.5rem;
+}
+
+.showcaseTop {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.showcaseBrand {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.showcaseBrandText {
+  display: flex;
+  flex-direction: column;
+}
+
+.showcaseAppName {
+  font-size: 1rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--text);
+}
+
+.showcaseScope {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--brand);
+}
+
+.showcaseTitle {
+  margin: 0.25rem 0 0;
+  font-size: 1.45rem;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  line-height: 1.25;
+  color: var(--text);
+}
+
+.showcaseLead {
+  margin: 0;
+  font-size: 0.86rem;
+  color: var(--secondary);
+  line-height: 1.5;
+}
+
+.featureList {
+  margin: 0.35rem 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.featureItem {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  padding: 0.65rem 0.75rem;
+  border-radius: var(--radius-md);
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.featureIcon {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background-color: var(--brand-soft);
+  color: var(--brand);
+  display: grid;
+  place-items: center;
+  font-size: 0.75rem;
+  font-weight: 800;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.featureItem strong {
+  display: block;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.featureItem span {
+  display: block;
+  font-size: 0.75rem;
+  color: var(--secondary);
+  line-height: 1.4;
+  margin-top: 0.1rem;
+}
+
+.showcaseFoot {
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border);
+  font-size: 0.74rem;
+  color: var(--muted);
+}
+
+.formCol {
+  padding: 1.75rem 1.85rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.9rem;
+}
+
+.twoColFields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.7rem;
 }
 
 .cardHeader {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  text-align: center;
-  gap: 0.55rem;
+  align-items: flex-start;
+  text-align: left;
+  gap: 0.3rem;
 }
 
-.brandMark {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+.mobileBrandMark {
+  display: none;
+  margin-bottom: 0.25rem;
 }
 
 .title {
@@ -688,8 +819,40 @@
   text-decoration: underline;
 }
 
-@media (max-width: 480px) {
-  .card {
+@media (max-width: 860px) {
+  .pageWrap {
+    max-width: 520px;
+    padding: 0.75rem 1rem 2rem;
+  }
+
+  .splitCard {
+    grid-template-columns: 1fr;
+  }
+
+  .showcaseCol {
+    display: none;
+  }
+
+  .formCol {
+    padding: 1.45rem 1.35rem;
+  }
+
+  .cardHeader {
+    align-items: center;
+    text-align: center;
+  }
+
+  .mobileBrandMark {
+    display: inline-flex;
+  }
+}
+
+@media (max-width: 540px) {
+  .twoColFields {
+    grid-template-columns: 1fr;
+  }
+
+  .formCol {
     padding: 1.15rem 1rem;
   }
 
