@@ -76,6 +76,16 @@ export function LeftSidebar({ regions, onNavigate }: LeftSidebarProps) {
   ];
 
   const handlePinToggle = (slug: string, name: string) => {
+    if (!user) {
+      pushToast(
+        locale === 'en'
+          ? 'Sign in first to pin regions to your sidebar.'
+          : 'Masuk terlebih dahulu untuk menyematkan wilayah.',
+        'accent',
+      );
+      window.dispatchEvent(new Event('kfj-open-auth'));
+      return;
+    }
     const added = togglePinnedRegion(slug);
     pushToast(
       added

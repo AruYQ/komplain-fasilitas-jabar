@@ -4,6 +4,8 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { BrandLogo } from '@/components/nav/BrandLogo';
+import { PrivacyPageView, TermsPageView } from '@/features/legal/LegalPagesView';
+import { RulesPageView } from '@/features/rules/RulesPageView';
 import { WEST_JAVA_REGIONS } from '@/lib/constants';
 import {
   setAuthenticatedClientUser,
@@ -109,9 +111,19 @@ export function AuthPageView({ initialMode }: AuthPageViewProps) {
   const [resendingOtp, setResendingOtp] = useState(false);
   const otpInputRefs = useRef<Array<HTMLInputElement | null>>([]);
 
-  // Shared submit & error state
+  // Shared submit, error, & in-place legal modal state
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [legalModalDoc, setLegalModalDoc] = useState<'terms' | 'privacy' | 'rules' | null>(null);
+
+  useEffect(() => {
+    if (!legalModalDoc) return;
+    const handleEsc = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setLegalModalDoc(null);
+    };
+    window.addEventListener('keydown', handleEsc);
+    return () => window.removeEventListener('keydown', handleEsc);
+  }, [legalModalDoc]);
 
   // 45s OTP resend countdown (updates only asynchronously via interval callback)
   useEffect(() => {
@@ -879,13 +891,21 @@ export function AuthPageView({ initialMode }: AuthPageViewProps) {
                       />
                       <span>
                         {isEn ? 'I agree to the ' : 'Saya menyetujui '}
-                        <Link href="/syarat" className={styles.inlineLink}>
+                        <button
+                          type="button"
+                          className={styles.inlineLinkBtn}
+                          onClick={() => setLegalModalDoc('terms')}
+                        >
                           {isEn ? 'Terms & Conditions' : 'Syarat & Ketentuan'}
-                        </Link>
+                        </button>
                         {isEn ? ' and ' : ' serta '}
-                        <Link href="/privasi" className={styles.inlineLink}>
+                        <button
+                          type="button"
+                          className={styles.inlineLinkBtn}
+                          onClick={() => setLegalModalDoc('privacy')}
+                        >
                           {isEn ? 'Privacy Policy' : 'Kebijakan Privasi'}
-                        </Link>
+                        </button>
                         .
                       </span>
                     </label>
@@ -1194,13 +1214,21 @@ export function AuthPageView({ initialMode }: AuthPageViewProps) {
                         {isEn
                           ? 'I have read and agree to the '
                           : 'Saya telah membaca dan menyetujui '}
-                        <Link href="/syarat" className={styles.inlineLink}>
+                        <button
+                          type="button"
+                          className={styles.inlineLinkBtn}
+                          onClick={() => setLegalModalDoc('terms')}
+                        >
                           {isEn ? 'Terms & Conditions' : 'Syarat & Ketentuan'}
-                        </Link>
+                        </button>
                         {isEn ? ' and ' : ' serta '}
-                        <Link href="/privasi" className={styles.inlineLink}>
+                        <button
+                          type="button"
+                          className={styles.inlineLinkBtn}
+                          onClick={() => setLegalModalDoc('privacy')}
+                        >
                           {isEn ? 'Privacy Policy' : 'Kebijakan Privasi'}
-                        </Link>
+                        </button>
                         .
                       </span>
                     </label>
@@ -1340,17 +1368,29 @@ export function AuthPageView({ initialMode }: AuthPageViewProps) {
 
         <footer className={styles.legalFooter}>
           <div className={styles.legalLinksRow}>
-            <Link href="/syarat" className={styles.legalFooterLink}>
+            <button
+              type="button"
+              className={styles.legalFooterLinkBtn}
+              onClick={() => setLegalModalDoc('terms')}
+            >
               {isEn ? 'Terms & Conditions' : 'Syarat & Ketentuan'}
-            </Link>
+            </button>
             <span aria-hidden="true">·</span>
-            <Link href="/privasi" className={styles.legalFooterLink}>
+            <button
+              type="button"
+              className={styles.legalFooterLinkBtn}
+              onClick={() => setLegalModalDoc('privacy')}
+            >
               {isEn ? 'Privacy Policy' : 'Kebijakan Privasi'}
-            </Link>
+            </button>
             <span aria-hidden="true">·</span>
-            <Link href="/aturan" className={styles.legalFooterLink}>
+            <button
+              type="button"
+              className={styles.legalFooterLinkBtn}
+              onClick={() => setLegalModalDoc('rules')}
+            >
               {isEn ? 'Community Rules' : 'Aturan Komunitas'}
-            </Link>
+            </button>
           </div>
           <span className={styles.legalCopyright}>
             {isEn
@@ -1359,6 +1399,103 @@ export function AuthPageView({ initialMode }: AuthPageViewProps) {
           </span>
         </footer>
       </main>
+
+      {legalModalDoc ? (
+        <div
+          className={styles.legalModalBackdrop}
+          role="dialog"
+          aria-modal="true"
+          aria-label={
+            legalModalDoc === 'terms'
+              ? isEn
+                ? 'Terms & Conditions'
+                : 'Syarat & Ketentuan'
+              : legalModalDoc === 'privacy'
+                ? isEn
+                  ? 'Privacy Policy'
+                  : 'Kebijakan Privasi'
+                : isEn
+                  ? 'Community Rules'
+                  : 'Aturan Komunitas'
+          }
+          onClick={(event) => {
+            if (event.target === event.currentTarget) setLegalModalDoc(null);
+          }}
+        >
+          <div className={styles.legalModalCard}>
+            <div className={styles.legalModalTopBar}>
+              <div className={styles.legalModalTabs}>
+                <button
+                  type="button"
+                  className={`${styles.legalModalTab} ${
+                    legalModalDoc === 'terms' ? styles.legalModalTabActive : ''
+                  }`}
+                  onClick={() => setLegalModalDoc('terms')}
+                >
+                  {isEn ? 'Terms' : 'Syarat'}
+                </button>
+                <button
+                  type="button"
+                  className={`${styles.legalModalTab} ${
+                    legalModalDoc === 'privacy' ? styles.legalModalTabActive : ''
+                  }`}
+                  onClick={() => setLegalModalDoc('privacy')}
+                >
+                  {isEn ? 'Privacy' : 'Privasi'}
+                </button>
+                <button
+                  type="button"
+                  className={`${styles.legalModalTab} ${
+                    legalModalDoc === 'rules' ? styles.legalModalTabActive : ''
+                  }`}
+                  onClick={() => setLegalModalDoc('rules')}
+                >
+                  {isEn ? 'Rules' : 'Aturan'}
+                </button>
+              </div>
+              <button
+                type="button"
+                className={styles.legalModalCloseBtn}
+                onClick={() => setLegalModalDoc(null)}
+                aria-label={isEn ? 'Close document' : 'Tutup dokumen'}
+              >
+                ×
+              </button>
+            </div>
+
+            <div className={styles.legalModalBody}>
+              {legalModalDoc === 'terms' ? (
+                <TermsPageView />
+              ) : legalModalDoc === 'privacy' ? (
+                <PrivacyPageView />
+              ) : (
+                <RulesPageView />
+              )}
+            </div>
+
+            <div className={styles.legalModalFooter}>
+              <button
+                type="button"
+                className={styles.legalModalSecondaryBtn}
+                onClick={() => setLegalModalDoc(null)}
+              >
+                {isEn ? 'Close' : 'Tutup'}
+              </button>
+              <button
+                type="button"
+                className={styles.legalModalAcceptBtn}
+                onClick={() => {
+                  setTermsAccepted(true);
+                  setGoogleTermsAccepted(true);
+                  setLegalModalDoc(null);
+                }}
+              >
+                {isEn ? 'Agree & Return to Form' : 'Setuju & Kembali ke Form'}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

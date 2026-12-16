@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { SeedBadge, StatusBadge } from '@/components/ui/Primitives';
 import type { ReportFeedItem } from '@/features/reports/types';
 import type { CategorySlug } from '@/lib/constants';
+import { useDummyUser } from '@/lib/dummy-auth';
 import { formatRelativeTime } from '@/lib/format';
 import type { Locale } from '@/lib/i18n';
 import {
@@ -14,6 +15,7 @@ import {
   type FeedDensity,
 } from '@/lib/preferences-store';
 import { recordRecentPost } from '@/lib/recent-posts-store';
+import { pushToast } from '@/lib/toast-store';
 import { ShareMenu } from './ShareMenu';
 import { VotePill } from './VotePill';
 import styles from './ReportPostCard.module.css';
@@ -82,6 +84,7 @@ const CATEGORY_DOT_CLASSES: Record<CategorySlug, string | undefined> = {
 };
 
 export function ReportPostCard({ report, density }: ReportPostCardProps) {
+  const user = useDummyUser();
   const { locale, t } = useI18n();
   const prefs = usePreferences();
   const isJoined = prefs.pinnedRegions.includes(report.regionSlug);
@@ -116,6 +119,16 @@ export function ReportPostCard({ report, density }: ReportPostCardProps) {
   const handleToggleJoin = (event: React.MouseEvent) => {
     event.preventDefault();
     event.stopPropagation();
+    if (!user) {
+      pushToast(
+        locale === 'en'
+          ? 'Sign in first to follow a region.'
+          : 'Masuk terlebih dahulu untuk mengikuti wilayah.',
+        'accent',
+      );
+      window.dispatchEvent(new Event('kfj-open-auth'));
+      return;
+    }
     togglePinnedRegion(report.regionSlug);
   };
 

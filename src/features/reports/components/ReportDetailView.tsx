@@ -457,10 +457,24 @@ export function ReportDetailView({ initialReport }: { initialReport: ReportDetai
   };
 
   const openExpandedComposer = () => {
+    if (!user) {
+      pushToast(t.auth.loginRequiredComment, 'accent');
+      window.dispatchEvent(new Event('kfj-open-auth'));
+      return;
+    }
     setComposerExpanded(true);
     window.setTimeout(() => {
       commentTextareaRef.current?.focus();
     }, 0);
+  };
+
+  const requestFlagModal = (target: { type: 'report' | 'comment'; id: string }) => {
+    if (!user) {
+      pushToast(t.auth.loginRequiredComment, 'accent');
+      window.dispatchEvent(new Event('kfj-open-auth'));
+      return;
+    }
+    setFlagTarget(target);
   };
 
   const honestCaptionShort =
@@ -537,7 +551,14 @@ export function ReportDetailView({ initialReport }: { initialReport: ReportDetai
                   <button
                     type="button"
                     className={styles.commentActionBtn}
-                    onClick={() => setReplyTargetId(isReplyOpen ? null : item.id)}
+                    onClick={() => {
+                      if (!user) {
+                        pushToast(t.auth.loginRequiredComment, 'accent');
+                        window.dispatchEvent(new Event('kfj-open-auth'));
+                        return;
+                      }
+                      setReplyTargetId(isReplyOpen ? null : item.id);
+                    }}
                   >
                     <svg
                       viewBox="0 0 24 24"
@@ -576,7 +597,7 @@ export function ReportDetailView({ initialReport }: { initialReport: ReportDetai
                           className={styles.popoverItem}
                           onClick={() => {
                             setOpenCommentMenuId(null);
-                            setFlagTarget({ type: 'comment', id: item.id });
+                            requestFlagModal({ type: 'comment', id: item.id });
                           }}
                         >
                           {t.feed.flagContent}
@@ -720,7 +741,7 @@ export function ReportDetailView({ initialReport }: { initialReport: ReportDetai
                 className={styles.popoverItem}
                 onClick={() => {
                   setPostMenuOpen(false);
-                  setFlagTarget({ type: 'report', id: report.id });
+                  requestFlagModal({ type: 'report', id: report.id });
                 }}
               >
                 {t.feed.flagContent}
@@ -1191,7 +1212,15 @@ export function ReportDetailView({ initialReport }: { initialReport: ReportDetai
             className={styles.pillComposerTrigger}
             onClick={openExpandedComposer}
           >
-            <span>{locale === 'en' ? 'Write a comment...' : 'Tulis komentar...'}</span>
+            <span>
+              {user
+                ? locale === 'en'
+                  ? 'Write a comment...'
+                  : 'Tulis komentar...'
+                : locale === 'en'
+                  ? 'Sign in to write a comment...'
+                  : 'Masuk untuk menulis komentar...'}
+            </span>
           </button>
         ) : (
           <div className={styles.expandedComposer}>

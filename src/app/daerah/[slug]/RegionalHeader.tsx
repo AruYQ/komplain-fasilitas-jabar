@@ -9,6 +9,7 @@ import type {
   RegionStatsItem,
   ReportFeedItem,
 } from '@/features/reports/types';
+import { useDummyUser } from '@/lib/dummy-auth';
 import { togglePinnedRegion, useI18n, usePreferences } from '@/lib/preferences-store';
 import { pushToast } from '@/lib/toast-store';
 import styles from './RegionalHeader.module.css';
@@ -75,6 +76,7 @@ const REGION_RULES_EN = [
 ] as const;
 
 export function RegionalHeader({ region, initialRating, highlightReport }: RegionalHeaderProps) {
+  const user = useDummyUser();
   const prefs = usePreferences();
   const { locale, t } = useI18n();
   const [highlightsOpen, setHighlightsOpen] = useState(true);
@@ -158,6 +160,16 @@ export function RegionalHeader({ region, initialRating, highlightReport }: Regio
               className={`${styles.followPill} ${isPinned ? styles.followPillActive : ''}`}
               aria-pressed={isPinned}
               onClick={() => {
+                if (!user) {
+                  pushToast(
+                    locale === 'en'
+                      ? 'Sign in first to follow this region.'
+                      : 'Masuk terlebih dahulu untuk mengikuti wilayah ini.',
+                    'accent',
+                  );
+                  window.dispatchEvent(new Event('kfj-open-auth'));
+                  return;
+                }
                 const added = togglePinnedRegion(region.regionSlug);
                 pushToast(
                   added

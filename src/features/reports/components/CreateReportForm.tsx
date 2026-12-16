@@ -242,6 +242,11 @@ export function CreateReportForm({ initialRegionSlug }: { initialRegionSlug?: st
   const handleDrop = async (event: React.DragEvent) => {
     event.preventDefault();
     setIsDragging(false);
+    if (!user) {
+      pushToast(t.auth.loginRequiredReport, 'accent');
+      window.dispatchEvent(new Event('kfj-open-auth'));
+      return;
+    }
     if (uploading || photos.length >= 3) return;
     if (event.dataTransfer.files && event.dataTransfer.files.length > 0) {
       await uploadFiles(event.dataTransfer.files);
@@ -249,6 +254,11 @@ export function CreateReportForm({ initialRegionSlug }: { initialRegionSlug?: st
   };
 
   const openFilePicker = () => {
+    if (!user) {
+      pushToast(t.auth.loginRequiredReport, 'accent');
+      window.dispatchEvent(new Event('kfj-open-auth'));
+      return;
+    }
     if (uploading || photos.length >= 3) return;
     fileInputRef.current?.click();
   };
@@ -256,6 +266,12 @@ export function CreateReportForm({ initialRegionSlug }: { initialRegionSlug?: st
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (submitting) return;
+
+    if (!user) {
+      pushToast(t.auth.loginRequiredReport, 'accent');
+      window.dispatchEvent(new Event('kfj-open-auth'));
+      return;
+    }
 
     if (!consentAccepted) {
       setConsentError(true);
@@ -266,12 +282,6 @@ export function CreateReportForm({ initialRegionSlug }: { initialRegionSlug?: st
         'accent',
       );
       consentCheckboxRef.current?.focus();
-      return;
-    }
-
-    if (!user) {
-      pushToast(t.auth.loginRequiredReport, 'accent');
-      window.dispatchEvent(new Event('kfj-open-auth'));
       return;
     }
 
@@ -346,6 +356,24 @@ export function CreateReportForm({ initialRegionSlug }: { initialRegionSlug?: st
           </span>
         ) : null}
       </header>
+
+      {!user ? (
+        <div className={styles.guestViewBanner} role="status">
+          <span>
+            {locale === 'en'
+              ? 'View-only mode — sign in to upload photos and publish a report.'
+              : 'Mode lihat saja — silakan masuk terlebih dahulu untuk mengunggah foto dan menerbitkan laporan.'}
+          </span>
+          <div className={styles.guestViewLinks}>
+            <Link href="/masuk" className={styles.guestLoginLink}>
+              {t.auth.signIn}
+            </Link>
+            <Link href="/daftar" className={styles.guestSignupLink}>
+              {locale === 'en' ? 'Sign up' : 'Daftar'}
+            </Link>
+          </div>
+        </div>
+      ) : null}
 
       {recoveredDraft ? (
         <div className={styles.draftBanner} role="status">
