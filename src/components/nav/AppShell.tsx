@@ -1,5 +1,6 @@
 'use client';
 
+import { usePathname } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
 import { OfflineBanner } from '@/components/ui/OfflineBanner';
 import { ToastViewport } from '@/components/ui/ToastViewport';
@@ -20,10 +21,17 @@ interface AppShellProps {
 }
 
 export function AppShell({ children, regions, summary }: AppShellProps) {
+  const pathname = usePathname();
   const { locale, t } = useI18n();
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+
+  const isStandaloneAuthRoute =
+    pathname === '/masuk' ||
+    pathname.startsWith('/masuk/') ||
+    pathname === '/daftar' ||
+    pathname.startsWith('/daftar/');
 
   useEffect(() => {
     const handleOpenAuth = () => setAuthModalOpen(true);
@@ -39,6 +47,17 @@ export function AppShell({ children, regions, summary }: AppShellProps) {
     window.addEventListener('keydown', handleEsc);
     return () => window.removeEventListener('keydown', handleEsc);
   }, [mobileMenuOpen]);
+
+  if (isStandaloneAuthRoute) {
+    return (
+      <div className={styles.standaloneShell}>
+        <OfflineBanner />
+        {children}
+        <DummyAuthModal open={authModalOpen} onClose={() => setAuthModalOpen(false)} />
+        <ToastViewport />
+      </div>
+    );
+  }
 
   return (
     <div className={styles.shell}>
