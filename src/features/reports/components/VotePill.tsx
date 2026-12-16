@@ -18,6 +18,7 @@ export function VotePill({ reportId, initialCount, initialVoted, compact = false
   const { t } = useI18n();
   const [voted, setVoted] = useState(initialVoted);
   const [count, setCount] = useState(initialCount);
+  const [popping, setPopping] = useState(false);
   const inFlightRef = useRef(false);
 
   const handleToggle = async (event: React.MouseEvent) => {
@@ -41,6 +42,9 @@ export function VotePill({ reportId, initialCount, initialVoted, compact = false
     // Optimistic 0ms update
     setVoted(nextVoted);
     setCount(nextCount);
+    if (nextVoted) {
+      setPopping(true);
+    }
 
     try {
       const res = await fetch(`/api/reports/${encodeURIComponent(reportId)}/vote`, {
@@ -57,6 +61,7 @@ export function VotePill({ reportId, initialCount, initialVoted, compact = false
       // Honest rollback on network or server failure
       setVoted(prevVoted);
       setCount(prevCount);
+      setPopping(false);
       pushToast(error instanceof Error ? error.message : 'Gagal memperbarui dukungan.', 'accent');
     } finally {
       inFlightRef.current = false;
@@ -73,13 +78,14 @@ export function VotePill({ reportId, initialCount, initialVoted, compact = false
       title={t.feed.collectiveSupport(count)}
     >
       <svg
-        className={styles.arrow}
+        className={`${styles.arrow} ${popping ? styles.arrowPop : ''}`}
+        onAnimationEnd={() => setPopping(false)}
         viewBox="0 0 24 24"
-        width="16"
-        height="16"
+        width={compact ? 14 : 15}
+        height={compact ? 14 : 15}
         fill={voted ? 'currentColor' : 'none'}
         stroke="currentColor"
-        strokeWidth="2.1"
+        strokeWidth="2.2"
         strokeLinecap="round"
         strokeLinejoin="round"
         aria-hidden="true"
@@ -87,9 +93,6 @@ export function VotePill({ reportId, initialCount, initialVoted, compact = false
         <path d="M12 4l7.5 8.5h-4.8V20H9.3v-7.5H4.5L12 4Z" />
       </svg>
       <span className={`${styles.count} mono`}>{count}</span>
-      {!compact ? (
-        <span className={styles.label}>{voted ? t.feed.upvotedLabel : t.feed.upvoteLabel}</span>
-      ) : null}
     </button>
   );
 }

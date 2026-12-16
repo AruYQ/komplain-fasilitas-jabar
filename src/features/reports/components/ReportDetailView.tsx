@@ -1,16 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { useMemo, useState } from 'react';
-import {
-  Button,
-  Card,
-  FlairBadge,
-  SeedBadge,
-  SelectField,
-  StatusBadge,
-  SubtleBox,
-} from '@/components/ui/Primitives';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Button, FlairBadge, SeedBadge, StatusBadge } from '@/components/ui/Primitives';
 import type { ReportCommentItem, ReportDetailItem } from '@/features/reports/types';
 import type { ReportStatus } from '@/lib/constants';
 import { useDummyUser } from '@/lib/dummy-auth';
@@ -22,6 +14,8 @@ import { VotePill } from './VotePill';
 import styles from './ReportDetailView.module.css';
 
 const MILESTONE_STEPS: readonly ReportStatus[] = ['baru', 'terverifikasi', 'ditangani', 'selesai'];
+
+type CompareMode = 'after' | 'before' | 'compare';
 
 interface CommentNode {
   item: ReportCommentItem;
@@ -46,21 +40,68 @@ function buildCommentTree(comments: ReportCommentItem[]): CommentNode[] {
   return roots;
 }
 
+function countDescendants(node: CommentNode): number {
+  let total = 1;
+  for (const child of node.children) {
+    total += countDescendants(child);
+  }
+  return total;
+}
+
+function getRegionInitials(displayName: string): string {
+  const cleaned = displayName.replace(/^(Kota|Kab\.|Kabupaten)\s+/i, '').trim();
+  const words = cleaned.split(/\s+/).filter(Boolean);
+  if (words.length >= 2) {
+    return `${words[0]![0] ?? ''}${words[1]![0] ?? ''}`.toUpperCase();
+  }
+  return cleaned.slice(0, 2).toUpperCase() || 'JB';
+}
+
+function getAuthorInitials(name: string): string {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  if (words.length >= 2) {
+    return `${words[0]![0] ?? ''}${words[1]![0] ?? ''}`.toUpperCase();
+  }
+  return (words[0] ?? 'W').slice(0, 2).toUpperCase();
+}
+
 export function ReportDetailView({ initialReport }: { initialReport: ReportDetailItem }) {
   const user = useDummyUser();
   const { locale, t } = useI18n();
   const [report, setReport] = useState<ReportDetailItem>(initialReport);
+
+  // Interactive Before/After viewer state
+  const [compareMode, setCompareMode] = useState<CompareMode>('compare');
+  const [splitPct, setSplitPct] = useState(50);
+  const compareStageRef = useRef<HTMLDivElement | null>(null);
+  const draggingSplitRef = useRef(false);
+
+  // Menus & collapsible sections
+  const [postMenuOpen, setPostMenuOpen] = useState(false);
+  const [openCommentMenuId, setOpenCommentMenuId] = useState<string | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [modPanelOpen, setModPanelOpen] = useState(false);
+
+  // Comment composer & tree state
+  const [composerExpanded, setComposerExpanded] = useState(false);
   const [commentBody, setCommentBody] = useState('');
   const [postingComment, setPostingComment] = useState(false);
   const [replyTargetId, setReplyTargetId] = useState<string | null>(null);
   const [replyBody, setReplyBody] = useState('');
   const [collapsedIds, setCollapsedIds] = useState<Set<string>>(new Set());
+  const commentTextareaRef = useRef<HTMLTextAreaElement | null>(null);
 
   // Flag modal state
   const [flagTarget, setFlagTarget] = useState<{ type: 'report' | 'comment'; id: string } | null>(
     null,
   );
   const [flagReason, setFlagReason] = useState('');
+  const [submittingFlag, setSubmittingFlag] = useState(false);
+
+  // Hide comment modal state (replaces window.prompt)
+  const [hideTargetId, setHideTargetId] = useState<string | null>(null);
+  const [hideReason, setHideReason] = useState('');
+  const [hidingComment, setHidingComment] = useState(false);
 
   // Moderator quick status state
   const [nextStatus, setNextStatus] = useState<ReportStatus>(report.status);
@@ -72,6 +113,8 @@ export function ReportDetailView({ initialReport }: { initialReport: ReportDetai
   } | null>(null);
   const [uploadingProof, setUploadingProof] = useState(false);
   const [updatingStatus, setUpdatingStatus] = useState(false);
+  const proofInputRef = useRef<HTMLInputElement | null>(null);
+  const postMenuRef = useRef<HTMLDivElement | null>(null);
 
   const isMod = isModeratorRole(user?.role);
 
@@ -84,7 +127,87 @@ export function ReportDetailView({ initialReport }: { initialReport: ReportDetai
   const proofPhotos = report.photos.filter((p) => p.kind === 'bukti_selesai');
   const followUpPhotos = report.photos.filter((p) => p.kind === 'susulan');
 
+  const hasBeforeAfter = report.status === 'selesai' && proofPhotos.length > 0;
+  const hasBothBeforeAfter = hasBeforeAfter && initialPhotos.length > 0;
+
+  // Prevent duplicate rendering of initialPhotos[0] when shown inside the Before/After viewer
+  const secondaryPhotos = hasBeforeAfter
+    ? [...initialPhotos.slice(1), ...followUpPhotos, ...proofPhotos.slice(1)]
+    : [...initialPhotos, ...followUpPhotos];
+
   const activeMilestoneIndex = MILESTONE_STEPS.indexOf(report.status);
+
+  // Close menus & modals on Escape or outside click
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setPostMenuOpen(false);
+        setOpenCommentMenuId(null);
+        setFlagTarget(null);
+        setHideTargetId(null);
+      }
+    };
+
+    const handlePointerDown = (event: MouseEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (postMenuRef.current && target && !postMenuRef.current.contains(target)) {
+        setPostMenuOpen(false);
+      }
+      if (target && !target.closest('[data-comment-menu]')) {
+        setOpenCommentMenuId(null);
+      }
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+    document.addEventListener('mousedown', handlePointerDown);
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener('mousedown', handlePointerDown);
+    };
+  }, []);
+
+  const updateSplitFromClientX = (clientX: number) => {
+    const stage = compareStageRef.current;
+    if (!stage) return;
+    const rect = stage.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const rawPct = ((clientX - rect.left) / rect.width) * 100;
+    setSplitPct(Math.max(5, Math.min(95, Math.round(rawPct))));
+  };
+
+  const handleSplitPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (compareMode !== 'compare' || !hasBothBeforeAfter) return;
+    if ((event.target as HTMLElement).closest('button')) return;
+    draggingSplitRef.current = true;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    updateSplitFromClientX(event.clientX);
+  };
+
+  const handleSplitPointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (!draggingSplitRef.current) return;
+    updateSplitFromClientX(event.clientX);
+  };
+
+  const handleSplitPointerUp = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (!draggingSplitRef.current) return;
+    draggingSplitRef.current = false;
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+  };
+
+  const handleShare = async () => {
+    setPostMenuOpen(false);
+    try {
+      const url = window.location.href;
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(url);
+      }
+      pushToast(t.feed.shareCopied);
+    } catch {
+      pushToast(t.feed.shareCopied);
+    }
+  };
 
   const submitComment = async (parentId: string | null) => {
     const text = (parentId ? replyBody : commentBody).trim();
@@ -105,7 +228,10 @@ export function ReportDetailView({ initialReport }: { initialReport: ReportDetai
       });
       const data = (await res.json()) as ReportCommentItem & { error?: string };
       if (!res.ok) {
-        pushToast(data.error ?? 'Gagal mengirim komentar.', 'accent');
+        pushToast(
+          data.error ?? (locale === 'en' ? 'Failed to post comment.' : 'Gagal mengirim komentar.'),
+          'accent',
+        );
         return;
       }
 
@@ -119,65 +245,111 @@ export function ReportDetailView({ initialReport }: { initialReport: ReportDetai
         setReplyTargetId(null);
       } else {
         setCommentBody('');
+        setComposerExpanded(false);
       }
-      pushToast('Komentar terkirim.');
+      pushToast(locale === 'en' ? 'Comment posted.' : 'Komentar terkirim.');
     } catch {
-      pushToast('Koneksi bermasalah saat mengirim komentar.', 'accent');
+      pushToast(
+        locale === 'en'
+          ? 'Connection issue while posting comment.'
+          : 'Koneksi bermasalah saat mengirim komentar.',
+        'accent',
+      );
     } finally {
       setPostingComment(false);
     }
   };
 
-  const handleHideComment = async (commentId: string) => {
-    const reason = window.prompt(t.moderation.hideReasonPrompt);
-    if (!reason || reason.trim().length < 5) return;
+  const handleHideCommentSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!hideTargetId || hidingComment) return;
+    const reason = hideReason.trim();
+    if (reason.length < 5) return;
 
-    const res = await fetch(`/api/admin/comments/${encodeURIComponent(commentId)}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ reason }),
-    });
-    const data = (await res.json()) as { error?: string };
-    if (!res.ok) {
-      pushToast(data.error ?? 'Gagal menyembunyikan komentar.', 'accent');
-      return;
+    setHidingComment(true);
+    try {
+      const res = await fetch(`/api/admin/comments/${encodeURIComponent(hideTargetId)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reason }),
+      });
+      const data = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        pushToast(
+          data.error ??
+            (locale === 'en' ? 'Failed to hide comment.' : 'Gagal menyembunyikan komentar.'),
+          'accent',
+        );
+        return;
+      }
+      const hiddenId = hideTargetId;
+      setReport((prev) => ({
+        ...prev,
+        comments: prev.comments.map((c) =>
+          c.id === hiddenId ? { ...c, isHidden: true, hiddenReason: reason } : c,
+        ),
+        commentCount: Math.max(0, prev.commentCount - 1),
+      }));
+      setHideTargetId(null);
+      setHideReason('');
+      pushToast(
+        locale === 'en'
+          ? 'Comment hidden with audit note.'
+          : 'Komentar disembunyikan dengan catatan audit.',
+      );
+    } catch {
+      pushToast(
+        locale === 'en' ? 'Connection issue.' : 'Koneksi bermasalah saat menyembunyikan komentar.',
+        'accent',
+      );
+    } finally {
+      setHidingComment(false);
     }
-    setReport((prev) => ({
-      ...prev,
-      comments: prev.comments.map((c) =>
-        c.id === commentId ? { ...c, isHidden: true, hiddenReason: reason } : c,
-      ),
-      commentCount: Math.max(0, prev.commentCount - 1),
-    }));
-    pushToast('Komentar disembunyikan dengan catatan audit.');
   };
 
   const handleFlagSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!flagTarget) return;
+    if (!flagTarget || submittingFlag) return;
     if (!user) {
       pushToast(t.auth.loginRequiredComment, 'accent');
       window.dispatchEvent(new Event('kfj-open-auth'));
       return;
     }
 
-    const res = await fetch('/api/flags', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        targetType: flagTarget.type,
-        targetId: flagTarget.id,
-        reason: flagReason,
-      }),
-    });
-    const data = (await res.json()) as { error?: string };
-    if (!res.ok) {
-      pushToast(data.error ?? 'Gagal melaporkan konten.', 'accent');
-      return;
+    setSubmittingFlag(true);
+    try {
+      const res = await fetch('/api/flags', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          targetType: flagTarget.type,
+          targetId: flagTarget.id,
+          reason: flagReason,
+        }),
+      });
+      const data = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        pushToast(
+          data.error ?? (locale === 'en' ? 'Failed to flag content.' : 'Gagal melaporkan konten.'),
+          'accent',
+        );
+        return;
+      }
+      pushToast(
+        locale === 'en'
+          ? 'Report sent to moderation queue.'
+          : 'Aduan konten masuk ke antrean moderator.',
+      );
+      setFlagTarget(null);
+      setFlagReason('');
+    } catch {
+      pushToast(
+        locale === 'en' ? 'Connection issue.' : 'Koneksi bermasalah saat mengirim aduan.',
+        'accent',
+      );
+    } finally {
+      setSubmittingFlag(false);
     }
-    pushToast('Aduan konten masuk ke antrean moderator.');
-    setFlagTarget(null);
-    setFlagReason('');
   };
 
   const handleProofUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -196,11 +368,18 @@ export function ReportDetailView({ initialReport }: { initialReport: ReportDetai
         error?: string;
       };
       if (!res.ok) {
-        pushToast(data.error ?? 'Gagal mengunggah bukti.', 'accent');
+        pushToast(
+          data.error ?? (locale === 'en' ? 'Failed to upload proof.' : 'Gagal mengunggah bukti.'),
+          'accent',
+        );
         return;
       }
       setProofPhoto(data);
-      pushToast('Foto bukti selesai siap dilampirkan (EXIF dibersihkan).');
+      pushToast(
+        locale === 'en'
+          ? 'Proof photo ready (EXIF stripped).'
+          : 'Foto bukti selesai siap dilampirkan (EXIF dibersihkan).',
+      );
     } finally {
       setUploadingProof(false);
       event.target.value = '';
@@ -222,13 +401,22 @@ export function ReportDetailView({ initialReport }: { initialReport: ReportDetai
       });
       const data = (await res.json()) as ReportDetailItem & { error?: string };
       if (!res.ok) {
-        pushToast(data.error ?? 'Gagal memperbarui status.', 'accent');
+        pushToast(
+          data.error ??
+            (locale === 'en' ? 'Failed to update status.' : 'Gagal memperbarui status.'),
+          'accent',
+        );
         return;
       }
       setReport(data);
       setStatusNote('');
       setProofPhoto(null);
-      pushToast(`Status diperbarui ke ${t.status[data.status]}.`);
+      setModPanelOpen(false);
+      pushToast(
+        locale === 'en'
+          ? `Status updated to ${t.status[data.status]}.`
+          : `Status diperbarui ke ${t.status[data.status]}.`,
+      );
     } finally {
       setUpdatingStatus(false);
     }
@@ -243,44 +431,75 @@ export function ReportDetailView({ initialReport }: { initialReport: ReportDetai
     });
   };
 
+  const openExpandedComposer = () => {
+    setComposerExpanded(true);
+    window.setTimeout(() => {
+      commentTextareaRef.current?.focus();
+    }, 0);
+  };
+
+  const honestCaptionShort =
+    locale === 'en'
+      ? 'Community proof · Not an official agency statement'
+      : 'Bukti komunitas · Bukan pernyataan resmi instansi';
+
   const renderCommentNode = (node: CommentNode, depth: number) => {
     const { item, children } = node;
     const isCollapsed = collapsedIds.has(item.id);
     const isReplyOpen = replyTargetId === item.id;
+    const isMenuOpen = openCommentMenuId === item.id;
+    const hiddenCount = countDescendants(node);
+    const isAuthorMod = item.authorRole !== 'user';
 
     return (
       <div
         key={item.id}
         className={`${styles.commentNode} ${depth > 0 ? styles.commentNested : ''}`}
       >
-        <div className={styles.commentRow}>
-          <button
-            type="button"
-            className={styles.threadLineBtn}
-            onClick={() => toggleCollapse(item.id)}
-            aria-label={isCollapsed ? t.detail.expandThread : t.detail.collapseThread}
-            title={isCollapsed ? t.detail.expandThread : t.detail.collapseThread}
-          >
-            <span className={styles.threadLine} />
-          </button>
+        <div className={styles.commentGrid}>
+          {/* Left rail: 24px circular initial avatar + clickable vertical thread line */}
+          <div className={styles.commentRail}>
+            <span
+              className={`${styles.commentAvatar} ${isAuthorMod ? styles.commentAvatarMod : ''}`}
+              aria-hidden="true"
+            >
+              {getAuthorInitials(item.authorDisplayName)}
+            </span>
+            {!isCollapsed ? (
+              <button
+                type="button"
+                className={styles.threadLineBtn}
+                onClick={() => toggleCollapse(item.id)}
+                aria-label={t.detail.collapseThread}
+                title={t.detail.collapseThread}
+              >
+                <span className={styles.threadLine} />
+              </button>
+            ) : null}
+          </div>
 
           <div className={styles.commentMain}>
             <div className={styles.commentMeta}>
               <strong className={styles.commentAuthor}>{item.authorDisplayName}</strong>
-              <span className={`${styles.commentHandle} mono`}>@{item.authorUsername}</span>
-              {item.authorRole !== 'user' ? (
-                <span className={`${styles.modBadge} mono`}>{item.authorRole}</span>
+              {isAuthorMod ? (
+                <span className={styles.modRoleBadge}>
+                  {item.authorRole === 'admin' ? 'Admin' : 'Mod'}
+                </span>
               ) : null}
+              <span className={styles.metaSep} aria-hidden="true">
+                ·
+              </span>
               <span className={`${styles.commentTime} mono`}>
-                · {formatRelativeTime(item.createdAt, locale)}
+                {formatRelativeTime(item.createdAt, locale)}
               </span>
               {isCollapsed ? (
                 <button
                   type="button"
-                  className={styles.expandChip}
+                  className={`${styles.expandChip} mono`}
                   onClick={() => toggleCollapse(item.id)}
+                  aria-label={t.detail.expandThread}
                 >
-                  + {children.length + 1}
+                  + {hiddenCount}
                 </button>
               ) : null}
             </div>
@@ -288,44 +507,87 @@ export function ReportDetailView({ initialReport }: { initialReport: ReportDetai
             {!isCollapsed ? (
               <>
                 <p className={styles.commentBody}>{item.body}</p>
+
                 <div className={styles.commentActions}>
                   <button
                     type="button"
                     className={styles.commentActionBtn}
                     onClick={() => setReplyTargetId(isReplyOpen ? null : item.id)}
                   >
-                    {t.detail.replyButton}
+                    <svg
+                      viewBox="0 0 24 24"
+                      width="13"
+                      height="13"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+                    </svg>
+                    <span>{t.detail.replyButton}</span>
                   </button>
-                  <button
-                    type="button"
-                    className={styles.commentActionBtn}
-                    onClick={() => setFlagTarget({ type: 'comment', id: item.id })}
-                  >
-                    {t.feed.flagContent}
-                  </button>
-                  {isMod ? (
+
+                  <div className={styles.menuAnchor} data-comment-menu>
                     <button
                       type="button"
-                      className={styles.commentActionDanger}
-                      onClick={() => handleHideComment(item.id)}
+                      className={styles.commentMoreBtn}
+                      aria-label={
+                        locale === 'en' ? 'More comment actions' : 'Aksi komentar lainnya'
+                      }
+                      aria-expanded={isMenuOpen}
+                      aria-haspopup="menu"
+                      onClick={() => setOpenCommentMenuId(isMenuOpen ? null : item.id)}
                     >
-                      Sembunyikan
+                      ⋯
                     </button>
-                  ) : null}
+                    {isMenuOpen ? (
+                      <div className={styles.popoverMenu} role="menu">
+                        <button
+                          type="button"
+                          role="menuitem"
+                          className={styles.popoverItem}
+                          onClick={() => {
+                            setOpenCommentMenuId(null);
+                            setFlagTarget({ type: 'comment', id: item.id });
+                          }}
+                        >
+                          {t.feed.flagContent}
+                        </button>
+                        {isMod ? (
+                          <button
+                            type="button"
+                            role="menuitem"
+                            className={`${styles.popoverItem} ${styles.popoverDanger}`}
+                            onClick={() => {
+                              setOpenCommentMenuId(null);
+                              setHideReason('');
+                              setHideTargetId(item.id);
+                            }}
+                          >
+                            {locale === 'en' ? 'Hide comment' : 'Sembunyikan'}
+                          </button>
+                        ) : null}
+                      </div>
+                    ) : null}
+                  </div>
                 </div>
 
                 {isReplyOpen ? (
                   <div className={styles.replyBox}>
                     <textarea
-                      className={styles.commentInput}
+                      className={styles.replyTextarea}
                       rows={2}
                       placeholder={t.detail.replyPlaceholder}
                       value={replyBody}
                       onChange={(event) => setReplyBody(event.target.value)}
+                      autoFocus
                     />
                     <div className={styles.replyBtns}>
                       <Button variant="ghost" size="sm" onClick={() => setReplyTargetId(null)}>
-                        Batal
+                        {locale === 'en' ? 'Cancel' : 'Batal'}
                       </Button>
                       <Button
                         variant="brand"
@@ -353,77 +615,305 @@ export function ReportDetailView({ initialReport }: { initialReport: ReportDetai
   };
 
   return (
-    <div className={styles.stack}>
-      <div className={styles.breadcrumb}>
-        <Link href="/" className={styles.backLink}>
-          ← {t.detail.backToFeed}
-        </Link>
-        <span>/</span>
-        <Link href={`/daerah/${report.regionSlug}`} className={styles.backLink}>
-          {report.regionDisplayName}
-        </Link>
-      </div>
-
-      <Card className={styles.postCard}>
-        <div className={styles.metaRow}>
-          <Link href={`/daerah/${report.regionSlug}`} className={styles.regionStrong}>
-            {report.regionDisplayName}
+    <article className={styles.surface}>
+      {/* Post Header: Back arrow + Region avatar + bold Region + time + StatusBadge + Overflow menu */}
+      <header className={styles.postHeader}>
+        <div className={styles.headerLeft}>
+          <Link href="/" className={styles.backIconBtn} aria-label={t.detail.backToFeed}>
+            <svg
+              viewBox="0 0 24 24"
+              width="18"
+              height="18"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.1"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="m15 18-6-6 6-6" />
+            </svg>
           </Link>
-          <span className="mono">· @{report.authorUsername}</span>
-          <span className="mono">· {formatRelativeTime(report.createdAt, locale)}</span>
-          <StatusBadge status={report.status} label={t.status[report.status]} />
-          {report.isSeed ? <SeedBadge label={t.feed.seedBadge} /> : null}
+
+          <Link
+            href={`/daerah/${report.regionSlug}`}
+            className={styles.regionAvatar}
+            aria-hidden="true"
+            tabIndex={-1}
+          >
+            {getRegionInitials(report.regionDisplayName)}
+          </Link>
+
+          <div className={styles.headerMeta}>
+            <div className={styles.headerMetaTop}>
+              <Link href={`/daerah/${report.regionSlug}`} className={styles.regionStrong}>
+                {report.regionDisplayName}
+              </Link>
+              <span className={styles.metaSep} aria-hidden="true">
+                ·
+              </span>
+              <span className={`${styles.relTime} mono`}>
+                {formatRelativeTime(report.createdAt, locale)}
+              </span>
+              <StatusBadge status={report.status} label={t.status[report.status]} />
+              {report.isSeed ? <SeedBadge label={t.feed.seedBadge} /> : null}
+            </div>
+            <span className={styles.authorByline}>
+              {report.authorDisplayName}
+              {report.districtName ? ` · Kec. ${report.districtName}` : ''}
+              {report.locationLabel ? ` · ${report.locationLabel}` : ''}
+            </span>
+          </div>
         </div>
 
-        <h1 className={styles.title}>{report.title}</h1>
+        {/* Overflow menu: Share, Flag Content, Moderator Panel toggle */}
+        <div className={styles.menuAnchor} ref={postMenuRef}>
+          <button
+            type="button"
+            className={styles.overflowBtn}
+            aria-label={locale === 'en' ? 'More options' : 'Menu lainnya'}
+            aria-expanded={postMenuOpen}
+            aria-haspopup="menu"
+            onClick={() => setPostMenuOpen((prev) => !prev)}
+          >
+            ⋯
+          </button>
 
-        <div className={styles.flairRow}>
-          <FlairBadge label={t.categories[report.categorySlug]} />
-          {report.districtName ? (
-            <span className={styles.locText}>Kec. {report.districtName}</span>
+          {postMenuOpen ? (
+            <div className={styles.popoverMenu} role="menu">
+              <button
+                type="button"
+                role="menuitem"
+                className={styles.popoverItem}
+                onClick={handleShare}
+              >
+                {t.feed.share}
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className={styles.popoverItem}
+                onClick={() => {
+                  setPostMenuOpen(false);
+                  setFlagTarget({ type: 'report', id: report.id });
+                }}
+              >
+                {t.feed.flagContent}
+              </button>
+              {isMod ? (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className={`${styles.popoverItem} ${styles.popoverBrand}`}
+                  onClick={() => {
+                    setPostMenuOpen(false);
+                    setModPanelOpen((prev) => !prev);
+                  }}
+                >
+                  {locale === 'en' ? 'Moderator Panel' : 'Panel Moderator'}
+                </button>
+              ) : null}
+            </div>
           ) : null}
-          {report.locationLabel ? (
-            <span className={styles.locText}>· {report.locationLabel}</span>
-          ) : null}
+        </div>
+      </header>
+
+      {/* Main Post Body + Media */}
+      <div className={styles.postSection}>
+        <div className={styles.titleBlock}>
+          <h1 className={styles.title}>{report.title}</h1>
+          <div className={styles.flairRow}>
+            <FlairBadge label={t.categories[report.categorySlug]} />
+          </div>
         </div>
 
         <p className={styles.bodyText}>{report.body}</p>
 
-        {/* Honest Resolved Claim Banner + Before/After Comparison */}
-        {report.status === 'selesai' ? (
-          <SubtleBox className={styles.honestResolvedBox}>
-            <p className={styles.honestText}>{t.statusHonestNote}</p>
-            {proofPhotos.length > 0 ? (
-              <div className={styles.beforeAfterGrid}>
-                {initialPhotos[0] ? (
-                  <figure className={styles.proofFig}>
-                    <figcaption className="mono">{t.detail.beforePhoto}</figcaption>
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={initialPhotos[0].storagePath}
-                      alt={t.detail.beforePhoto}
-                      className={styles.detailImg}
-                    />
-                  </figure>
-                ) : null}
-                <figure className={styles.proofFig}>
-                  <figcaption className="mono">{t.detail.afterPhoto}</figcaption>
+        {/* Unified Interactive Before/After Photo Viewer (fixes duplicate image bug) */}
+        {hasBeforeAfter ? (
+          <div className={styles.mediaGroup}>
+            <div
+              ref={compareStageRef}
+              className={`${styles.compareStage} ${
+                hasBothBeforeAfter && compareMode === 'compare'
+                  ? styles.compareStageInteractive
+                  : ''
+              }`}
+              onPointerDown={handleSplitPointerDown}
+              onPointerMove={handleSplitPointerMove}
+              onPointerUp={handleSplitPointerUp}
+              onPointerCancel={handleSplitPointerUp}
+            >
+              {hasBothBeforeAfter ? (
+                <>
+                  {/* Base image: After (or Before if mode==='before') */}
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={
+                      compareMode === 'before'
+                        ? initialPhotos[0]!.storagePath
+                        : proofPhotos[0]!.storagePath
+                    }
+                    alt={compareMode === 'before' ? t.detail.beforePhoto : t.detail.afterPhoto}
+                    className={styles.stageImg}
+                    draggable={false}
+                  />
+
+                  {/* Clipped Before overlay for interactive split comparison */}
+                  {compareMode === 'compare' ? (
+                    <>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={initialPhotos[0]!.storagePath}
+                        alt={t.detail.beforePhoto}
+                        className={styles.stageBeforeOverlay}
+                        style={{ clipPath: `inset(0 ${100 - splitPct}% 0 0)` }}
+                        draggable={false}
+                      />
+
+                      <div
+                        className={styles.splitDivider}
+                        style={{ left: `${splitPct}%` }}
+                        aria-hidden="true"
+                      >
+                        <span className={styles.splitHandle}>
+                          <svg
+                            viewBox="0 0 24 24"
+                            width="14"
+                            height="14"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2.4"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          >
+                            <path d="m9 18-6-6 6-6" />
+                            <path d="m15 6 6 6-6 6" />
+                          </svg>
+                        </span>
+                      </div>
+
+                      <input
+                        type="range"
+                        min={5}
+                        max={95}
+                        value={splitPct}
+                        onChange={(event) => setSplitPct(Number(event.target.value))}
+                        className={styles.splitRangeInput}
+                        aria-label={
+                          locale === 'en'
+                            ? 'Before and after photo comparison slider'
+                            : 'Geser perbandingan foto sebelum dan sesudah'
+                        }
+                      />
+
+                      <span className={`${styles.cornerTag} ${styles.cornerTagLeft}`}>
+                        {locale === 'en' ? 'Before' : 'Sebelum'}
+                      </span>
+                      <span className={`${styles.cornerTag} ${styles.cornerTagRight}`}>
+                        {locale === 'en' ? 'After' : 'Sesudah'}
+                      </span>
+                    </>
+                  ) : null}
+
+                  {/* Segmented overlay toggle: Sesudah | Sebelum | Bandingkan */}
+                  <div
+                    className={styles.segmentedOverlay}
+                    role="tablist"
+                    aria-label={t.detail.beforeAfterTitle}
+                  >
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={compareMode === 'after'}
+                      className={`${styles.segBtn} ${compareMode === 'after' ? styles.segBtnActive : ''}`}
+                      onClick={() => setCompareMode('after')}
+                    >
+                      {locale === 'en' ? 'After' : 'Sesudah'}
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={compareMode === 'before'}
+                      className={`${styles.segBtn} ${compareMode === 'before' ? styles.segBtnActive : ''}`}
+                      onClick={() => setCompareMode('before')}
+                    >
+                      {locale === 'en' ? 'Before' : 'Sebelum'}
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={compareMode === 'compare'}
+                      className={`${styles.segBtn} ${compareMode === 'compare' ? styles.segBtnActive : ''}`}
+                      onClick={() => setCompareMode('compare')}
+                    >
+                      {locale === 'en' ? 'Compare' : 'Bandingkan'}
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={proofPhotos[0]!.storagePath}
                     alt={t.detail.afterPhoto}
-                    className={styles.detailImg}
+                    className={styles.stageImg}
                   />
-                </figure>
-              </div>
-            ) : null}
-          </SubtleBox>
+                  <span className={`${styles.cornerTag} ${styles.cornerTagRight}`}>
+                    {locale === 'en' ? 'After' : 'Sesudah'}
+                  </span>
+                </>
+              )}
+            </div>
+
+            <p className={styles.honestCaption} title={t.statusHonestNote}>
+              <svg
+                className={styles.honestIcon}
+                viewBox="0 0 24 24"
+                width="13"
+                height="13"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.1"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <circle cx="12" cy="12" r="10" />
+                <path d="m9 12 2 2 4-4" />
+              </svg>
+              <span>{honestCaptionShort}</span>
+            </p>
+          </div>
+        ) : report.status === 'selesai' ? (
+          <p className={styles.honestCaption} title={t.statusHonestNote}>
+            <svg
+              className={styles.honestIcon}
+              viewBox="0 0 24 24"
+              width="13"
+              height="13"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.1"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <circle cx="12" cy="12" r="10" />
+              <path d="m9 12 2 2 4-4" />
+            </svg>
+            <span>{honestCaptionShort}</span>
+          </p>
         ) : null}
 
-        {/* Initial & follow-up photo gallery */}
-        {initialPhotos.length > 0 || followUpPhotos.length > 0 ? (
-          <div className={styles.photoGrid}>
-            {[...initialPhotos, ...followUpPhotos].map((photo) => (
+        {/* Remaining / Regular Photos (never duplicates initialPhotos[0] or proofPhotos[0]) */}
+        {secondaryPhotos.length > 0 ? (
+          <div
+            className={`${styles.photoGrid} ${
+              secondaryPhotos.length === 1 ? styles.photoGridSingle : ''
+            }`}
+          >
+            {secondaryPhotos.map((photo) => (
               <div
                 key={photo.id}
                 className={styles.photoWrap}
@@ -440,141 +930,287 @@ export function ReportDetailView({ initialReport }: { initialReport: ReportDetai
           </div>
         ) : null}
 
+        {/* Sleek Action Bar: VotePill + Comments pill + Share pill */}
         <div className={styles.actionRow}>
           <VotePill
             reportId={report.id}
             initialCount={report.voteCount}
             initialVoted={report.viewerHasVoted}
           />
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => setFlagTarget({ type: 'report', id: report.id })}
+
+          <a href="#komentar" className={styles.actionChip}>
+            <svg
+              viewBox="0 0 24 24"
+              width="15"
+              height="15"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+            </svg>
+            <span className="mono">{report.commentCount}</span>
+          </a>
+
+          <button type="button" className={styles.actionChip} onClick={handleShare}>
+            <svg
+              viewBox="0 0 24 24"
+              width="15"
+              height="15"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8" />
+              <polyline points="16 6 12 2 8 6" />
+              <line x1="12" y1="2" x2="12" y2="15" />
+            </svg>
+            <span>{t.feed.share}</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Compact 1-Row Status Stepper + Expandable History Accordion */}
+      <section className={styles.dividerSection} aria-label={t.detail.statusTimeline}>
+        <div className={styles.stepperBar}>
+          <ol className={styles.stepperDots} aria-label="Tahap penyelesaian">
+            {MILESTONE_STEPS.map((step, idx) => {
+              const reached = activeMilestoneIndex >= idx;
+              const current = activeMilestoneIndex === idx;
+              return (
+                <li
+                  key={step}
+                  className={`${styles.stepNode} ${reached ? styles.stepReached : ''} ${
+                    current ? styles.stepCurrent : ''
+                  }`}
+                >
+                  {idx > 0 ? (
+                    <span
+                      className={`${styles.stepTrack} ${reached ? styles.stepTrackReached : ''}`}
+                      aria-hidden="true"
+                    />
+                  ) : null}
+                  <span className={styles.stepDot} aria-hidden="true" />
+                  <span className={styles.stepLabel}>{t.status[step]}</span>
+                </li>
+              );
+            })}
+          </ol>
+
+          <button
+            type="button"
+            className={styles.historyToggle}
+            onClick={() => setHistoryOpen((prev) => !prev)}
+            aria-expanded={historyOpen}
           >
-            ⚑ {t.feed.flagContent}
-          </Button>
-          <span className={styles.collectiveText}>
-            {t.feed.collectiveSupport(report.voteCount)}
-          </span>
-        </div>
-      </Card>
-
-      {/* 4-Stage Milestone Tracker + Status History */}
-      <Card className={styles.timelineCard}>
-        <h2 className={styles.sectionTitle}>{t.detail.statusTimeline}</h2>
-        <div className={styles.milestoneStrip} aria-label="Tahap penyelesaian">
-          {MILESTONE_STEPS.map((step, idx) => {
-            const reached = activeMilestoneIndex >= idx;
-            return (
-              <div
-                key={step}
-                className={`${styles.milestoneStep} ${reached ? styles.milestoneReached : ''}`}
-              >
-                <span className={`${styles.milestoneDot} mono`}>{idx + 1}</span>
-                <span className={styles.milestoneLabel}>{t.status[step]}</span>
-              </div>
-            );
-          })}
+            <span>
+              {locale === 'en' ? 'History' : 'Riwayat'} ({report.statusHistory.length})
+            </span>
+            <svg
+              className={`${styles.chevronIcon} ${historyOpen ? styles.chevronOpen : ''}`}
+              viewBox="0 0 24 24"
+              width="14"
+              height="14"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="m6 9 6 6 6-6" />
+            </svg>
+          </button>
         </div>
 
-        <ul className={styles.historyList}>
-          {report.statusHistory.map((item) => (
-            <li key={item.id} className={styles.historyItem}>
-              <div className={styles.historyTop}>
-                <StatusBadge status={item.toStatus} label={t.status[item.toStatus]} />
-                <span className={`${styles.historyMeta} mono`}>
-                  {item.actorName} · {formatRelativeTime(item.createdAt, locale)}
-                </span>
-              </div>
-              {item.note ? <p className={styles.historyNote}>{item.note}</p> : null}
-            </li>
-          ))}
-        </ul>
-      </Card>
+        {historyOpen ? (
+          <ul className={styles.historyList}>
+            {report.statusHistory.map((item) => (
+              <li key={item.id} className={styles.historyItem}>
+                <div className={styles.historyTop}>
+                  <StatusBadge status={item.toStatus} label={t.status[item.toStatus]} />
+                  <span className={`${styles.historyMeta} mono`}>
+                    {item.actorName} · {formatRelativeTime(item.createdAt, locale)}
+                  </span>
+                </div>
+                {item.note ? <p className={styles.historyNote}>{item.note}</p> : null}
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </section>
 
-      {/* Inline Moderator Quick Controls */}
+      {/* Collapsible Moderator Drawer/Panel */}
       {isMod ? (
-        <Card className={styles.modCard}>
-          <h2 className={styles.sectionTitle}>{t.detail.modQuickBox}</h2>
-          <form className={styles.modForm} onSubmit={handleStatusUpdate}>
-            <div className={styles.modRow}>
-              <SelectField
-                id="mod-next-status"
-                label={t.moderation.changeStatus}
-                value={nextStatus}
-                onChange={(event) => setNextStatus(event.target.value as ReportStatus)}
-              >
-                <option value="baru">{t.status.baru}</option>
-                <option value="terverifikasi">{t.status.terverifikasi}</option>
-                <option value="ditangani">{t.status.ditangani}</option>
-                <option value="selesai">{t.status.selesai}</option>
-                <option value="disembunyikan">{t.status.disembunyikan}</option>
-              </SelectField>
+        <section className={styles.dividerSection} aria-label={t.detail.modQuickBox}>
+          <button
+            type="button"
+            className={styles.modDrawerToggle}
+            onClick={() => setModPanelOpen((prev) => !prev)}
+            aria-expanded={modPanelOpen}
+          >
+            <span className={styles.modDrawerTitle}>
+              <span className={styles.modDot} aria-hidden="true" />
+              {locale === 'en' ? 'Moderator Panel' : 'Panel Moderator'}
+            </span>
+            <svg
+              className={`${styles.chevronIcon} ${modPanelOpen ? styles.chevronOpen : ''}`}
+              viewBox="0 0 24 24"
+              width="14"
+              height="14"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="m6 9 6 6 6-6" />
+            </svg>
+          </button>
 
-              <div className={styles.proofUploadField}>
-                <label htmlFor="mod-proof-file" className={styles.smallLabel}>
-                  {t.detail.afterPhoto} (wajib untuk Selesai)
-                </label>
-                <input
-                  id="mod-proof-file"
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp"
-                  disabled={uploadingProof}
-                  onChange={handleProofUpload}
-                />
-                {proofPhoto ? (
-                  <span className={`${styles.proofReady} mono`}>Bukti siap</span>
-                ) : null}
+          {modPanelOpen ? (
+            <form className={styles.modDrawerBody} onSubmit={handleStatusUpdate}>
+              <div className={styles.modRow}>
+                <div className={styles.modField}>
+                  <label htmlFor="mod-next-status" className={styles.smallLabel}>
+                    {t.moderation.changeStatus}
+                  </label>
+                  <select
+                    id="mod-next-status"
+                    className={styles.modSelect}
+                    value={nextStatus}
+                    onChange={(event) => setNextStatus(event.target.value as ReportStatus)}
+                  >
+                    <option value="baru">{t.status.baru}</option>
+                    <option value="terverifikasi">{t.status.terverifikasi}</option>
+                    <option value="ditangani">{t.status.ditangani}</option>
+                    <option value="selesai">{t.status.selesai}</option>
+                    <option value="disembunyikan">{t.status.disembunyikan}</option>
+                  </select>
+                </div>
+
+                <div className={styles.modField}>
+                  <span className={styles.smallLabel}>
+                    {t.detail.afterPhoto}{' '}
+                    <span className={styles.optionalNote}>
+                      ({locale === 'en' ? 'required for Resolved' : 'wajib untuk Selesai'})
+                    </span>
+                  </span>
+                  <input
+                    ref={proofInputRef}
+                    id="mod-proof-file"
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    disabled={uploadingProof}
+                    onChange={handleProofUpload}
+                    className={styles.hiddenInput}
+                  />
+                  <div className={styles.proofControlRow}>
+                    <button
+                      type="button"
+                      className={styles.proofPickerBtn}
+                      disabled={uploadingProof}
+                      onClick={() => proofInputRef.current?.click()}
+                    >
+                      {uploadingProof
+                        ? t.reportForm.uploadingPhoto
+                        : proofPhoto
+                          ? locale === 'en'
+                            ? 'Replace proof photo'
+                            : 'Ganti foto bukti'
+                          : locale === 'en'
+                            ? 'Upload proof photo'
+                            : 'Unggah foto bukti'}
+                    </button>
+                    {proofPhoto ? (
+                      <span className={`${styles.proofReady} mono`}>
+                        {locale === 'en' ? 'Proof ready' : 'Bukti siap'}
+                      </span>
+                    ) : null}
+                  </div>
+                </div>
               </div>
-            </div>
 
-            <textarea
-              className={styles.commentInput}
-              rows={2}
-              placeholder={t.moderation.noteLabel}
-              value={statusNote}
-              onChange={(event) => setStatusNote(event.target.value)}
-            />
+              <textarea
+                className={styles.modTextarea}
+                rows={2}
+                placeholder={t.moderation.noteLabel}
+                value={statusNote}
+                onChange={(event) => setStatusNote(event.target.value)}
+              />
 
-            <div className={styles.modActions}>
-              <Button
-                type="submit"
-                variant="brand"
-                size="sm"
-                disabled={updatingStatus || uploadingProof}
-              >
-                {t.moderation.saveStatus}
-              </Button>
-            </div>
-          </form>
-        </Card>
+              <div className={styles.modActions}>
+                <Button
+                  type="submit"
+                  variant="brand"
+                  size="sm"
+                  disabled={updatingStatus || uploadingProof}
+                >
+                  {t.moderation.saveStatus}
+                </Button>
+              </div>
+            </form>
+          ) : null}
+        </section>
       ) : null}
 
-      {/* Threaded Comments Section */}
-      <Card className={styles.commentsCard}>
-        <h2 id="komentar" className={styles.sectionTitle}>
-          {t.detail.commentsTitle} ({report.commentCount})
-        </h2>
-
-        <div className={styles.composer}>
-          <textarea
-            className={styles.commentInput}
-            rows={3}
-            placeholder={t.detail.commentPlaceholder}
-            value={commentBody}
-            onChange={(event) => setCommentBody(event.target.value)}
-          />
-          <div className={styles.composerFooter}>
-            <Button
-              variant="brand"
-              size="sm"
-              disabled={postingComment || !commentBody.trim()}
-              onClick={() => submitComment(null)}
-            >
-              {t.detail.sendComment}
-            </Button>
-          </div>
+      {/* Shreddit Nested Comment Tree */}
+      <section id="komentar" className={styles.commentsSection} aria-labelledby="comments-heading">
+        <div className={styles.commentsHeader}>
+          <h2 id="comments-heading" className={styles.commentsTitle}>
+            {t.detail.commentsTitle}
+          </h2>
+          <span className={`${styles.commentsCount} mono`}>{report.commentCount}</span>
         </div>
+
+        {/* Clean 1-line pill composer that expands smoothly when focused */}
+        {!composerExpanded && !commentBody ? (
+          <button
+            type="button"
+            className={styles.pillComposerTrigger}
+            onClick={openExpandedComposer}
+          >
+            <span>{locale === 'en' ? 'Write a comment...' : 'Tulis komentar...'}</span>
+          </button>
+        ) : (
+          <div className={styles.expandedComposer}>
+            <textarea
+              ref={commentTextareaRef}
+              className={styles.composerTextarea}
+              rows={3}
+              placeholder={t.detail.commentPlaceholder}
+              value={commentBody}
+              onChange={(event) => setCommentBody(event.target.value)}
+            />
+            <div className={styles.composerFooter}>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setCommentBody('');
+                  setComposerExpanded(false);
+                }}
+              >
+                {locale === 'en' ? 'Cancel' : 'Batal'}
+              </Button>
+              <Button
+                variant="brand"
+                size="sm"
+                disabled={postingComment || !commentBody.trim()}
+                onClick={() => submitComment(null)}
+              >
+                {t.detail.sendComment}
+              </Button>
+            </div>
+          </div>
+        )}
 
         {commentTree.length === 0 ? (
           <p className={styles.emptyComments}>{t.detail.noComments}</p>
@@ -583,7 +1219,7 @@ export function ReportDetailView({ initialReport }: { initialReport: ReportDetai
             {commentTree.map((node) => renderCommentNode(node, 0))}
           </div>
         )}
-      </Card>
+      </section>
 
       {/* Flag Content Modal */}
       {flagTarget ? (
@@ -591,34 +1227,82 @@ export function ReportDetailView({ initialReport }: { initialReport: ReportDetai
           className={styles.modalBackdrop}
           role="dialog"
           aria-modal="true"
+          aria-labelledby="flag-dialog-title"
           onClick={(event) => {
             if (event.target === event.currentTarget) setFlagTarget(null);
           }}
         >
-          <Card className={styles.flagDialog}>
-            <h3 className={styles.sectionTitle}>{t.detail.flagTitle}</h3>
-            <form className={styles.modForm} onSubmit={handleFlagSubmit}>
+          <div className={styles.dialogSurface}>
+            <h3 id="flag-dialog-title" className={styles.dialogTitle}>
+              {t.detail.flagTitle}
+            </h3>
+            <form className={styles.dialogForm} onSubmit={handleFlagSubmit}>
               <textarea
-                className={styles.commentInput}
+                className={styles.replyTextarea}
                 rows={3}
                 placeholder={t.detail.flagPlaceholder}
                 value={flagReason}
                 onChange={(event) => setFlagReason(event.target.value)}
                 minLength={5}
                 required
+                autoFocus
               />
               <div className={styles.replyBtns}>
                 <Button variant="ghost" size="sm" onClick={() => setFlagTarget(null)}>
-                  Batal
+                  {locale === 'en' ? 'Cancel' : 'Batal'}
                 </Button>
-                <Button type="submit" variant="accent" size="sm">
+                <Button type="submit" variant="accent" size="sm" disabled={submittingFlag}>
                   {t.detail.flagSubmit}
                 </Button>
               </div>
             </form>
-          </Card>
+          </div>
         </div>
       ) : null}
-    </div>
+
+      {/* Hide Comment Modal (clean replacement for window.prompt) */}
+      {hideTargetId ? (
+        <div
+          className={styles.modalBackdrop}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="hide-dialog-title"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) setHideTargetId(null);
+          }}
+        >
+          <div className={styles.dialogSurface}>
+            <h3 id="hide-dialog-title" className={styles.dialogTitle}>
+              {locale === 'en' ? 'Hide Comment (Audit Log)' : 'Sembunyikan Komentar'}
+            </h3>
+            <form className={styles.dialogForm} onSubmit={handleHideCommentSubmit}>
+              <textarea
+                className={styles.replyTextarea}
+                rows={3}
+                placeholder={t.moderation.hideReasonPrompt}
+                value={hideReason}
+                onChange={(event) => setHideReason(event.target.value)}
+                minLength={5}
+                required
+                autoFocus
+              />
+              <div className={styles.replyBtns}>
+                <Button variant="ghost" size="sm" onClick={() => setHideTargetId(null)}>
+                  {locale === 'en' ? 'Cancel' : 'Batal'}
+                </Button>
+                <Button
+                  type="submit"
+                  variant="accent"
+                  size="sm"
+                  disabled={hidingComment || hideReason.trim().length < 5}
+                >
+                  {locale === 'en' ? 'Hide Comment' : 'Sembunyikan'}
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      ) : null}
+    </article>
   );
 }

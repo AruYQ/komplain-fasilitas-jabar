@@ -1,25 +1,23 @@
-/* Reddit-Civic Modern UI Primitives — crisp 1px hairlines, clear hierarchy, WCAG AA verified. */
+/* Reddit-Civic Modern UI Primitives — flat Shreddit/YouTube surfaces, crisp pills, WCAG AA verified. */
 
 .card {
   background-color: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   padding: 1rem 1.15rem;
-  box-shadow: var(--shadow-sm);
   transition:
     border-color 150ms var(--ease-out),
     background-color 150ms var(--ease-out);
 }
 
 .cardInteractive:hover {
-  border-color: var(--border-strong);
   background-color: var(--surface-hover);
+  border-color: var(--border-strong);
 }
 
 .subtleBox {
   background-color: var(--surface-subtle);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   padding: 0.9rem 1rem;
 }
 
@@ -27,7 +25,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.45rem;
+  gap: 0.4rem;
   min-height: 36px;
   padding: 0.45rem 0.95rem;
   border-radius: var(--radius-pill);
@@ -37,9 +35,9 @@
   white-space: nowrap;
   border: 1px solid transparent;
   transition:
-    background-color 150ms var(--ease-out),
-    border-color 150ms var(--ease-out),
-    color 150ms var(--ease-out),
+    background-color 140ms var(--ease-out),
+    border-color 140ms var(--ease-out),
+    color 140ms var(--ease-out),
     transform 120ms var(--ease-out);
 }
 
@@ -71,13 +69,12 @@
 }
 
 .btnSecondary {
-  background-color: var(--surface);
-  border-color: var(--border-strong);
+  background-color: var(--surface-subtle);
   color: var(--text);
 }
 
 .btnSecondary:hover:not(:disabled) {
-  background-color: var(--surface-subtle);
+  background-color: var(--border);
 }
 
 .btnGhost {
@@ -96,14 +93,14 @@
   font-size: 0.78rem;
 }
 
-/* Badges & Flairs */
+/* Badges & Flairs — borderless tonal pills */
 .badge {
   display: inline-flex;
   align-items: center;
   gap: 0.3rem;
-  padding: 0.18rem 0.58rem;
+  padding: 0.2rem 0.6rem;
   border-radius: var(--radius-pill);
-  font-size: 0.73rem;
+  font-size: 0.72rem;
   font-weight: 600;
   line-height: 1.3;
   white-space: nowrap;
@@ -112,15 +109,13 @@
 .badgeFlair {
   background-color: var(--surface-subtle);
   color: var(--secondary);
-  border: 1px solid var(--border);
 }
 
 .badgeSeed {
   background-color: var(--surface-subtle);
   color: var(--muted);
-  border: 1px dashed var(--border-strong);
   font-family: var(--font-mono);
-  font-size: 0.69rem;
+  font-size: 0.68rem;
 }
 
 .statusBaru {
@@ -162,21 +157,22 @@
 }
 
 .fieldHint {
-  font-size: 0.78rem;
+  font-size: 0.76rem;
   color: var(--muted);
 }
 
 .input {
   width: 100%;
   border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
-  padding: 0.6rem 0.82rem;
+  border-radius: var(--radius-md);
+  padding: 0.62rem 0.85rem;
   background-color: var(--surface);
   color: var(--text);
   font-size: 0.92rem;
   transition:
-    border-color 150ms var(--ease-out),
-    box-shadow 150ms var(--ease-out);
+    border-color 140ms var(--ease-out),
+    box-shadow 140ms var(--ease-out),
+    background-color 140ms var(--ease-out);
 }
 
 .input::placeholder {
@@ -199,30 +195,29 @@
   cursor: pointer;
 }
 
-/* Empty & Error States */
+/* Empty & Error States — clean tonal flat box */
 .stateBox {
-  background-color: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+  background-color: var(--surface-subtle);
+  border-radius: var(--radius-lg);
   padding: 1.75rem 1.4rem;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 0.65rem;
+  gap: 0.6rem;
 }
 
 .stateTitle {
   margin: 0;
-  font-size: 1.05rem;
+  font-size: 1rem;
   font-weight: 700;
   color: var(--text);
 }
 
 .stateBody {
   margin: 0;
-  font-size: 0.88rem;
+  font-size: 0.86rem;
   color: var(--secondary);
-  max-width: 56ch;
+  max-width: 52ch;
 }
 
 .stateErrorTitle {

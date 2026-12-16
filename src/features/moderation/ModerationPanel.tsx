@@ -2,14 +2,7 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
-import {
-  Button,
-  Card,
-  EmptyState,
-  ErrorState,
-  SeedBadge,
-  StatusBadge,
-} from '@/components/ui/Primitives';
+import { Button, EmptyState, ErrorState, SeedBadge, StatusBadge } from '@/components/ui/Primitives';
 import type { ContentFlagItem, ReportFeedItem } from '@/features/reports/types';
 import type { ReportStatus } from '@/lib/constants';
 import { formatRelativeTime } from '@/lib/format';
@@ -17,7 +10,7 @@ import { useI18n } from '@/lib/preferences-store';
 import { pushToast } from '@/lib/toast-store';
 import styles from './ModerationPanel.module.css';
 
-interface ModerationPanelProps {
+export interface ModerationPanelProps {
   authorized: boolean;
   initialReports: ReportFeedItem[];
   initialHidden: ReportFeedItem[];
@@ -36,6 +29,8 @@ export function ModerationPanel({
   const [hiddenReports, setHiddenReports] = useState(initialHidden);
   const [flags, setFlags] = useState(initialFlags);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [hideTargetId, setHideTargetId] = useState<string | null>(null);
+  const [hideReason, setHideReason] = useState('');
 
   if (!authorized) {
     return (
@@ -51,17 +46,26 @@ export function ModerationPanel({
     );
   }
 
-  const quickStatusChange = async (reportId: string, toStatus: ReportStatus) => {
-    let note = '';
-    if (toStatus === 'disembunyikan') {
-      const promptRes = window.prompt(t.moderation.hideReasonPrompt);
-      if (!promptRes || promptRes.trim().length < 5) {
-        pushToast('Alasan penyembunyian minimal 5 karakter.', 'accent');
-        return;
-      }
-      note = promptRes.trim();
-    } else {
-      note = `Diubah moderator ke ${t.status[toStatus]}.`;
+  const submitStatusChange = async (
+    reportId: string,
+    toStatus: ReportStatus,
+    customNote?: string,
+  ) => {
+    const note =
+      customNote !== undefined
+        ? customNote.trim()
+        : locale === 'en'
+          ? `Updated by moderator to ${t.status[toStatus]}.`
+          : `Diubah moderator ke ${t.status[toStatus]}.`;
+
+    if (toStatus === 'disembunyikan' && note.length < 5) {
+      pushToast(
+        locale === 'en'
+          ? 'Hide reason must be at least 5 characters.'
+          : 'Alasan penyembunyian minimal 5 karakter.',
+        'accent',
+      );
+      return;
     }
 
     setBusyId(reportId);
@@ -73,7 +77,10 @@ export function ModerationPanel({
       });
       const data = (await res.json()) as { error?: string };
       if (!res.ok) {
-        pushToast(data.error ?? 'Gagal mengubah status.', 'accent');
+        pushToast(
+          data.error ?? (locale === 'en' ? 'Failed to update status.' : 'Gagal mengubah status.'),
+          'accent',
+        );
         return;
       }
 
@@ -83,6 +90,8 @@ export function ModerationPanel({
         if (moved) {
           setHiddenReports((prev) => [{ ...moved, status: 'disembunyikan' }, ...prev]);
         }
+        setHideTargetId(null);
+        setHideReason('');
       } else {
         const restored = hiddenReports.find((r) => r.id === reportId);
         if (restored) {
@@ -94,7 +103,11 @@ export function ModerationPanel({
           );
         }
       }
-      pushToast(`Status berhasil diperbarui ke ${t.status[toStatus]}.`);
+      pushToast(
+        locale === 'en'
+          ? `Status updated to ${t.status[toStatus]}.`
+          : `Status diperbarui ke ${t.status[toStatus]}.`,
+      );
     } finally {
       setBusyId(null);
     }
@@ -109,24 +122,29 @@ export function ModerationPanel({
         body: JSON.stringify({ state }),
       });
       if (!res.ok) {
-        pushToast('Gagal memperbarui aduan.', 'accent');
+        pushToast(
+          locale === 'en' ? 'Failed to update flag.' : 'Gagal memperbarui aduan.',
+          'accent',
+        );
         return;
       }
       setFlags((prev) => prev.map((f) => (f.id === flagId ? { ...f, state } : f)));
-      pushToast(`Aduan ditandai ${state}.`);
+      pushToast(state === 'reviewed' ? t.moderation.markReviewed : t.moderation.dismissFlag);
     } finally {
       setBusyId(null);
     }
   };
 
+  const openFlagsCount = flags.filter((f) => f.state === 'open').length;
+
   return (
     <div className={styles.stack}>
       <header className={styles.header}>
         <h1 className={styles.title}>{t.moderation.pageTitle}</h1>
-        <p className={styles.subtitle}>{t.moderation.pageSubtitle}</p>
       </header>
 
-      <div className={styles.tabs} role="tablist">
+      {/* Clean underline tab bar with pill counts */}
+      <div className={styles.tabBar} role="tablist" aria-label={t.moderation.pageTitle}>
         <button
           type="button"
           role="tab"
@@ -134,7 +152,8 @@ export function ModerationPanel({
           className={`${styles.tabBtn} ${tab === 'queue' ? styles.tabActive : ''}`}
           onClick={() => setTab('queue')}
         >
-          {t.moderation.tabQueue} ({reports.length})
+          <span>{t.moderation.tabQueue}</span>
+          <span className={`${styles.tabCount} mono`}>{reports.length}</span>
         </button>
         <button
           type="button"
@@ -143,7 +162,12 @@ export function ModerationPanel({
           className={`${styles.tabBtn} ${tab === 'flags' ? styles.tabActive : ''}`}
           onClick={() => setTab('flags')}
         >
-          {t.moderation.tabFlags} ({flags.filter((f) => f.state === 'open').length})
+          <span>{t.moderation.tabFlags}</span>
+          <span
+            className={`${styles.tabCount} ${openFlagsCount > 0 ? styles.tabCountAlert : ''} mono`}
+          >
+            {openFlagsCount}
+          </span>
         </button>
         <button
           type="button"
@@ -152,131 +176,223 @@ export function ModerationPanel({
           className={`${styles.tabBtn} ${tab === 'hidden' ? styles.tabActive : ''}`}
           onClick={() => setTab('hidden')}
         >
-          {t.moderation.tabHidden} ({hiddenReports.length})
+          <span>{t.moderation.tabHidden}</span>
+          <span className={`${styles.tabCount} mono`}>{hiddenReports.length}</span>
         </button>
       </div>
 
+      {/* Report Queue Tab */}
       {tab === 'queue' ? (
-        <div className={styles.list}>
-          {reports.map((report) => (
-            <Card key={report.id} className={styles.row}>
-              <div className={styles.rowTop}>
-                <div className={styles.rowMeta}>
-                  <span className={styles.regionName}>{report.regionDisplayName}</span>
-                  <span className="mono">· {formatRelativeTime(report.createdAt, locale)}</span>
-                  <StatusBadge status={report.status} label={t.status[report.status]} />
-                  {report.isSeed ? <SeedBadge label={t.feed.seedBadge} /> : null}
-                </div>
-                <Link href={`/laporan/${report.id}`} className={styles.detailLink}>
-                  Buka detail & unggah bukti selesai →
-                </Link>
-              </div>
+        reports.length === 0 ? (
+          <EmptyState title={t.feed.emptyTitle} description={t.feed.emptyDescription} />
+        ) : (
+          <div className={styles.listCard}>
+            {reports.map((report) => {
+              const isHiding = hideTargetId === report.id;
+              const isBusy = busyId === report.id;
 
-              <h3 className={styles.rowTitle}>{report.title}</h3>
+              return (
+                <article key={report.id} className={styles.row}>
+                  <div className={styles.rowHeader}>
+                    <div className={styles.rowMeta}>
+                      <span className={styles.regionName}>{report.regionDisplayName}</span>
+                      <span className="mono">· {formatRelativeTime(report.createdAt, locale)}</span>
+                      <StatusBadge status={report.status} label={t.status[report.status]} />
+                      {report.isSeed ? <SeedBadge label={t.feed.seedBadge} /> : null}
+                    </div>
+                  </div>
 
-              <div className={styles.actions}>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  disabled={busyId === report.id || report.status === 'terverifikasi'}
-                  onClick={() => quickStatusChange(report.id, 'terverifikasi')}
-                >
-                  {t.status.terverifikasi}
-                </Button>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  disabled={busyId === report.id || report.status === 'ditangani'}
-                  onClick={() => quickStatusChange(report.id, 'ditangani')}
-                >
-                  {t.status.ditangani}
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  disabled={busyId === report.id}
-                  onClick={() => quickStatusChange(report.id, 'disembunyikan')}
-                >
-                  {t.status.disembunyikan}
-                </Button>
-              </div>
-            </Card>
-          ))}
-        </div>
+                  <div className={styles.rowMain}>
+                    <h2 className={styles.rowTitle}>{report.title}</h2>
+
+                    <div className={styles.inlineActions}>
+                      <button
+                        type="button"
+                        className={styles.actionChip}
+                        disabled={isBusy || report.status === 'terverifikasi'}
+                        onClick={() => submitStatusChange(report.id, 'terverifikasi')}
+                      >
+                        {t.status.terverifikasi}
+                      </button>
+                      <button
+                        type="button"
+                        className={styles.actionChip}
+                        disabled={isBusy || report.status === 'ditangani'}
+                        onClick={() => submitStatusChange(report.id, 'ditangani')}
+                      >
+                        {t.status.ditangani}
+                      </button>
+                      <button
+                        type="button"
+                        className={`${styles.actionChip} ${styles.actionDanger} ${isHiding ? styles.actionDangerActive : ''}`}
+                        disabled={isBusy}
+                        aria-expanded={isHiding}
+                        onClick={() => {
+                          if (isHiding) {
+                            setHideTargetId(null);
+                            setHideReason('');
+                          } else {
+                            setHideTargetId(report.id);
+                            setHideReason('');
+                          }
+                        }}
+                      >
+                        {t.status.disembunyikan}
+                      </button>
+                      <Link href={`/laporan/${report.id}`} className={styles.detailLink}>
+                        Detail →
+                      </Link>
+                    </div>
+                  </div>
+
+                  {/* Clean inline popover for mandatory hide reason (replaces window.prompt) */}
+                  {isHiding ? (
+                    <form
+                      className={styles.hidePopover}
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        void submitStatusChange(report.id, 'disembunyikan', hideReason);
+                      }}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Escape') {
+                          setHideTargetId(null);
+                          setHideReason('');
+                        }
+                      }}
+                    >
+                      <label htmlFor={`hide-reason-${report.id}`} className={styles.popoverLabel}>
+                        {t.moderation.hideReasonPrompt}
+                      </label>
+                      <div className={styles.popoverControls}>
+                        <input
+                          id={`hide-reason-${report.id}`}
+                          type="text"
+                          className={styles.popoverInput}
+                          value={hideReason}
+                          onChange={(event) => setHideReason(event.target.value)}
+                          placeholder={t.detail.flagPlaceholder}
+                          autoFocus
+                          minLength={5}
+                          required
+                        />
+                        <div className={styles.popoverBtns}>
+                          <button
+                            type="button"
+                            className={styles.cancelBtn}
+                            onClick={() => {
+                              setHideTargetId(null);
+                              setHideReason('');
+                            }}
+                          >
+                            {locale === 'en' ? 'Cancel' : 'Batal'}
+                          </button>
+                          <button
+                            type="submit"
+                            className={styles.confirmHideBtn}
+                            disabled={isBusy || hideReason.trim().length < 5}
+                          >
+                            {t.moderation.saveStatus}
+                          </button>
+                        </div>
+                      </div>
+                    </form>
+                  ) : null}
+                </article>
+              );
+            })}
+          </div>
+        )
       ) : null}
 
+      {/* Flagged Content Tab */}
       {tab === 'flags' ? (
         flags.length === 0 ? (
           <EmptyState
-            title="Belum ada aduan konten"
-            description="Aduan warga dari tombol Laporkan di halaman detail akan tampil di sini."
+            title={locale === 'en' ? 'No flagged content' : 'Belum ada aduan konten'}
+            description={t.detail.flagPlaceholder}
           />
         ) : (
-          <div className={styles.list}>
+          <div className={styles.listCard}>
             {flags.map((flag) => (
-              <Card key={flag.id} className={styles.row}>
-                <div className={styles.rowTop}>
-                  <span className={`${styles.flagType} mono`}>
-                    {flag.targetType} · {flag.state}
-                  </span>
-                  <span className="mono">
-                    {flag.reporterName} · {formatRelativeTime(flag.createdAt, locale)}
-                  </span>
-                </div>
-                <p className={styles.flagPreview}>{flag.targetPreview}</p>
-                <p className={styles.flagReason}>Alasan: {flag.reason}</p>
-                {flag.state === 'open' ? (
-                  <div className={styles.actions}>
-                    <Button
-                      size="sm"
-                      variant="brand"
-                      disabled={busyId === flag.id}
-                      onClick={() => reviewFlag(flag.id, 'reviewed')}
-                    >
-                      {t.moderation.markReviewed}
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      disabled={busyId === flag.id}
-                      onClick={() => reviewFlag(flag.id, 'dismissed')}
-                    >
-                      {t.moderation.dismissFlag}
-                    </Button>
+              <article key={flag.id} className={styles.row}>
+                <div className={styles.rowHeader}>
+                  <div className={styles.rowMeta}>
+                    <span className={`${styles.flagBadge} mono`}>{flag.targetType}</span>
+                    <span className="mono">{flag.state}</span>
+                    <span className="mono">
+                      · {flag.reporterName} · {formatRelativeTime(flag.createdAt, locale)}
+                    </span>
                   </div>
-                ) : null}
-              </Card>
+                </div>
+
+                <div className={styles.rowMain}>
+                  <div className={styles.flagBody}>
+                    <p className={styles.flagPreview}>{flag.targetPreview}</p>
+                    <p className={styles.flagReason}>{flag.reason}</p>
+                  </div>
+
+                  {flag.state === 'open' ? (
+                    <div className={styles.inlineActions}>
+                      <button
+                        type="button"
+                        className={`${styles.actionChip} ${styles.actionBrand}`}
+                        disabled={busyId === flag.id}
+                        onClick={() => reviewFlag(flag.id, 'reviewed')}
+                      >
+                        {t.moderation.markReviewed}
+                      </button>
+                      <button
+                        type="button"
+                        className={styles.actionChip}
+                        disabled={busyId === flag.id}
+                        onClick={() => reviewFlag(flag.id, 'dismissed')}
+                      >
+                        {t.moderation.dismissFlag}
+                      </button>
+                    </div>
+                  ) : null}
+                </div>
+              </article>
             ))}
           </div>
         )
       ) : null}
 
+      {/* Hidden Reports Tab */}
       {tab === 'hidden' ? (
         hiddenReports.length === 0 ? (
           <EmptyState
-            title="Tidak ada laporan tersembunyi"
-            description="Laporan yang disembunyikan karena spam atau pelanggaran aturan akan tercatat di sini."
+            title={locale === 'en' ? 'No hidden reports' : 'Tidak ada laporan tersembunyi'}
+            description={t.moderation.hideReasonPrompt}
           />
         ) : (
-          <div className={styles.list}>
+          <div className={styles.listCard}>
             {hiddenReports.map((report) => (
-              <Card key={report.id} className={styles.row}>
-                <div className={styles.rowTop}>
-                  <span className={styles.regionName}>{report.regionDisplayName}</span>
-                  <StatusBadge status="disembunyikan" label={t.status.disembunyikan} />
+              <article key={report.id} className={styles.row}>
+                <div className={styles.rowHeader}>
+                  <div className={styles.rowMeta}>
+                    <span className={styles.regionName}>{report.regionDisplayName}</span>
+                    <StatusBadge status="disembunyikan" label={t.status.disembunyikan} />
+                  </div>
                 </div>
-                <h3 className={styles.rowTitle}>{report.title}</h3>
-                <div className={styles.actions}>
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    disabled={busyId === report.id}
-                    onClick={() => quickStatusChange(report.id, 'baru')}
-                  >
-                    Pulihkan ke Baru
-                  </Button>
+
+                <div className={styles.rowMain}>
+                  <h2 className={styles.rowTitle}>{report.title}</h2>
+                  <div className={styles.inlineActions}>
+                    <button
+                      type="button"
+                      className={styles.actionChip}
+                      disabled={busyId === report.id}
+                      onClick={() => submitStatusChange(report.id, 'baru')}
+                    >
+                      {t.status.baru}
+                    </button>
+                    <Link href={`/laporan/${report.id}`} className={styles.detailLink}>
+                      Detail →
+                    </Link>
+                  </div>
                 </div>
-              </Card>
+              </article>
             ))}
           </div>
         )

@@ -4,7 +4,7 @@ export const THEME_STORAGE_KEY = 'kfj-theme-v2';
 export const DEFAULT_THEME: ThemeMode = 'light';
 
 export const THEME_BG_COLORS: Record<ThemeMode, string> = {
-  light: '#f4f5f7',
+  light: '#ffffff',
   dark: '#0b1014',
 };
 

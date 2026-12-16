@@ -1,9 +1,10 @@
 'use client';
 
 import Link from 'next/link';
-import { FlairBadge, SeedBadge, StatusBadge } from '@/components/ui/Primitives';
+import { SeedBadge, StatusBadge } from '@/components/ui/Primitives';
 import type { ReportFeedItem } from '@/features/reports/types';
 import { formatRelativeTime } from '@/lib/format';
+import type { Locale } from '@/lib/i18n';
 import { useI18n, type FeedDensity } from '@/lib/preferences-store';
 import { pushToast } from '@/lib/toast-store';
 import { VotePill } from './VotePill';
@@ -14,10 +15,62 @@ interface ReportPostCardProps {
   density: FeedDensity;
 }
 
+function getRegionMonogram(displayName: string): string {
+  const cleaned = displayName.replace(/^(kab\.|kota)\s+/i, '').trim();
+  const [first, second] = cleaned.split(/\s+/).filter(Boolean);
+  if (first && second) {
+    return `${first.charAt(0)}${second.charAt(0)}`.toUpperCase();
+  }
+  return cleaned.slice(0, 2).toUpperCase();
+}
+
+function getAvatarToneIndex(slug: string): 0 | 1 | 2 | 3 {
+  let hash = 0;
+  for (let i = 0; i < slug.length; i += 1) {
+    hash = (hash * 31 + slug.charCodeAt(i)) % 4;
+  }
+  return (Math.abs(hash) % 4) as 0 | 1 | 2 | 3;
+}
+
+function formatShortRelativeTime(isoDate: string, locale: Locale): string {
+  const timestamp = Date.parse(isoDate);
+  if (Number.isNaN(timestamp)) return locale === 'en' ? 'now' : 'baru';
+
+  const diffSec = Math.max(0, Math.floor((Date.now() - timestamp) / 1000));
+  if (diffSec < 60) return locale === 'en' ? 'now' : 'baru';
+
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin}m`;
+
+  const diffHours = Math.floor(diffMin / 60);
+  if (diffHours < 24) return locale === 'en' ? `${diffHours}h` : `${diffHours}j`;
+
+  const diffDays = Math.floor(diffHours / 24);
+  if (diffDays < 30) return locale === 'en' ? `${diffDays}d` : `${diffDays}h`;
+
+  return new Intl.DateTimeFormat(locale === 'en' ? 'en-GB' : 'id-ID', {
+    day: 'numeric',
+    month: 'short',
+  }).format(new Date(timestamp));
+}
+
+const AVATAR_TONES = [
+  styles.avatarTone0,
+  styles.avatarTone1,
+  styles.avatarTone2,
+  styles.avatarTone3,
+] as const;
+
 export function ReportPostCard({ report, density }: ReportPostCardProps) {
   const { locale, t } = useI18n();
   const isCompact = density === 'compact';
-  const relTime = formatRelativeTime(report.createdAt, locale);
+  const shortTime = formatShortRelativeTime(report.createdAt, locale);
+  const fullTime = formatRelativeTime(report.createdAt, locale);
+  const monogram = getRegionMonogram(report.regionDisplayName);
+  const toneClass = AVATAR_TONES[getAvatarToneIndex(report.regionSlug)];
+  const locationContext = report.districtName
+    ? `Kec. ${report.districtName}`
+    : report.locationLabel;
 
   const handleShare = async (event: React.MouseEvent) => {
     event.preventDefault();
@@ -32,116 +85,134 @@ export function ReportPostCard({ report, density }: ReportPostCardProps) {
   };
 
   return (
-    <article
-      className={`${styles.card} ${isCompact ? styles.cardCompact : ''}`}
-      aria-labelledby={`post-title-${report.id}`}
-    >
-      <div className={styles.metaRow}>
-        <Link href={`/daerah/${report.regionSlug}`} className={styles.regionLink}>
-          {report.regionDisplayName}
-        </Link>
-        <span className={styles.dot} aria-hidden="true">
-          ·
-        </span>
-        <span className={`${styles.author} mono`}>@{report.authorUsername}</span>
-        <span className={styles.dot} aria-hidden="true">
-          ·
-        </span>
-        <time className={`${styles.time} mono`} dateTime={report.createdAt}>
-          {relTime}
-        </time>
-        <StatusBadge status={report.status} label={t.status[report.status]} />
-        {report.isSeed ? <SeedBadge label={t.feed.seedBadge} /> : null}
-      </div>
-
-      <div className={isCompact ? styles.compactBody : styles.cardBody}>
-        <div className={styles.textCol}>
-          <Link href={`/laporan/${report.id}`} className={styles.titleLink}>
-            <h2 id={`post-title-${report.id}`} className={styles.title}>
-              {report.title}
-            </h2>
+    <article className={styles.row} aria-labelledby={`post-title-${report.id}`}>
+      <div className={`${styles.card} ${isCompact ? styles.cardCompact : ''}`}>
+        <header className={styles.metaRow}>
+          <Link href={`/daerah/${report.regionSlug}`} className={styles.regionLink}>
+            <span className={`${styles.avatar} ${toneClass}`} aria-hidden="true">
+              {monogram}
+            </span>
+            <span className={styles.regionName}>{report.regionDisplayName}</span>
           </Link>
+          <span className={styles.dot} aria-hidden="true">
+            ·
+          </span>
+          <time className={styles.time} dateTime={report.createdAt} title={fullTime}>
+            {shortTime}
+          </time>
+          <StatusBadge
+            status={report.status}
+            label={t.status[report.status]}
+            className={styles.statusBadge}
+          />
+          {report.isSeed ? (
+            <SeedBadge label={t.feed.seedBadge} className={styles.seedBadge} />
+          ) : null}
+        </header>
 
-          <div className={styles.flairRow}>
-            <FlairBadge label={t.categories[report.categorySlug]} />
-            {report.districtName ? (
-              <span className={styles.locationText}>Kec. {report.districtName}</span>
-            ) : null}
-            {report.locationLabel ? (
-              <span className={styles.locationText}>· {report.locationLabel}</span>
+        <div className={isCompact ? styles.compactBody : styles.cardBody}>
+          <div className={styles.textCol}>
+            <Link href={`/laporan/${report.id}`} className={styles.titleLink}>
+              <h2 id={`post-title-${report.id}`} className={styles.title}>
+                {report.title}
+              </h2>
+            </Link>
+
+            <p className={styles.contextLine}>
+              <span>{t.categories[report.categorySlug]}</span>
+              {locationContext ? (
+                <>
+                  <span className={styles.dot} aria-hidden="true">
+                    ·
+                  </span>
+                  <span className={styles.locationSegment}>{locationContext}</span>
+                </>
+              ) : null}
+            </p>
+
+            {!isCompact && !report.primaryPhoto ? (
+              <p className={styles.excerpt}>{report.body}</p>
             ) : null}
           </div>
 
-          {!isCompact ? <p className={styles.excerpt}>{report.body}</p> : null}
+          {report.primaryPhoto ? (
+            <Link
+              href={`/laporan/${report.id}`}
+              className={isCompact ? styles.compactThumbWrap : styles.mediaWrap}
+              style={
+                report.primaryPhoto.blurDataUrl
+                  ? {
+                      backgroundImage: `url(${report.primaryPhoto.blurDataUrl})`,
+                      backgroundSize: 'cover',
+                      backgroundPosition: 'center',
+                    }
+                  : undefined
+              }
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={isCompact ? report.primaryPhoto.thumbPath : report.primaryPhoto.storagePath}
+                alt={report.title}
+                className={styles.photo}
+                loading="lazy"
+                decoding="async"
+              />
+            </Link>
+          ) : null}
         </div>
 
-        {report.primaryPhoto ? (
+        <div className={styles.actionRow}>
+          <VotePill
+            reportId={report.id}
+            initialCount={report.voteCount}
+            initialVoted={report.viewerHasVoted}
+            compact={isCompact}
+          />
+
           <Link
-            href={`/laporan/${report.id}`}
-            className={isCompact ? styles.compactThumbWrap : styles.mediaWrap}
-            style={
-              report.primaryPhoto.blurDataUrl
-                ? {
-                    backgroundImage: `url(${report.primaryPhoto.blurDataUrl})`,
-                    backgroundSize: 'cover',
-                    backgroundPosition: 'center',
-                  }
-                : undefined
-            }
+            href={`/laporan/${report.id}#komentar`}
+            className={styles.actionPill}
+            aria-label={`${report.commentCount} ${t.feed.commentsUnit}`}
+            title={`${report.commentCount} ${t.feed.commentsUnit}`}
           >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={isCompact ? report.primaryPhoto.thumbPath : report.primaryPhoto.storagePath}
-              alt={report.title}
-              className={styles.photo}
-              loading="lazy"
-            />
+            <svg
+              viewBox="0 0 24 24"
+              width={isCompact ? 14 : 15}
+              height={isCompact ? 14 : 15}
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M21 12a8 8 0 0 1-8 8H5l2.5-3.2A8 8 0 1 1 21 12Z" />
+            </svg>
+            <span className={`${styles.actionCount} mono`}>{report.commentCount}</span>
           </Link>
-        ) : null}
-      </div>
 
-      <div className={styles.actionRow}>
-        <VotePill
-          reportId={report.id}
-          initialCount={report.voteCount}
-          initialVoted={report.viewerHasVoted}
-          compact={isCompact}
-        />
-
-        <Link href={`/laporan/${report.id}#komentar`} className={styles.actionPill}>
-          <svg
-            viewBox="0 0 24 24"
-            width="15"
-            height="15"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            aria-hidden="true"
+          <button
+            type="button"
+            className={`${styles.actionPill} ${styles.iconOnlyPill}`}
+            onClick={handleShare}
+            aria-label={t.feed.share}
+            title={t.feed.share}
           >
-            <path d="M21 12a8 8 0 0 1-8 8H5l2.5-3.2A8 8 0 1 1 21 12Z" />
-          </svg>
-          <span className="mono">{report.commentCount}</span>
-          {!isCompact ? <span>{t.feed.commentsUnit}</span> : null}
-        </Link>
-
-        <button type="button" className={styles.actionPill} onClick={handleShare}>
-          <svg
-            viewBox="0 0 24 24"
-            width="15"
-            height="15"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            aria-hidden="true"
-          >
-            <path d="M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7M16 6l-4-4-4 4M12 2v13" />
-          </svg>
-          {!isCompact ? <span>{t.feed.share}</span> : null}
-        </button>
-
-        {!isCompact && report.voteCount > 0 ? (
-          <span className={styles.socialProof}>{t.feed.collectiveSupport(report.voteCount)}</span>
-        ) : null}
+            <svg
+              viewBox="0 0 24 24"
+              width={isCompact ? 14 : 15}
+              height={isCompact ? 14 : 15}
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7M16 6l-4-4-4 4M12 2v13" />
+            </svg>
+          </button>
+        </div>
       </div>
     </article>
   );

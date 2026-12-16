@@ -8,7 +8,7 @@ import { useI18n } from '@/lib/preferences-store';
 import { useTheme } from '@/lib/theme-store';
 import styles from './WestJavaTileMap3D.module.css';
 
-interface WestJavaTileMap3DProps {
+export interface WestJavaTileMap3DProps {
   regions: RegionStatsItem[];
   variant?: 'full' | 'mini';
   activeRegionSlug?: string | null;
@@ -26,36 +26,54 @@ function mixColor(c1: [number, number, number], c2: [number, number, number], t:
 function getPrismColors(
   region: RegionStatsItem,
   isDark: boolean,
-): { top: string; left: string; right: string } {
+): { top: string; left: string; right: string; bevel: string; ridge: string } {
   if (region.totalReports === 0) {
     return {
       top: 'var(--map-empty-top)',
       left: 'var(--map-empty-left)',
       right: 'var(--map-empty-right)',
+      bevel: isDark ? 'rgba(255, 255, 255, 0.14)' : 'rgba(255, 255, 255, 0.65)',
+      ridge: isDark ? 'rgba(255, 255, 255, 0.06)' : 'rgba(255, 255, 255, 0.3)',
     };
   }
 
   if (region.activeReports === 0) {
-    // All reports in this region are resolved (civic teal tint, calm)
+    // All reports in this region are resolved (calm civic teal)
     return isDark
-      ? { top: '#2b6b5d', left: '#215449', right: '#183f37' }
-      : { top: '#79b8a9', left: '#5da090', right: '#488878' };
+      ? {
+          top: '#2e7d6c',
+          left: '#226153',
+          right: '#18473d',
+          bevel: 'rgba(180, 245, 230, 0.28)',
+          ridge: 'rgba(180, 245, 230, 0.14)',
+        }
+      : {
+          top: '#6ab5a4',
+          left: '#4f9988',
+          right: '#3c7d6e',
+          bevel: 'rgba(255, 255, 255, 0.5)',
+          ridge: 'rgba(255, 255, 255, 0.25)',
+        };
   }
 
-  // Active urgency ramp: warm amber -> signal brick/orange-red
+  // Active urgency ramp: warm amber -> signal vermilion
   const u = region.normalizedUrgency;
   if (isDark) {
     return {
-      top: mixColor([224, 166, 84], [255, 112, 79], u),
-      left: mixColor([180, 126, 56], [214, 78, 48], u),
-      right: mixColor([136, 92, 38], [166, 54, 30], u),
+      top: mixColor([232, 174, 84], [255, 102, 68], u),
+      left: mixColor([184, 130, 54], [214, 72, 42], u),
+      right: mixColor([136, 94, 36], [164, 48, 26], u),
+      bevel: 'rgba(255, 244, 230, 0.34)',
+      ridge: 'rgba(255, 235, 215, 0.16)',
     };
   }
 
   return {
-    top: mixColor([236, 178, 108], [210, 68, 36], u),
-    left: mixColor([204, 146, 78], [176, 48, 22], u),
-    right: mixColor([172, 118, 56], [142, 34, 14], u),
+    top: mixColor([242, 180, 92], [216, 62, 28], u),
+    left: mixColor([208, 146, 60], [178, 42, 18], u),
+    right: mixColor([174, 118, 44], [140, 30, 12], u),
+    bevel: 'rgba(255, 255, 255, 0.52)',
+    ridge: 'rgba(255, 255, 255, 0.24)',
   };
 }
 
@@ -87,7 +105,7 @@ export function WestJavaTileMap3D({
           observer.disconnect();
         }
       },
-      { threshold: 0.15 },
+      { threshold: 0.1 },
     );
     observer.observe(el);
     return () => observer.disconnect();
@@ -110,9 +128,10 @@ export function WestJavaTileMap3D({
 
   const maxActive = useMemo(() => Math.max(1, ...regions.map((r) => r.activeReports)), [regions]);
 
-  const hoveredRegion = useMemo(
-    () => regions.find((r) => r.regionSlug === hoveredSlug) ?? null,
-    [hoveredSlug, regions],
+  const focusedSlug = hoveredSlug ?? activeRegionSlug;
+  const focusedRegion = useMemo(
+    () => regions.find((r) => r.regionSlug === focusedSlug) ?? null,
+    [focusedSlug, regions],
   );
 
   const handleSelect = (slug: string) => {
@@ -123,160 +142,226 @@ export function WestJavaTileMap3D({
     }
   };
 
-  // Compute SVG bounding box centered around West Java's 8x5 tile grid
-  const originX = 210;
-  const originY = 110;
-  const viewBox = '0 0 560 355';
+  // Isometric grid centered around West Java's 27-region 8x5 tile layout
+  const originX = 224;
+  const originY = 114;
+  const viewBox = variant === 'mini' ? '56 16 448 330' : '24 0 512 368';
+
+  const shadowFill = isDark ? 'rgba(0, 0, 0, 0.45)' : 'rgba(17, 24, 39, 0.13)';
+  const shadowFillActive = isDark ? 'rgba(0, 0, 0, 0.58)' : 'rgba(17, 24, 39, 0.2)';
+
+  const compass =
+    locale === 'en' ? { w: 'W', n: 'N', e: 'E', s: 'S' } : { w: 'B', n: 'U', e: 'T', s: 'S' };
+
+  const legendLabels =
+    locale === 'en'
+      ? { empty: 'Empty', low: 'Low', high: 'High' }
+      : { empty: 'Kosong', low: 'Rendah', high: 'Tinggi' };
 
   return (
     <div
       ref={containerRef}
-      className={`${styles.wrapper} ${variant === 'mini' ? styles.wrapperMini : ''}`}
+      className={`${styles.stage} ${variant === 'mini' ? styles.stageMini : ''}`}
     >
-      <div className={styles.canvasBox}>
-        <svg className={styles.svg} viewBox={viewBox} role="img" aria-label={t.map.pageTitle}>
-          {/* Subtle West Java geographic compass captions */}
-          {variant === 'full' ? (
-            <g className={styles.compassGroup} aria-hidden="true">
-              <text x="20" y="26" className={styles.compassText}>
-                {locale === 'en' ? 'WEST (Bogor / Bekasi)' : 'BARAT (Bogor / Bekasi)'}
-              </text>
-              <text x="540" y="26" textAnchor="end" className={styles.compassText}>
-                {locale === 'en' ? 'NORTH (Pantura)' : 'UTARA (Pantura)'}
-              </text>
-              <text x="540" y="344" textAnchor="end" className={styles.compassText}>
-                {locale === 'en'
-                  ? 'EAST / SOUTH (Ciamis / Pangandaran)'
-                  : 'TIMUR / SELATAN (Ciamis / Pangandaran)'}
-              </text>
-            </g>
-          ) : null}
-
-          {sortedRegions.map((region, idx) => {
-            const cx = originX + (region.tileX - region.tileY) * (halfW + gap);
-            const cy = originY + (region.tileX + region.tileY) * (halfH + gap * 0.6);
-
-            const targetHeight =
-              region.totalReports === 0
-                ? 8
-                : region.activeReports === 0
-                  ? 13
-                  : Math.round(18 + (region.activeReports / maxActive) * 58);
-
-            const h = entered ? targetHeight : 6;
-            const isHovered = hoveredSlug === region.regionSlug;
-            const isSelected = activeRegionSlug === region.regionSlug;
-            const colors = getPrismColors(region, isDark);
-
-            // Top face diamond shifted up by h
-            const topY = cy - h;
-            const pTop = `${cx},${topY - halfH} ${cx + halfW},${topY} ${cx},${topY + halfH} ${cx - halfW},${topY}`;
-            // Left face
-            const pLeft = `${cx - halfW},${topY} ${cx},${topY + halfH} ${cx},${cy + halfH} ${cx - halfW},${cy}`;
-            // Right face
-            const pRight = `${cx + halfW},${topY} ${cx},${topY + halfH} ${cx},${cy + halfH} ${cx + halfW},${cy}`;
-
-            const shortCode = region.regionName.slice(0, 3).toUpperCase();
-
-            return (
-              <g
-                key={region.regionSlug}
-                className={`${styles.tileGroup} ${isHovered || isSelected ? styles.tileElevated : ''}`}
-                style={{
-                  transitionDelay: entered ? '0ms' : `${Math.min(idx * 14, 280)}ms`,
-                }}
-                tabIndex={0}
-                role="button"
-                aria-label={`${region.regionDisplayName}: ${
-                  region.totalReports === 0
-                    ? t.map.noDataLabel
-                    : `${region.activeReports} ${t.map.activeReports.toLowerCase()}`
-                }`}
-                onMouseEnter={() => setHoveredSlug(region.regionSlug)}
-                onMouseLeave={() =>
-                  setHoveredSlug((prev) => (prev === region.regionSlug ? null : prev))
-                }
-                onFocus={() => setHoveredSlug(region.regionSlug)}
-                onBlur={() => setHoveredSlug((prev) => (prev === region.regionSlug ? null : prev))}
-                onClick={() => handleSelect(region.regionSlug)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter' || event.key === ' ') {
-                    event.preventDefault();
-                    handleSelect(region.regionSlug);
-                  }
-                }}
-              >
-                <polygon points={pLeft} fill={colors.left} />
-                <polygon points={pRight} fill={colors.right} />
-                <polygon
-                  points={pTop}
-                  fill={colors.top}
-                  stroke={isSelected || isHovered ? 'var(--text)' : 'var(--bg)'}
-                  strokeWidth={isSelected || isHovered ? 1.6 : 0.75}
-                />
-                {variant === 'full' ? (
-                  <text
-                    x={cx}
-                    y={topY + 3}
-                    textAnchor="middle"
-                    className={
-                      region.totalReports === 0 ? styles.tileCodeEmpty : styles.tileCodeActive
-                    }
-                  >
-                    {region.activeReports > 0 ? region.activeReports : shortCode}
-                  </text>
-                ) : null}
-              </g>
-            );
-          })}
-        </svg>
-      </div>
-
-      {/* Live indicator readout bar (hover/focus/tap) — zero layout jump */}
-      <div className={styles.readoutBar} aria-live="polite">
-        {hoveredRegion ? (
-          <div className={styles.readoutGrid}>
-            <div>
-              <strong className={styles.readoutName}>{hoveredRegion.regionDisplayName}</strong>
-              <span className={`${styles.readoutCat} mono`}>
-                {hoveredRegion.totalReports === 0
-                  ? t.map.noDataLabel
-                  : (hoveredRegion.dominantCategoryName ?? t.map.noDataLabel)}
-              </span>
-            </div>
-            <div className={styles.readoutMetrics}>
-              <span className="mono">
-                {hoveredRegion.totalReports === 0
-                  ? t.map.noDataLabel
-                  : `${hoveredRegion.activeReports} ${t.map.activeReports.toLowerCase()} · ${formatHonestResolution(
-                      hoveredRegion.resolvedReports,
-                      hoveredRegion.totalReports,
-                      locale,
-                    )}`}
-              </span>
-            </div>
-          </div>
-        ) : (
-          <span className={styles.readoutHint}>{t.map.clickToFilter}</span>
-        )}
-      </div>
-
+      {/* Floating glass legend pill (top-right on full variant) */}
       {variant === 'full' ? (
-        <div className={styles.legend}>
+        <div className={styles.legendPill} aria-label={t.map.pageTitle}>
           <span className={styles.legendItem}>
             <span className={styles.swatchEmpty} />
-            {t.map.legendEmpty}
+            {legendLabels.empty}
+          </span>
+          <span className={styles.legendDot} aria-hidden="true">
+            ·
           </span>
           <span className={styles.legendItem}>
             <span className={styles.swatchLow} />
-            {t.map.legendLow}
+            {legendLabels.low}
+          </span>
+          <span className={styles.legendDot} aria-hidden="true">
+            ·
           </span>
           <span className={styles.legendItem}>
             <span className={styles.swatchHigh} />
-            {t.map.legendHigh}
+            {legendLabels.high}
           </span>
         </div>
       ) : null}
+
+      <svg className={styles.svg} viewBox={viewBox} role="img" aria-label={t.map.pageTitle}>
+        {/* Minimal geographic compass marks */}
+        {variant === 'full' ? (
+          <g className={styles.compassGroup} aria-hidden="true">
+            <text x="40" y="28" className={styles.compassMark}>
+              {compass.w}
+            </text>
+            <text x="280" y="20" textAnchor="middle" className={styles.compassMark}>
+              {compass.n}
+            </text>
+            <text x="520" y="274" textAnchor="end" className={styles.compassMark}>
+              {compass.e}
+            </text>
+            <text x="280" y="356" textAnchor="middle" className={styles.compassMark}>
+              {compass.s}
+            </text>
+          </g>
+        ) : null}
+
+        {/* Ground plinth drop-shadows (anchored on floor so hovered prisms float above) */}
+        <g aria-hidden="true">
+          {sortedRegions.map((region) => {
+            const cx = originX + (region.tileX - region.tileY) * (halfW + gap);
+            const cy = originY + (region.tileX + region.tileY) * (halfH + gap * 0.6);
+            const isLifted = focusedSlug === region.regionSlug;
+            const sy = cy + 6;
+            const sx = cx + 1.5;
+            const padW = region.totalReports === 0 ? halfW - 1 : halfW + 1;
+            const padH = region.totalReports === 0 ? halfH - 0.5 : halfH + 0.5;
+            const pShadow = `${sx},${sy - padH} ${sx + padW},${sy} ${sx},${sy + padH} ${sx - padW},${sy}`;
+            return (
+              <polygon
+                key={`shadow-${region.regionSlug}`}
+                points={pShadow}
+                fill={isLifted ? shadowFillActive : shadowFill}
+                className={styles.plinthShadow}
+              />
+            );
+          })}
+        </g>
+
+        {/* Isometric 3D region prisms (27 West Java regencies & cities) */}
+        {sortedRegions.map((region, idx) => {
+          const cx = originX + (region.tileX - region.tileY) * (halfW + gap);
+          const cy = originY + (region.tileX + region.tileY) * (halfH + gap * 0.6);
+
+          const h =
+            region.totalReports === 0
+              ? 7
+              : region.activeReports === 0
+                ? 13
+                : Math.round(17 + Math.pow(region.activeReports / maxActive, 0.85) * 58);
+
+          const isHovered = hoveredSlug === region.regionSlug;
+          const isSelected = activeRegionSlug === region.regionSlug;
+          const isElevated = isHovered || isSelected;
+          const colors = getPrismColors(region, isDark);
+
+          const topY = cy - h;
+          const pTop = `${cx},${topY - halfH} ${cx + halfW},${topY} ${cx},${topY + halfH} ${cx - halfW},${topY}`;
+          const pLeft = `${cx - halfW},${topY} ${cx},${topY + halfH} ${cx},${cy + halfH} ${cx - halfW},${cy}`;
+          const pRight = `${cx + halfW},${topY} ${cx},${topY + halfH} ${cx},${cy + halfH} ${cx + halfW},${cy}`;
+          const bevelPts = `${cx - halfW + 1.5},${topY} ${cx},${topY - halfH + 1} ${cx + halfW - 1.5},${topY}`;
+
+          const shortCode = region.regionName.slice(0, 3).toUpperCase();
+
+          return (
+            <g
+              key={region.regionSlug}
+              className={`${styles.tileGroup} ${entered ? styles.tileEntered : styles.tilePending} ${
+                isElevated ? styles.tileElevated : ''
+              }`}
+              style={{
+                transitionDelay: entered ? '0ms' : `${Math.min(idx * 12, 240)}ms`,
+              }}
+              tabIndex={0}
+              role="button"
+              aria-label={`${region.regionDisplayName}: ${
+                region.totalReports === 0
+                  ? t.map.noDataLabel
+                  : `${region.activeReports} ${t.map.activeReports.toLowerCase()}`
+              }`}
+              onMouseEnter={() => setHoveredSlug(region.regionSlug)}
+              onMouseLeave={() =>
+                setHoveredSlug((prev) => (prev === region.regionSlug ? null : prev))
+              }
+              onFocus={() => setHoveredSlug(region.regionSlug)}
+              onBlur={() => setHoveredSlug((prev) => (prev === region.regionSlug ? null : prev))}
+              onClick={() => handleSelect(region.regionSlug)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                  event.preventDefault();
+                  handleSelect(region.regionSlug);
+                }
+              }}
+            >
+              <polygon points={pLeft} fill={colors.left} />
+              <polygon points={pRight} fill={colors.right} />
+              <line
+                x1={cx}
+                y1={topY + halfH}
+                x2={cx}
+                y2={cy + halfH}
+                stroke={colors.ridge}
+                strokeWidth="0.8"
+                pointerEvents="none"
+              />
+              <polygon
+                points={pTop}
+                fill={colors.top}
+                stroke={isElevated ? 'var(--text)' : 'var(--bg)'}
+                strokeWidth={isElevated ? 1.5 : 0.65}
+              />
+              <polyline
+                points={bevelPts}
+                fill="none"
+                stroke={colors.bevel}
+                strokeWidth="1.1"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                pointerEvents="none"
+              />
+              {variant === 'full' ? (
+                <text
+                  x={cx}
+                  y={topY + 3}
+                  textAnchor="middle"
+                  className={
+                    region.totalReports === 0 ? styles.tileCodeEmpty : styles.tileCodeActive
+                  }
+                >
+                  {region.activeReports > 0 ? region.activeReports : shortCode}
+                </text>
+              ) : null}
+            </g>
+          );
+        })}
+      </svg>
+
+      {/* Floating glass HUD tooltip pill (bottom-left) — zero layout jump */}
+      <div
+        className={`${styles.hudPill} ${focusedRegion ? styles.hudVisible : variant === 'mini' ? styles.hudHidden : styles.hudIdle}`}
+        aria-live="polite"
+      >
+        {focusedRegion ? (
+          <div className={styles.hudContent}>
+            <div className={styles.hudMain}>
+              <strong className={styles.hudName}>{focusedRegion.regionDisplayName}</strong>
+              <span className={`${styles.hudMeta} mono`}>
+                {focusedRegion.totalReports === 0 ? (
+                  t.map.noDataLabel
+                ) : (
+                  <>
+                    <span className={styles.hudActive}>
+                      {focusedRegion.activeReports} {locale === 'en' ? 'active' : 'aktif'}
+                    </span>
+                    {' · '}
+                    {formatHonestResolution(
+                      focusedRegion.resolvedReports,
+                      focusedRegion.totalReports,
+                      locale,
+                    )}
+                    {focusedRegion.dominantCategoryName
+                      ? ` · ${focusedRegion.dominantCategoryName}`
+                      : ''}
+                  </>
+                )}
+              </span>
+            </div>
+            <span className={styles.hudCue}>{locale === 'en' ? 'Open →' : 'Buka →'}</span>
+          </div>
+        ) : (
+          <span className={styles.hudHint}>{t.map.clickToFilter}</span>
+        )}
+      </div>
     </div>
   );
 }

@@ -326,10 +326,90 @@ function buildInitialSeedDb(): LocalDbSchema {
     },
   ];
 
+  const photos: StoredPhoto[] = [
+    {
+      id: 'seed-photo-1',
+      reportId: 'seed-bandung-jalan-1',
+      storagePath: '/examples/bandung-pothole.webp',
+      thumbPath: '/examples/bandung-pothole-thumb.webp',
+      blurDataUrl:
+        'data:image/webp;base64,UklGRkIAAABXRUJQVlA4IDYAAACQAQCdASoQAAkABIByJYwAAWn4eAAA/s9zXaj17r7tOuJ/f7AQ0FkM6MqJG7tT3SVK9EDgAAA=',
+      kind: 'awal',
+      uploaderId: 'dummy-warga-1',
+      createdAt: daysAgo(3),
+    },
+    {
+      id: 'seed-photo-2',
+      reportId: 'seed-bekasi-lampu-2',
+      storagePath: '/examples/bekasi-pju.webp',
+      thumbPath: '/examples/bekasi-pju-thumb.webp',
+      blurDataUrl:
+        'data:image/webp;base64,UklGRj4AAABXRUJQVlA4IDIAAADQAQCdASoQAAkABIByJYwCdAEJJo0CAAD+h2ZfvzKPerIV8iP9I9tUtIjzyx4vQ6qAAA==',
+      kind: 'awal',
+      uploaderId: 'dummy-warga-2',
+      createdAt: daysAgo(6),
+    },
+    {
+      id: 'seed-photo-3',
+      reportId: 'seed-kab-bandung-drainase-3',
+      storagePath: '/examples/kab-bandung-drain.webp',
+      thumbPath: '/examples/kab-bandung-drain-thumb.webp',
+      blurDataUrl:
+        'data:image/webp;base64,UklGRkgAAABXRUJQVlA4IDwAAADwAQCdASoQAAkABIByJYwAAxbkqKTUHwAAziQuQqvdpzlOSWs6ZSDPeyzdCY4kZRUUnN6t5oZl2WAAAAA=',
+      kind: 'awal',
+      uploaderId: 'dummy-warga-1',
+      createdAt: hoursAgo(14),
+    },
+    {
+      id: 'seed-photo-4a',
+      reportId: 'seed-bogor-halte-4',
+      storagePath: '/examples/bogor-halte-before.webp',
+      thumbPath: '/examples/bogor-halte-before-thumb.webp',
+      blurDataUrl:
+        'data:image/webp;base64,UklGRkQAAABXRUJQVlA4IDgAAACQAQCdASoQAAkABIByJYwC7ABNDAAA/oblGcEMMiH36NxbF7eCbWgseN6cRoQ0RcedOwSzAQZkAA==',
+      kind: 'awal',
+      uploaderId: 'dummy-warga-2',
+      createdAt: daysAgo(14),
+    },
+    {
+      id: 'seed-photo-4b',
+      reportId: 'seed-bogor-halte-4',
+      storagePath: '/examples/bogor-halte-after.webp',
+      thumbPath: '/examples/bogor-halte-after-thumb.webp',
+      blurDataUrl:
+        'data:image/webp;base64,UklGRkIAAABXRUJQVlA4IDYAAACwAQCdASoQAAkABIByJQBdgB075kJgAP7p6j1Q97UbdZBWDXiXnKNIZFogmT5ReJqd4yn0AAA=',
+      kind: 'bukti_selesai',
+      uploaderId: 'dummy-mod-1',
+      createdAt: daysAgo(2),
+    },
+    {
+      id: 'seed-photo-5',
+      reportId: 'seed-garut-air-5',
+      storagePath: '/examples/garut-water-pipe.webp',
+      thumbPath: '/examples/garut-water-pipe-thumb.webp',
+      blurDataUrl:
+        'data:image/webp;base64,UklGRkgAAABXRUJQVlA4IDwAAACwAQCdASoQAAkABIByJZQC7ACovVsAAP6jeBI2O/CBpSlHUWXxLs8QCLYnVeLsjbSTPYxLi5HGJbEeAAA=',
+      kind: 'awal',
+      uploaderId: 'dummy-warga-1',
+      createdAt: daysAgo(4),
+    },
+    {
+      id: 'seed-photo-6',
+      reportId: 'seed-depok-sampah-6',
+      storagePath: '/examples/depok-trash.webp',
+      thumbPath: '/examples/depok-trash-thumb.webp',
+      blurDataUrl:
+        'data:image/webp;base64,UklGRkwAAABXRUJQVlA4IEAAAADQAQCdASoQAAkABIByJQBdgCP/91l7UADOPdqO8EaXuAyT3i6HZkGC8pr1+rPK0F38XLrC5nGewdBZWFrKMAAA',
+      kind: 'awal',
+      uploaderId: 'dummy-warga-2',
+      createdAt: hoursAgo(26),
+    },
+  ];
+
   return {
-    version: 1,
+    version: 2,
     reports,
-    photos: [],
+    photos,
     votes,
     comments,
     statusHistory,
@@ -345,6 +425,19 @@ async function readDb(): Promise<LocalDbSchema> {
     const raw = await fs.readFile(/*turbopackIgnore: true*/ filePath, 'utf8');
     const parsed = JSON.parse(raw) as LocalDbSchema;
     if (Array.isArray(parsed.reports)) {
+      if ((parsed.version ?? 1) < 2) {
+        const seedTemplate = buildInitialSeedDb();
+        const existingPhotoIds = new Set(parsed.photos.map((p) => p.id));
+        for (const sp of seedTemplate.photos) {
+          if (!existingPhotoIds.has(sp.id)) parsed.photos.push(sp);
+        }
+        parsed.version = 2;
+        await fs.writeFile(
+          /*turbopackIgnore: true*/ filePath,
+          JSON.stringify(parsed, null, 2),
+          'utf8',
+        );
+      }
       return parsed;
     }
   } catch {

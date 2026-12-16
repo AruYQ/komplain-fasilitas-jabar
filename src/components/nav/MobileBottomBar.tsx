@@ -3,38 +3,70 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useI18n } from '@/lib/preferences-store';
-import { NavSectionIcon, type NavSectionKey } from './NavIcons';
+import { NavSectionIcon } from './NavIcons';
 import styles from './MobileBottomBar.module.css';
 
 export function MobileBottomBar() {
   const pathname = usePathname();
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
 
-  const items: Array<{ key: NavSectionKey; href: string; label: string; active: boolean }> = [
-    { key: 'beranda', href: '/', label: t.nav.home, active: pathname === '/' },
-    { key: 'peta', href: '/peta', label: t.nav.map, active: pathname.startsWith('/peta') },
-    {
-      key: 'statistik',
-      href: '/statistik',
-      label: t.nav.stats,
-      active: pathname.startsWith('/statistik'),
-    },
-    { key: 'lapor', href: '/lapor', label: t.nav.report, active: pathname.startsWith('/lapor') },
-  ];
+  const homeActive = pathname === '/';
+  const mapActive = pathname.startsWith('/peta');
+  const createActive = pathname.startsWith('/lapor');
+  const statsActive = pathname.startsWith('/statistik');
+  const accountActive = pathname.startsWith('/pengaturan');
 
   return (
-    <nav className={styles.bar} aria-label="Navigasi mobile">
-      {items.map((item) => (
+    <nav
+      className={styles.bar}
+      aria-label={locale === 'en' ? 'Mobile navigation' : 'Navigasi mobile'}
+    >
+      <Link
+        href="/"
+        className={`${styles.item} ${homeActive ? styles.itemActive : ''}`}
+        aria-current={homeActive ? 'page' : undefined}
+      >
+        <NavSectionIcon section="beranda" active={homeActive} className={styles.icon} />
+        <span className={styles.label}>{t.nav.home}</span>
+      </Link>
+
+      <Link
+        href="/peta"
+        className={`${styles.item} ${mapActive ? styles.itemActive : ''}`}
+        aria-current={mapActive ? 'page' : undefined}
+      >
+        <NavSectionIcon section="peta" active={mapActive} className={styles.icon} />
+        <span className={styles.label}>{locale === 'en' ? 'Map' : 'Peta'}</span>
+      </Link>
+
+      <div className={styles.createSlot}>
         <Link
-          key={item.key}
-          href={item.href}
-          className={`${styles.item} ${item.active ? styles.itemActive : ''}`}
-          aria-current={item.active ? 'page' : undefined}
+          href="/lapor"
+          className={`${styles.createPill} ${createActive ? styles.createPillActive : ''}`}
+          aria-label={t.nav.createReportCta}
+          aria-current={createActive ? 'page' : undefined}
         >
-          <NavSectionIcon section={item.key} className={styles.icon} />
-          <span className={styles.label}>{item.label}</span>
+          <NavSectionIcon section="lapor" className={styles.createIcon} />
         </Link>
-      ))}
+      </div>
+
+      <Link
+        href="/statistik"
+        className={`${styles.item} ${statsActive ? styles.itemActive : ''}`}
+        aria-current={statsActive ? 'page' : undefined}
+      >
+        <NavSectionIcon section="statistik" active={statsActive} className={styles.icon} />
+        <span className={styles.label}>{t.nav.stats}</span>
+      </Link>
+
+      <Link
+        href="/pengaturan"
+        className={`${styles.item} ${accountActive ? styles.itemActive : ''}`}
+        aria-current={accountActive ? 'page' : undefined}
+      >
+        <NavSectionIcon section="akun" active={accountActive} className={styles.icon} />
+        <span className={styles.label}>{locale === 'en' ? 'Account' : 'Akun'}</span>
+      </Link>
     </nav>
   );
 }

@@ -1,8 +1,6 @@
 'use client';
 
-import Link from 'next/link';
 import { useEffect } from 'react';
-import { Button, SubtleBox } from '@/components/ui/Primitives';
 import { DUMMY_PERSONAS, setDummyUser, useDummyUser } from '@/lib/dummy-auth';
 import { useI18n } from '@/lib/preferences-store';
 import { pushToast } from '@/lib/toast-store';
@@ -15,7 +13,7 @@ interface DummyAuthModalProps {
 
 export function DummyAuthModal({ open, onClose }: DummyAuthModalProps) {
   const activeUser = useDummyUser();
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
 
   useEffect(() => {
     if (!open) return;
@@ -34,6 +32,12 @@ export function DummyAuthModal({ open, onClose }: DummyAuthModalProps) {
     onClose();
   };
 
+  const formatRole = (role: string) => {
+    if (role === 'admin') return 'Admin';
+    if (role === 'moderator') return 'Moderator';
+    return locale === 'en' ? 'Citizen' : 'Warga';
+  };
+
   return (
     <div
       className={styles.backdrop}
@@ -46,12 +50,9 @@ export function DummyAuthModal({ open, onClose }: DummyAuthModalProps) {
     >
       <div className={styles.dialog}>
         <div className={styles.header}>
-          <div>
-            <span className={`${styles.badge} mono`}>{t.auth.dummyBadge}</span>
-            <h2 id="dummy-auth-title" className={styles.title}>
-              {t.auth.dummyTitle}
-            </h2>
-          </div>
+          <h2 id="dummy-auth-title" className={styles.title}>
+            {t.auth.dummyTitle}
+          </h2>
           <button
             type="button"
             className={styles.closeBtn}
@@ -60,26 +61,31 @@ export function DummyAuthModal({ open, onClose }: DummyAuthModalProps) {
           >
             <svg
               viewBox="0 0 24 24"
-              width="16"
-              height="16"
+              width="18"
+              height="18"
               fill="none"
               stroke="currentColor"
               strokeWidth="2"
+              strokeLinecap="round"
+              aria-hidden="true"
             >
-              <path d="M18 6L6 18M6 6l12 12" />
+              <path d="M18 6 6 18M6 6l12 12" />
             </svg>
           </button>
         </div>
 
-        <p className={styles.subtitle}>{t.auth.dummySubtitle}</p>
-
-        {/* Future Google OAuth button prepared cleanly */}
-        <div className={styles.googleBox}>
-          <button
-            type="button"
-            className={styles.googleBtn}
-            onClick={() => pushToast(t.auth.googlePendingNote)}
-          >
+        <button
+          type="button"
+          className={styles.googleBtn}
+          onClick={() =>
+            pushToast(
+              locale === 'en'
+                ? 'Google sign-in is coming soon.'
+                : 'Masuk dengan Google segera hadir.',
+            )
+          }
+        >
+          <span className={styles.googleLeft}>
             <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
               <path
                 fill="#4285F4"
@@ -99,51 +105,69 @@ export function DummyAuthModal({ open, onClose }: DummyAuthModalProps) {
               />
             </svg>
             <span>{t.auth.googleButton}</span>
-          </button>
-          <span className={styles.googleNote}>{t.auth.googlePendingNote}</span>
+          </span>
+          <span className={styles.soonChip}>{t.auth.googlePendingNote}</span>
+        </button>
+
+        <div className={styles.dividerRow}>
+          <span className={styles.dividerLine} />
+          <span className={styles.dividerText}>{t.auth.dummyBadge}</span>
+          <span className={styles.dividerLine} />
         </div>
 
         <div className={styles.personaList}>
           {DUMMY_PERSONAS.map((persona) => {
             const isActive = activeUser?.id === persona.id;
+            const roleText = formatRole(persona.role);
             return (
               <button
                 key={persona.id}
                 type="button"
                 className={`${styles.personaBtn} ${isActive ? styles.personaBtnActive : ''}`}
                 onClick={() =>
-                  selectPersona(persona.id, `${persona.displayName} (${persona.role}) aktif.`)
+                  selectPersona(
+                    persona.id,
+                    locale === 'en'
+                      ? `Signed in as ${persona.displayName}`
+                      : `Masuk sebagai ${persona.displayName}`,
+                  )
                 }
               >
                 <span className={`${styles.avatar} mono`}>{persona.initials}</span>
-                <span className={styles.personaInfo}>
-                  <span className={styles.personaName}>{persona.displayName}</span>
-                  <span className={`${styles.personaMeta} mono`}>
-                    @{persona.username} · {persona.role} · {persona.regionHint}
-                  </span>
-                </span>
-                <span className={`${styles.stateLabel} mono`}>
-                  {isActive ? t.auth.activeLabel : t.auth.chooseLabel}
-                </span>
+                <span className={styles.personaName}>{persona.displayName}</span>
+                <span className={styles.rolePill}>{roleText}</span>
+                {isActive ? (
+                  <svg
+                    className={styles.checkIcon}
+                    viewBox="0 0 24 24"
+                    width="16"
+                    height="16"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-label={t.auth.activeLabel}
+                  >
+                    <path d="m5 12 5 5L20 7" />
+                  </svg>
+                ) : null}
               </button>
             );
           })}
         </div>
 
-        <SubtleBox className={styles.footerRow}>
-          <Link href="/pengaturan" className={styles.settingsLink} onClick={onClose}>
-            {t.auth.openSettings} →
-          </Link>
-          {activeUser ? (
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => selectPersona(null, `${t.auth.guestMode} aktif.`)}
-            >
-              {t.auth.signOut}
-            </Button>
-          ) : null}
-        </SubtleBox>
+        {activeUser ? (
+          <button
+            type="button"
+            className={styles.signOutBtn}
+            onClick={() =>
+              selectPersona(null, locale === 'en' ? 'Signed out.' : 'Berhasil keluar.')
+            }
+          >
+            {t.auth.signOut}
+          </button>
+        ) : null}
       </div>
     </div>
   );

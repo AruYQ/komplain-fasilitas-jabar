@@ -3,14 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
-import {
-  Button,
-  Card,
-  SelectField,
-  SubtleBox,
-  TextAreaField,
-  TextField,
-} from '@/components/ui/Primitives';
+import { Button } from '@/components/ui/Primitives';
 import type { ReportFeedItem } from '@/features/reports/types';
 import { FACILITY_CATEGORIES, WEST_JAVA_REGIONS } from '@/lib/constants';
 import { useDummyUser } from '@/lib/dummy-auth';
@@ -39,7 +32,7 @@ export function CreateReportForm({ initialRegionSlug }: { initialRegionSlug?: st
   const router = useRouter();
   const user = useDummyUser();
   const prefs = usePreferences();
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
 
   const defaultRegion = initialRegionSlug || prefs.homeRegionSlug || 'kota-bandung';
 
@@ -48,14 +41,17 @@ export function CreateReportForm({ initialRegionSlug }: { initialRegionSlug?: st
   const [categorySlug, setCategorySlug] = useState('jalan-trotoar');
   const [districtName, setDistrictName] = useState('');
   const [locationLabel, setLocationLabel] = useState('');
+  const [showLocationFields, setShowLocationFields] = useState(false);
   const [body, setBody] = useState('');
   const [photos, setPhotos] = useState<UploadedPhotoDraft[]>([]);
   const [uploading, setUploading] = useState(false);
+  const [isDragging, setIsDragging] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [recoveredDraft, setRecoveredDraft] = useState(false);
   const [draftSavedAt, setDraftSavedAt] = useState<string | null>(null);
   const [duplicates, setDuplicates] = useState<ReportFeedItem[]>([]);
   const hydratedRef = useRef(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   // Restore saved local draft on mount (safety net against accidental refresh/disconnect)
   useEffect(() => {
@@ -68,8 +64,14 @@ export function CreateReportForm({ initialRegionSlug }: { initialRegionSlug?: st
             if (parsed.title) setTitle(parsed.title);
             if (!initialRegionSlug && parsed.regionSlug) setRegionSlug(parsed.regionSlug);
             if (parsed.categorySlug) setCategorySlug(parsed.categorySlug);
-            if (parsed.districtName) setDistrictName(parsed.districtName);
-            if (parsed.locationLabel) setLocationLabel(parsed.locationLabel);
+            if (parsed.districtName) {
+              setDistrictName(parsed.districtName);
+              setShowLocationFields(true);
+            }
+            if (parsed.locationLabel) {
+              setLocationLabel(parsed.locationLabel);
+              setShowLocationFields(true);
+            }
             if (parsed.body) setBody(parsed.body);
             setRecoveredDraft(true);
           }
@@ -86,7 +88,7 @@ export function CreateReportForm({ initialRegionSlug }: { initialRegionSlug?: st
   // Debounced draft autosave
   useEffect(() => {
     if (!hydratedRef.current) return;
-    if (!title.trim() && !body.trim() && !locationLabel.trim()) return;
+    if (!title.trim() && !body.trim() && !locationLabel.trim() && !districtName.trim()) return;
 
     const timer = window.setTimeout(() => {
       try {
@@ -100,7 +102,10 @@ export function CreateReportForm({ initialRegionSlug }: { initialRegionSlug?: st
         };
         localStorage.setItem(DRAFT_KEY, JSON.stringify(payload));
         setDraftSavedAt(
-          new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }),
+          new Date().toLocaleTimeString(locale === 'en' ? 'en-US' : 'id-ID', {
+            hour: '2-digit',
+            minute: '2-digit',
+          }),
         );
       } catch {
         // Ignore quota error
@@ -108,7 +113,7 @@ export function CreateReportForm({ initialRegionSlug }: { initialRegionSlug?: st
     }, 450);
 
     return () => window.clearTimeout(timer);
-  }, [body, categorySlug, districtName, locationLabel, regionSlug, title]);
+  }, [body, categorySlug, districtName, locale, locationLabel, regionSlug, title]);
 
   // Smart duplicate check (FixMyStreet / SeeClickFix pattern)
   useEffect(() => {
@@ -142,6 +147,7 @@ export function CreateReportForm({ initialRegionSlug }: { initialRegionSlug?: st
     setTitle('');
     setDistrictName('');
     setLocationLabel('');
+    setShowLocationFields(false);
     setBody('');
     setRecoveredDraft(false);
     setDraftSavedAt(null);
@@ -152,22 +158,23 @@ export function CreateReportForm({ initialRegionSlug }: { initialRegionSlug?: st
     }
   };
 
-  const handlePhotoUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    const files = event.target.files;
-    if (!files || files.length === 0) return;
+  const uploadFiles = async (fileList: FileList | File[]) => {
+    const files = Array.from(fileList);
+    if (files.length === 0) return;
 
     if (!user) {
       pushToast(t.auth.loginRequiredReport, 'accent');
       window.dispatchEvent(new Event('kfj-open-auth'));
-      event.target.value = '';
       return;
     }
 
     const remainingSlots = Math.max(0, 3 - photos.length);
-    const batch = Array.from(files).slice(0, remainingSlots);
+    const batch = files.slice(0, remainingSlots);
     if (batch.length === 0) {
-      pushToast('Maksimal 3 foto per laporan.', 'accent');
-      event.target.value = '';
+      pushToast(
+        locale === 'en' ? 'Maximum 3 photos per report.' : 'Maksimal 3 foto per laporan.',
+        'accent',
+      );
       return;
     }
 
@@ -180,7 +187,10 @@ export function CreateReportForm({ initialRegionSlug }: { initialRegionSlug?: st
         const res = await fetch('/api/upload', { method: 'POST', body: fd });
         const data = (await res.json()) as UploadedPhotoDraft & { error?: string };
         if (!res.ok) {
-          pushToast(data.error ?? 'Gagal mengunggah foto.', 'accent');
+          pushToast(
+            data.error ?? (locale === 'en' ? 'Failed to upload photo.' : 'Gagal mengunggah foto.'),
+            'accent',
+          );
           continue;
         }
         setPhotos((prev) => [
@@ -193,11 +203,49 @@ export function CreateReportForm({ initialRegionSlug }: { initialRegionSlug?: st
         ]);
       }
     } catch {
-      pushToast('Gagal menghubungi server upload.', 'accent');
+      pushToast(
+        locale === 'en' ? 'Could not reach upload server.' : 'Gagal menghubungi server upload.',
+        'accent',
+      );
     } finally {
       setUploading(false);
-      event.target.value = '';
     }
+  };
+
+  const handlePhotoInputChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const files = event.target.files;
+    if (files && files.length > 0) {
+      await uploadFiles(files);
+    }
+    event.target.value = '';
+  };
+
+  const handleDragOver = (event: React.DragEvent) => {
+    event.preventDefault();
+    if (!uploading && photos.length < 3) {
+      setIsDragging(true);
+    }
+  };
+
+  const handleDragLeave = (event: React.DragEvent) => {
+    event.preventDefault();
+    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+      setIsDragging(false);
+    }
+  };
+
+  const handleDrop = async (event: React.DragEvent) => {
+    event.preventDefault();
+    setIsDragging(false);
+    if (uploading || photos.length >= 3) return;
+    if (event.dataTransfer.files && event.dataTransfer.files.length > 0) {
+      await uploadFiles(event.dataTransfer.files);
+    }
+  };
+
+  const openFilePicker = () => {
+    if (uploading || photos.length >= 3) return;
+    fileInputRef.current?.click();
   };
 
   const handleSubmit = async (event: React.FormEvent) => {
@@ -227,7 +275,11 @@ export function CreateReportForm({ initialRegionSlug }: { initialRegionSlug?: st
       });
       const data = (await res.json()) as { id?: string; error?: string };
       if (!res.ok || !data.id) {
-        pushToast(data.error ?? 'Gagal menerbitkan laporan.', 'accent');
+        pushToast(
+          data.error ??
+            (locale === 'en' ? 'Failed to publish report.' : 'Gagal menerbitkan laporan.'),
+          'accent',
+        );
         return;
       }
       try {
@@ -235,87 +287,81 @@ export function CreateReportForm({ initialRegionSlug }: { initialRegionSlug?: st
       } catch {
         // Ignore
       }
-      pushToast('Laporan berhasil diterbitkan!');
+      pushToast(
+        locale === 'en' ? 'Report published successfully!' : 'Laporan berhasil diterbitkan!',
+      );
       router.push(`/laporan/${data.id}`);
       router.refresh();
     } catch {
-      pushToast('Koneksi bermasalah. Draft Anda tetap tersimpan lokal.', 'accent');
+      pushToast(
+        locale === 'en'
+          ? 'Connection issue. Your draft remains saved locally.'
+          : 'Koneksi bermasalah. Draft Anda tetap tersimpan lokal.',
+        'accent',
+      );
     } finally {
       setSubmitting(false);
     }
   };
 
-  return (
-    <div className={styles.stack}>
-      <header className={styles.header}>
-        <h1 className={styles.title}>{t.reportForm.pageTitle}</h1>
-        <p className={styles.subtitle}>{t.reportForm.pageSubtitle}</p>
-      </header>
+  const hasOptionalLocation = Boolean(districtName.trim() || locationLabel.trim());
+  const privacyMicroNote =
+    locale === 'en'
+      ? 'EXIF/GPS auto-stripped · Avoid phone numbers or home addresses'
+      : 'EXIF/GPS dihapus otomatis · Jangan tulis nomor HP/alamat rumah';
+  const dropzoneLabel = uploading
+    ? t.reportForm.uploadingPhoto
+    : locale === 'en'
+      ? 'Add photos (max 3)'
+      : 'Tambah foto (maks. 3)';
+  const exifPillText = locale === 'en' ? 'EXIF clean' : 'EXIF bersih';
 
-      <SubtleBox className={styles.privacyBanner}>
-        <strong className={styles.privacyTitle}>{t.reportForm.privacyTitle}</strong>
-        <p className={styles.privacyBody}>{t.reportForm.privacyBody}</p>
-      </SubtleBox>
+  return (
+    <section className={styles.composerSurface} aria-labelledby="composer-heading">
+      <header className={styles.headerRow}>
+        <h1 id="composer-heading" className={styles.title}>
+          {t.reportForm.pageTitle}
+        </h1>
+        {draftSavedAt ? (
+          <span className={`${styles.draftIndicator} mono`} role="status">
+            <span className={styles.draftDot} aria-hidden="true" />
+            {locale === 'en' ? 'Draft saved' : 'Draft tersimpan'} · {draftSavedAt}
+          </span>
+        ) : null}
+      </header>
 
       {recoveredDraft ? (
         <div className={styles.draftBanner} role="status">
           <span>{t.reportForm.draftRecovered}</span>
-          <Button variant="ghost" size="sm" onClick={discardDraft}>
+          <button type="button" className={styles.discardBtn} onClick={discardDraft}>
             {t.reportForm.discardDraft}
-          </Button>
+          </button>
         </div>
       ) : null}
 
-      {duplicates.length > 0 ? (
-        <Card className={styles.duplicateCard}>
-          <h2 className={styles.duplicateTitle}>{t.reportForm.duplicateTitle}</h2>
-          <p className={styles.duplicateHint}>{t.reportForm.duplicateHint}</p>
-          <ul className={styles.duplicateList}>
-            {duplicates.map((dup) => (
-              <li key={dup.id} className={styles.duplicateItem}>
-                <div className={styles.dupText}>
-                  <span className={styles.dupTitle}>{dup.title}</span>
-                  <span className={`${styles.dupMeta} mono`}>
-                    {dup.regionDisplayName} · ▲ {dup.voteCount} · {t.status[dup.status]}
-                  </span>
-                </div>
-                <Link href={`/laporan/${dup.id}`} className={styles.dupLink}>
-                  {t.reportForm.duplicateAction} →
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </Card>
-      ) : null}
-
-      <Card>
-        <form className={styles.form} onSubmit={handleSubmit}>
-          <div className={styles.formMeta}>
-            <span className={`${styles.authorStatus} mono`}>
-              {user ? `@${user.username} (${user.role})` : t.reportForm.mustSignInHint}
-            </span>
-            {draftSavedAt ? (
-              <span className={`${styles.draftTime} mono`}>
-                {t.reportForm.draftSaved} · {draftSavedAt}
-              </span>
-            ) : null}
-          </div>
-
-          <TextField
-            id="report-title"
-            label={t.reportForm.fieldTitle}
-            placeholder={t.reportForm.fieldTitlePlaceholder}
-            value={title}
-            onChange={(event) => setTitle(event.target.value)}
-            minLength={8}
-            maxLength={160}
-            required
-          />
-
-          <div className={styles.rowTwo}>
-            <SelectField
+      <form className={styles.form} onSubmit={handleSubmit}>
+        {/* Shreddit-style inline Region & Category pill selectors */}
+        <div className={styles.pillRow}>
+          <div className={styles.selectPill}>
+            <svg
+              className={styles.pillIcon}
+              viewBox="0 0 24 24"
+              width="14"
+              height="14"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M12 21s-6-5.4-6-11a6 6 0 1 1 12 0c0 5.6-6 11-6 11Z" />
+              <circle cx="12" cy="10" r="2.2" />
+            </svg>
+            <select
               id="report-region"
-              label={t.reportForm.fieldRegion}
+              aria-label={t.reportForm.fieldRegion}
+              className={styles.pillSelect}
               value={regionSlug}
               onChange={(event) => setRegionSlug(event.target.value)}
             >
@@ -324,11 +370,42 @@ export function CreateReportForm({ initialRegionSlug }: { initialRegionSlug?: st
                   {region.displayName}
                 </option>
               ))}
-            </SelectField>
+            </select>
+            <svg
+              className={styles.pillChevron}
+              viewBox="0 0 24 24"
+              width="14"
+              height="14"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="m6 9 6 6 6-6" />
+            </svg>
+          </div>
 
-            <SelectField
+          <div className={styles.selectPill}>
+            <svg
+              className={styles.pillIcon}
+              viewBox="0 0 24 24"
+              width="14"
+              height="14"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M4 7h16M4 12h10M4 17h7" />
+            </svg>
+            <select
               id="report-category"
-              label={t.reportForm.fieldCategory}
+              aria-label={t.reportForm.fieldCategory}
+              className={styles.pillSelect}
               value={categorySlug}
               onChange={(event) => setCategorySlug(event.target.value)}
             >
@@ -337,98 +414,304 @@ export function CreateReportForm({ initialRegionSlug }: { initialRegionSlug?: st
                   {t.categories[category.slug]}
                 </option>
               ))}
-            </SelectField>
+            </select>
+            <svg
+              className={styles.pillChevron}
+              viewBox="0 0 24 24"
+              width="14"
+              height="14"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="m6 9 6 6 6-6" />
+            </svg>
           </div>
+        </div>
 
-          <div className={styles.rowTwo}>
-            <TextField
-              id="report-district"
-              label={t.reportForm.fieldDistrict}
-              placeholder={t.reportForm.fieldDistrictPlaceholder}
-              value={districtName}
-              onChange={(event) => setDistrictName(event.target.value)}
-              maxLength={80}
-            />
-
-            <TextField
-              id="report-location"
-              label={t.reportForm.fieldLocation}
-              placeholder={t.reportForm.fieldLocationPlaceholder}
-              hint={t.reportForm.fieldLocationHint}
-              value={locationLabel}
-              onChange={(event) => setLocationLabel(event.target.value)}
-              maxLength={140}
-            />
-          </div>
-
-          <TextAreaField
-            id="report-body"
-            label={t.reportForm.fieldBody}
-            placeholder={t.reportForm.fieldBodyPlaceholder}
-            value={body}
-            onChange={(event) => setBody(event.target.value)}
-            minLength={15}
-            maxLength={4000}
+        {/* Title input with subtle inline character counter */}
+        <div className={styles.titleWrap}>
+          <input
+            id="report-title"
+            type="text"
+            className={styles.titleInput}
+            aria-label={t.reportForm.fieldTitle}
+            placeholder={t.reportForm.fieldTitlePlaceholder}
+            value={title}
+            onChange={(event) => setTitle(event.target.value)}
+            minLength={8}
+            maxLength={160}
             required
           />
+          <span
+            className={`${styles.charCounter} mono ${title.length >= 145 ? styles.charCounterWarn : ''}`}
+            aria-live="polite"
+          >
+            {title.length}/160
+          </span>
+        </div>
 
-          <div className={styles.uploadBox}>
-            <label htmlFor="report-photos" className={styles.uploadLabel}>
-              {t.reportForm.fieldPhotos}
-            </label>
-            <input
-              id="report-photos"
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              multiple
-              disabled={uploading || photos.length >= 3}
-              onChange={handlePhotoUpload}
-              className={styles.fileInput}
-            />
-            <span className={styles.uploadHint}>
-              {uploading ? t.reportForm.uploadingPhoto : t.reportForm.fieldPhotosHint}
-            </span>
-
-            {photos.length > 0 ? (
-              <div className={styles.previewGrid}>
-                {photos.map((photo, idx) => (
-                  <div key={photo.storagePath} className={styles.previewCard}>
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={photo.thumbPath}
-                      alt={`Pratinjau foto ${idx + 1}`}
-                      className={styles.previewImg}
-                    />
-                    <span className={`${styles.exifTag} mono`}>EXIF bersih</span>
-                    <button
-                      type="button"
-                      className={styles.removePhotoBtn}
-                      onClick={() => setPhotos((prev) => prev.filter((_, i) => i !== idx))}
-                      aria-label={t.reportForm.removePhoto}
-                    >
-                      ✕
-                    </button>
-                  </div>
-                ))}
-              </div>
-            ) : null}
+        {/* Compact inline Similar Reports strip */}
+        {duplicates.length > 0 ? (
+          <div
+            className={styles.duplicateStrip}
+            role="region"
+            aria-label={t.reportForm.duplicateTitle}
+          >
+            <div className={styles.duplicateHeader}>
+              <span className={styles.duplicateDot} aria-hidden="true" />
+              <span className={styles.duplicateCount}>
+                {locale === 'en'
+                  ? `${duplicates.length} similar reports`
+                  : `${duplicates.length} laporan serupa`}
+              </span>
+            </div>
+            <ul className={styles.duplicateList}>
+              {duplicates.slice(0, 3).map((dup) => (
+                <li key={dup.id} className={styles.duplicateRow}>
+                  <span className={styles.dupTitle}>{dup.title}</span>
+                  <span className={`${styles.dupVotes} mono`}>▲ {dup.voteCount}</span>
+                  <Link href={`/laporan/${dup.id}`} className={styles.dupAction}>
+                    {locale === 'en' ? 'Endorse' : 'Kuatkan'} →
+                  </Link>
+                </li>
+              ))}
+            </ul>
           </div>
+        ) : null}
 
-          <div className={styles.submitRow}>
+        {/* Description textarea */}
+        <textarea
+          id="report-body"
+          className={styles.bodyInput}
+          aria-label={t.reportForm.fieldBody}
+          placeholder={t.reportForm.fieldBodyPlaceholder}
+          value={body}
+          onChange={(event) => setBody(event.target.value)}
+          minLength={15}
+          maxLength={4000}
+          rows={4}
+          required
+        />
+
+        {/* Collapsible optional district / landmark fields */}
+        <div className={styles.locationBlock}>
+          <button
+            type="button"
+            className={`${styles.locationToggle} ${hasOptionalLocation ? styles.locationToggleFilled : ''}`}
+            onClick={() => setShowLocationFields((prev) => !prev)}
+            aria-expanded={showLocationFields}
+          >
+            <svg
+              viewBox="0 0 24 24"
+              width="14"
+              height="14"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.1"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              {showLocationFields ? <path d="M5 12h14" /> : <path d="M12 5v14M5 12h14" />}
+            </svg>
+            <span>
+              {showLocationFields
+                ? locale === 'en'
+                  ? 'Hide district / landmark'
+                  : 'Sembunyikan kecamatan / patokan'
+                : locale === 'en'
+                  ? 'Add district / landmark'
+                  : 'Tambah kecamatan / patokan'}
+            </span>
+            {!showLocationFields && hasOptionalLocation ? (
+              <span className={styles.locationSummary}>
+                {[districtName.trim(), locationLabel.trim()].filter(Boolean).join(' · ')}
+              </span>
+            ) : null}
+          </button>
+
+          {showLocationFields ? (
+            <div className={styles.locationGrid}>
+              <input
+                id="report-district"
+                type="text"
+                className={styles.compactInput}
+                aria-label={t.reportForm.fieldDistrict}
+                placeholder={t.reportForm.fieldDistrictPlaceholder}
+                value={districtName}
+                onChange={(event) => setDistrictName(event.target.value)}
+                maxLength={80}
+              />
+              <input
+                id="report-location"
+                type="text"
+                className={styles.compactInput}
+                aria-label={t.reportForm.fieldLocation}
+                placeholder={t.reportForm.fieldLocationPlaceholder}
+                value={locationLabel}
+                onChange={(event) => setLocationLabel(event.target.value)}
+                maxLength={140}
+              />
+            </div>
+          ) : null}
+        </div>
+
+        {/* Visual Drag-and-Drop Photo Dropzone + 1-line shield privacy micro-note */}
+        <div className={styles.mediaSection}>
+          <input
+            ref={fileInputRef}
+            id="report-photos"
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            multiple
+            disabled={uploading || photos.length >= 3}
+            onChange={handlePhotoInputChange}
+            className={styles.hiddenFileInput}
+            tabIndex={-1}
+          />
+
+          {photos.length === 0 ? (
+            <button
+              type="button"
+              className={`${styles.dropzone} ${isDragging ? styles.dropzoneDragging : ''}`}
+              onClick={openFilePicker}
+              onDragOver={handleDragOver}
+              onDragEnter={handleDragOver}
+              onDragLeave={handleDragLeave}
+              onDrop={handleDrop}
+              disabled={uploading}
+            >
+              <span className={styles.dropzoneIcon} aria-hidden="true">
+                <svg
+                  viewBox="0 0 24 24"
+                  width="22"
+                  height="22"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.9"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3Z" />
+                  <circle cx="12" cy="13" r="3.2" />
+                </svg>
+              </span>
+              <span className={styles.dropzoneTitle}>{dropzoneLabel}</span>
+              <span className={styles.dropzoneSub}>
+                {locale === 'en'
+                  ? 'Drag & drop or click · JPG, PNG, WebP'
+                  : 'Tarik & lepas atau klik · JPG, PNG, WebP'}
+              </span>
+            </button>
+          ) : (
+            <div
+              className={`${styles.previewGrid} ${isDragging ? styles.previewGridDragging : ''}`}
+              onDragOver={handleDragOver}
+              onDragEnter={handleDragOver}
+              onDragLeave={handleDragLeave}
+              onDrop={handleDrop}
+            >
+              {photos.map((photo, idx) => (
+                <div
+                  key={photo.storagePath}
+                  className={styles.previewCard}
+                  style={
+                    photo.blurDataUrl
+                      ? { backgroundImage: `url(${photo.blurDataUrl})`, backgroundSize: 'cover' }
+                      : undefined
+                  }
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={photo.thumbPath}
+                    alt={locale === 'en' ? `Photo preview ${idx + 1}` : `Pratinjau foto ${idx + 1}`}
+                    className={styles.previewImg}
+                  />
+                  <span className={`${styles.exifPill} mono`}>{exifPillText}</span>
+                  <button
+                    type="button"
+                    className={styles.removePhotoBtn}
+                    onClick={() => setPhotos((prev) => prev.filter((_, i) => i !== idx))}
+                    aria-label={t.reportForm.removePhoto}
+                  >
+                    ×
+                  </button>
+                </div>
+              ))}
+
+              {photos.length < 3 ? (
+                <button
+                  type="button"
+                  className={styles.addMoreTile}
+                  onClick={openFilePicker}
+                  disabled={uploading}
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    width="20"
+                    height="20"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M12 5v14M5 12h14" />
+                  </svg>
+                  <span className="mono">{photos.length}/3</span>
+                </button>
+              ) : null}
+            </div>
+          )}
+
+          <p className={styles.privacyLine}>
+            <svg
+              className={styles.shieldIcon}
+              viewBox="0 0 24 24"
+              width="13"
+              height="13"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z" />
+              <path d="m9 12 2 2 4-4" />
+            </svg>
+            <span>{privacyMicroNote}</span>
+          </p>
+        </div>
+
+        {/* Footer Submit Bar */}
+        <div className={styles.submitBar}>
+          <div className={styles.submitLeft}>
             {!user ? (
-              <Button
-                variant="secondary"
+              <button
+                type="button"
+                className={styles.signInInlineBtn}
                 onClick={() => window.dispatchEvent(new Event('kfj-open-auth'))}
               >
                 {t.auth.signIn}
-              </Button>
-            ) : null}
-            <Button type="submit" variant="brand" disabled={submitting || uploading}>
-              {submitting ? t.reportForm.submittingButton : t.reportForm.submitButton}
-            </Button>
+              </button>
+            ) : (
+              <span className={styles.postingAs}>
+                <span className={styles.postingDot} aria-hidden="true" />
+                {user.displayName}
+              </span>
+            )}
           </div>
-        </form>
-      </Card>
-    </div>
+          <Button type="submit" variant="brand" disabled={submitting || uploading}>
+            {submitting ? t.reportForm.submittingButton : t.reportForm.submitButton}
+          </Button>
+        </div>
+      </form>
+    </section>
   );
 }

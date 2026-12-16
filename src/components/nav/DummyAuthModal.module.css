@@ -5,137 +5,146 @@
   padding: 1rem;
   display: grid;
   place-items: center;
-  background-color: rgba(11, 16, 20, 0.56);
+  background-color: rgba(11, 16, 20, 0.52);
+  backdrop-filter: blur(4px);
 }
 
 .dialog {
   width: 100%;
-  max-width: 470px;
-  border-radius: var(--radius-lg);
-  padding: 1.35rem;
-  background-color: var(--surface);
-  border: 1px solid var(--border-strong);
+  max-width: 396px;
+  border-radius: 20px;
+  padding: 1.25rem;
+  background-color: var(--surface-elevated);
+  border: 1px solid var(--border);
   box-shadow: var(--shadow-lg);
   display: flex;
   flex-direction: column;
-  gap: 0.95rem;
+  gap: 0.9rem;
 }
 
 .header {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
-  gap: 0.85rem;
-}
-
-.badge {
-  display: inline-block;
-  margin-bottom: 0.35rem;
-  padding: 0.18rem 0.55rem;
-  border-radius: var(--radius-pill);
-  font-size: 0.7rem;
-  font-weight: 600;
-  background-color: var(--surface-subtle);
-  color: var(--secondary);
+  gap: 0.75rem;
 }
 
 .title {
   margin: 0;
-  font-size: 1.15rem;
-  font-weight: 700;
+  font-size: 1.12rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
   color: var(--text);
 }
 
 .closeBtn {
-  width: 34px;
-  height: 34px;
+  width: 32px;
+  height: 32px;
   border-radius: 50%;
   display: grid;
   place-items: center;
-  background-color: var(--surface-subtle);
   color: var(--secondary);
+  transition:
+    background-color 130ms var(--ease-out),
+    color 130ms var(--ease-out);
 }
 
-.subtitle {
-  margin: 0;
-  font-size: 0.84rem;
-  color: var(--secondary);
-}
-
-.googleBox {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-  padding: 0.75rem;
-  border-radius: var(--radius-md);
+.closeBtn:hover {
   background-color: var(--surface-subtle);
-  border: 1px solid var(--border);
+  color: var(--text);
 }
 
 .googleBtn {
   width: 100%;
-  height: 40px;
-  padding: 0 1rem;
+  height: 44px;
+  padding: 0 0.85rem 0 1rem;
   border-radius: var(--radius-pill);
   background-color: var(--surface);
   border: 1px solid var(--border-strong);
   color: var(--text);
   font-size: 0.86rem;
   font-weight: 600;
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 0.55rem;
+  justify-content: space-between;
+  gap: 0.6rem;
+  transition: background-color 130ms var(--ease-out);
 }
 
 .googleBtn:hover {
   background-color: var(--surface-hover);
 }
 
-.googleNote {
-  font-size: 0.74rem;
+.googleLeft {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.soonChip {
+  padding: 0.14rem 0.5rem;
+  border-radius: var(--radius-pill);
+  background-color: var(--surface-subtle);
   color: var(--muted);
-  text-align: center;
+  font-size: 0.7rem;
+  font-weight: 600;
+}
+
+.dividerRow {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.dividerLine {
+  flex: 1;
+  height: 1px;
+  background-color: var(--border);
+}
+
+.dividerText {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--muted);
 }
 
 .personaList {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: 0.35rem;
 }
 
 .personaBtn {
   width: 100%;
-  padding: 0.65rem 0.8rem;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border);
-  background-color: var(--surface);
+  padding: 0.52rem 0.65rem;
+  border-radius: 12px;
+  background-color: transparent;
   display: flex;
   align-items: center;
-  gap: 0.75rem;
+  gap: 0.65rem;
   text-align: left;
-  transition:
-    background-color 140ms var(--ease-out),
-    border-color 140ms var(--ease-out);
+  transition: background-color 130ms var(--ease-out);
 }
 
 .personaBtn:hover {
-  background-color: var(--surface-hover);
-  border-color: var(--border-strong);
+  background-color: var(--surface-subtle);
 }
 
 .personaBtnActive {
-  border-color: var(--brand);
+  background-color: var(--brand-soft);
+}
+
+.personaBtnActive:hover {
   background-color: var(--brand-soft);
 }
 
 .avatar {
-  width: 36px;
-  height: 36px;
+  width: 34px;
+  height: 34px;
   border-radius: 50%;
   display: grid;
   place-items: center;
-  font-size: 0.74rem;
+  font-size: 0.72rem;
   font-weight: 700;
   background-color: var(--surface-subtle);
   color: var(--text);
@@ -147,40 +156,48 @@
   color: var(--on-brand);
 }
 
-.personaInfo {
+.personaName {
   flex: 1;
   min-width: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.personaName {
   font-size: 0.88rem;
-  font-weight: 700;
+  font-weight: 600;
   color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.personaMeta {
-  font-size: 0.72rem;
-  color: var(--muted);
+.rolePill {
+  padding: 0.12rem 0.48rem;
+  border-radius: var(--radius-pill);
+  background-color: var(--surface-subtle);
+  color: var(--secondary);
+  font-size: 0.7rem;
+  font-weight: 600;
+  flex-shrink: 0;
 }
 
-.stateLabel {
-  font-size: 0.72rem;
-  font-weight: 700;
+.personaBtnActive .rolePill {
+  background-color: var(--surface);
   color: var(--brand);
 }
 
-.footerRow {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  padding: 0.65rem 0.85rem;
+.checkIcon {
+  color: var(--brand);
+  flex-shrink: 0;
 }
 
-.settingsLink {
+.signOutBtn {
+  width: 100%;
+  height: 36px;
+  border-radius: var(--radius-pill);
+  background-color: var(--surface-subtle);
+  color: var(--accent);
   font-size: 0.82rem;
   font-weight: 600;
-  color: var(--brand);
+  transition: background-color 130ms var(--ease-out);
+}
+
+.signOutBtn:hover {
+  background-color: var(--accent-soft);
 }

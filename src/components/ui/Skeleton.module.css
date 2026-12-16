@@ -1,13 +1,19 @@
 .stack {
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
 }
 
-.card {
-  background-color: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+.feedItem {
+  padding: 1rem 0.5rem;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.surface {
+  background-color: var(--surface-subtle);
+  border-radius: var(--radius-lg);
   padding: 1rem 1.15rem;
   display: flex;
   flex-direction: column;
@@ -24,13 +30,14 @@
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  margin-top: 0.25rem;
+  margin-top: 0.2rem;
 }
 
 .kpiGrid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 0.75rem;
+  margin-bottom: 0.75rem;
 }
 
 @media (max-width: 768px) {

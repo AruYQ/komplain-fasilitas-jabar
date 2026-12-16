@@ -40,8 +40,8 @@ body {
 html[data-theme-ready='true'],
 html[data-theme-ready='true'] body {
   transition:
-    background-color 200ms var(--ease-out),
-    color 200ms var(--ease-out);
+    background-color 180ms var(--ease-out),
+    color 180ms var(--ease-out);
 }
 
 button,

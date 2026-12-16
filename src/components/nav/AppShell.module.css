@@ -2,6 +2,7 @@
   min-height: 100dvh;
   display: flex;
   flex-direction: column;
+  background-color: var(--bg);
 }
 
 .grid {
@@ -10,21 +11,21 @@
   margin: 0 auto;
   padding: 0 1rem;
   display: grid;
-  grid-template-columns: 256px minmax(0, 1fr) 312px;
-  gap: 1.25rem;
+  grid-template-columns: 248px minmax(0, 1fr) 304px;
+  gap: 1.5rem;
   align-items: start;
   flex: 1;
 }
 
 .leftCol {
   border-right: 1px solid var(--border);
-  padding-right: 0.5rem;
+  padding-right: 0.45rem;
 }
 
 .stickyRail {
   position: sticky;
-  top: 58px;
-  max-height: calc(100dvh - 58px);
+  top: 56px;
+  max-height: calc(100dvh - 56px);
   overflow-y: auto;
   scrollbar-width: thin;
 }
@@ -42,30 +43,32 @@
   position: fixed;
   inset: 0;
   z-index: 75;
-  background-color: rgba(11, 16, 20, 0.55);
+  background-color: rgba(11, 16, 20, 0.52);
+  backdrop-filter: blur(4px);
   display: flex;
 }
 
 .drawerPanel {
-  width: min(300px, 84vw);
+  width: min(296px, 84vw);
   height: 100%;
-  background-color: var(--surface);
+  background-color: var(--bg);
   border-right: 1px solid var(--border);
   overflow-y: auto;
-  padding: 0.75rem;
+  padding: 0.65rem;
 }
 
 .drawerHead {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0.35rem 0.5rem 0.65rem;
+  padding: 0.35rem 0.55rem 0.65rem;
   border-bottom: 1px solid var(--border);
 }
 
 .drawerBrand {
-  font-size: 0.95rem;
+  font-size: 0.94rem;
   font-weight: 800;
+  letter-spacing: -0.02em;
   color: var(--text);
 }
 
@@ -73,13 +76,20 @@
   width: 32px;
   height: 32px;
   border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: var(--secondary);
+}
+
+.drawerClose:hover {
   background-color: var(--surface-subtle);
   color: var(--text);
 }
 
 @media (max-width: 1200px) {
   .grid {
-    grid-template-columns: 240px minmax(0, 1fr);
+    grid-template-columns: 236px minmax(0, 1fr);
+    gap: 1.25rem;
   }
 
   .rightCol {
@@ -100,6 +110,6 @@
 
 @media (max-width: 768px) {
   .centerCol {
-    padding: 0.75rem 0 calc(5rem + env(safe-area-inset-bottom));
+    padding: 0.75rem 0 calc(5.2rem + env(safe-area-inset-bottom));
   }
 }

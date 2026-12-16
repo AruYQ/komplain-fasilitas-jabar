@@ -1,6 +1,5 @@
 'use client';
 
-import { Button, Card, SelectField, SubtleBox } from '@/components/ui/Primitives';
 import { WEST_JAVA_REGIONS } from '@/lib/constants';
 import { DUMMY_PERSONAS, setDummyUser, useDummyUser } from '@/lib/dummy-auth';
 import { getRegionBySlug } from '@/lib/format';
@@ -14,215 +13,311 @@ import { applyTheme, useTheme } from '@/lib/theme-store';
 import { pushToast } from '@/lib/toast-store';
 import styles from './AccountSettingsView.module.css';
 
+function GoogleMark() {
+  return (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+      className={styles.googleIcon}
+    >
+      <path
+        fill="#4285F4"
+        d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.51h6.47a5.53 5.53 0 0 1-2.4 3.63v3h3.88c2.27-2.09 3.54-5.17 3.54-8.87Z"
+      />
+      <path
+        fill="#34A853"
+        d="M12 24c3.24 0 5.95-1.07 7.94-2.86l-3.88-3c-1.07.72-2.45 1.15-4.06 1.15-3.12 0-5.77-2.11-6.72-4.96H1.28v3.1A12 12 0 0 0 12 24Z"
+      />
+      <path
+        fill="#FBBC05"
+        d="M5.28 14.33A7.2 7.2 0 0 1 4.9 12c0-.81.14-1.6.38-2.33v-3.1H1.28A12 12 0 0 0 0 12c0 1.94.46 3.77 1.28 5.43l4-3.1Z"
+      />
+      <path
+        fill="#EA4335"
+        d="M12 4.71c1.76 0 3.35.61 4.6 1.8l3.44-3.44C17.95 1.14 15.24 0 12 0A12 12 0 0 0 1.28 6.57l4 3.1C6.23 6.82 8.88 4.71 12 4.71Z"
+      />
+    </svg>
+  );
+}
+
 export function AccountSettingsView() {
   const user = useDummyUser();
   const theme = useTheme();
   const prefs = usePreferences();
   const { locale, t, setLocale } = useI18n();
 
+  const roleLabel = user
+    ? user.role === 'moderator'
+      ? 'Moderator'
+      : locale === 'en'
+        ? 'Citizen'
+        : 'Warga'
+    : t.auth.guestMode;
+
   return (
     <div className={styles.stack}>
       <header className={styles.header}>
-        <h1 className={styles.title}>{t.settings.pageTitle}</h1>
-        <p className={styles.subtitle}>{t.settings.pageSubtitle}</p>
+        <h1 className={styles.title}>{t.nav.settings}</h1>
       </header>
 
-      {/* Account & Google OAuth section */}
-      <Card className={styles.sectionCard}>
-        <h2 className={styles.sectionTitle}>{t.settings.accountSection}</h2>
+      {/* Top Compact Account Card */}
+      <section className={styles.groupSection} aria-label={t.settings.accountSection}>
+        <h2 className={styles.groupHeading}>{t.settings.accountSection}</h2>
 
-        <SubtleBox className={styles.googleCard}>
-          <div className={styles.googleCopy}>
-            <strong className={styles.subHeading}>{t.settings.googleSectionTitle}</strong>
-            <p className={styles.subText}>{t.settings.googleSectionDesc}</p>
-            <span className={`${styles.statusMono} mono`}>{t.settings.googleStatusReady}</span>
-          </div>
-          <Button variant="secondary" onClick={() => pushToast(t.auth.googlePendingNote)}>
-            {t.auth.googleButton}
-          </Button>
-        </SubtleBox>
-
-        <div className={styles.dummyBlock}>
-          <strong className={styles.subHeading}>{t.settings.dummySectionTitle}</strong>
-          <p className={styles.subText}>{t.settings.dummySectionDesc}</p>
-
-          <div className={styles.personaGrid}>
-            {DUMMY_PERSONAS.map((persona) => {
-              const active = user?.id === persona.id;
-              return (
-                <button
-                  key={persona.id}
-                  type="button"
-                  className={`${styles.personaTile} ${active ? styles.personaTileActive : ''}`}
-                  onClick={() => {
-                    setDummyUser(persona.id);
-                    pushToast(`${persona.displayName} (${persona.role}) aktif.`);
-                  }}
-                >
-                  <span className={`${styles.avatar} mono`}>{persona.initials}</span>
-                  <div className={styles.personaMeta}>
-                    <strong className={styles.personaName}>{persona.displayName}</strong>
-                    <span className="mono">
-                      @{persona.username} · {persona.role}
-                    </span>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-
-          {user ? (
-            <div>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  setDummyUser(null);
-                  pushToast(`${t.auth.guestMode} aktif.`);
-                }}
+        <div className={styles.groupCard}>
+          <div className={styles.accountRow}>
+            <div className={styles.accountIdentity}>
+              <span
+                className={`${styles.avatar} ${user ? styles.avatarActive : ''} mono`}
+                aria-hidden="true"
               >
-                {t.auth.signOut} ({user.displayName})
-              </Button>
+                {user ? user.initials : '—'}
+              </span>
+              <div className={styles.accountMeta}>
+                <div className={styles.nameLine}>
+                  <strong className={styles.displayName}>
+                    {user ? user.displayName : t.auth.guestMode}
+                  </strong>
+                  <span
+                    className={`${styles.rolePill} ${user?.role === 'moderator' ? styles.roleMod : ''}`}
+                  >
+                    {roleLabel}
+                  </span>
+                </div>
+                <span className={`${styles.handle} mono`}>
+                  {user ? `@${user.username}` : locale === 'en' ? 'Not signed in' : 'Belum masuk'}
+                </span>
+              </div>
             </div>
-          ) : null}
-        </div>
-      </Card>
 
-      {/* Appearance, Language & Feed Preferences */}
-      <Card className={styles.sectionCard}>
-        <h2 className={styles.sectionTitle}>{t.settings.appearanceSection}</h2>
-
-        <div className={styles.prefRow}>
-          <span className={styles.prefLabel}>{t.settings.languageLabel}</span>
-          <div className={styles.btnGroup}>
-            <Button
-              size="sm"
-              variant={locale === 'id' ? 'brand' : 'secondary'}
-              onClick={() => {
-                setLocale('id');
-                pushToast('Bahasa Indonesia aktif.');
-              }}
+            <button
+              type="button"
+              className={styles.googleBtn}
+              onClick={() =>
+                pushToast(
+                  locale === 'en'
+                    ? 'Google sign-in will be available soon.'
+                    : 'Login dengan Google segera tersedia.',
+                )
+              }
             >
-              Bahasa Indonesia (ID)
-            </Button>
-            <Button
-              size="sm"
-              variant={locale === 'en' ? 'brand' : 'secondary'}
-              onClick={() => {
-                setLocale('en');
-                pushToast('English interface enabled.');
-              }}
-            >
-              English (EN)
-            </Button>
+              <GoogleMark />
+              <span>{locale === 'en' ? 'Continue with Google' : 'Masuk dengan Google'}</span>
+              <span className={styles.soonTag}>{locale === 'en' ? 'Soon' : 'Segera'}</span>
+            </button>
           </div>
-        </div>
 
-        <div className={styles.prefRow}>
-          <span className={styles.prefLabel}>{t.settings.themeLabel}</span>
-          <div className={styles.btnGroup}>
-            <Button
-              size="sm"
-              variant={theme === 'light' ? 'brand' : 'secondary'}
-              onClick={() => {
-                applyTheme('light');
-                pushToast(t.settings.savedToast);
-              }}
-            >
-              {t.theme.light}
-            </Button>
-            <Button
-              size="sm"
-              variant={theme === 'dark' ? 'brand' : 'secondary'}
-              onClick={() => {
-                applyTheme('dark');
-                pushToast(t.settings.savedToast);
-              }}
-            >
-              {t.theme.dark}
-            </Button>
-          </div>
-        </div>
-
-        <div className={styles.prefRow}>
-          <span className={styles.prefLabel}>{t.settings.densityLabel}</span>
-          <div className={styles.btnGroup}>
-            <Button
-              size="sm"
-              variant={prefs.density === 'card' ? 'brand' : 'secondary'}
-              onClick={() => {
-                updatePreferences({ density: 'card' });
-                pushToast(t.settings.savedToast);
-              }}
-            >
-              {t.feed.densityCard}
-            </Button>
-            <Button
-              size="sm"
-              variant={prefs.density === 'compact' ? 'brand' : 'secondary'}
-              onClick={() => {
-                updatePreferences({ density: 'compact' });
-                pushToast(t.settings.savedToast);
-              }}
-            >
-              {t.feed.densityCompact}
-            </Button>
-          </div>
-        </div>
-
-        <label className={styles.checkboxRow}>
-          <input
-            type="checkbox"
-            checked={prefs.showSeedInFeed}
-            onChange={(event) => {
-              updatePreferences({ showSeedInFeed: event.target.checked });
-              pushToast(t.settings.savedToast);
-            }}
-          />
-          <span>{t.settings.seedVisibilityLabel}</span>
-        </label>
-
-        <SelectField
-          id="settings-home-region"
-          label={t.settings.homeRegionLabel}
-          value={prefs.homeRegionSlug}
-          onChange={(event) => {
-            updatePreferences({ homeRegionSlug: event.target.value });
-            pushToast(t.settings.savedToast);
-          }}
-        >
-          {WEST_JAVA_REGIONS.map((region) => (
-            <option key={region.slug} value={region.slug}>
-              {region.displayName}
-            </option>
-          ))}
-        </SelectField>
-
-        <div className={styles.pinnedBlock}>
-          <span className={styles.prefLabel}>{t.settings.pinnedRegionsTitle}</span>
-          {prefs.pinnedRegions.length === 0 ? (
-            <p className={styles.subText}>{t.nav.noPinnedRegions}</p>
-          ) : (
-            <div className={styles.pinnedChips}>
-              {prefs.pinnedRegions.map((slug) => {
-                const reg = getRegionBySlug(slug);
+          <div className={styles.personaBar}>
+            <span className={styles.personaBarLabel}>
+              {locale === 'en' ? 'Demo accounts' : 'Akun demo'}
+            </span>
+            <div className={styles.personaPills}>
+              {DUMMY_PERSONAS.map((persona) => {
+                const active = user?.id === persona.id;
                 return (
                   <button
-                    key={slug}
+                    key={persona.id}
                     type="button"
-                    className={styles.pinnedChip}
-                    onClick={() => togglePinnedRegion(slug)}
-                    title={t.nav.unpinRegion}
+                    className={`${styles.personaPill} ${active ? styles.personaPillActive : ''}`}
+                    aria-pressed={active}
+                    onClick={() => {
+                      setDummyUser(persona.id);
+                      pushToast(`${persona.displayName} (${persona.role}) aktif.`);
+                    }}
                   >
-                    <span>★ {reg?.displayName ?? slug}</span>
-                    <span>✕</span>
+                    <span className={`${styles.miniAvatar} mono`}>{persona.initials}</span>
+                    <span>{persona.displayName}</span>
                   </button>
                 );
               })}
+
+              {user ? (
+                <button
+                  type="button"
+                  className={styles.signOutPill}
+                  onClick={() => {
+                    setDummyUser(null);
+                    pushToast(`${t.auth.guestMode} aktif.`);
+                  }}
+                >
+                  {t.auth.signOut}
+                </button>
+              ) : null}
             </div>
-          )}
+          </div>
         </div>
-      </Card>
+      </section>
+
+      {/* Grouped Appearance & Feed Preferences */}
+      <section className={styles.groupSection} aria-label={t.settings.appearanceSection}>
+        <h2 className={styles.groupHeading}>{t.settings.appearanceSection}</h2>
+
+        <div className={styles.groupCard}>
+          {/* Language */}
+          <div className={styles.prefRow}>
+            <span className={styles.prefLabel}>{t.settings.languageLabel}</span>
+            <div className={styles.segmented} role="group" aria-label={t.settings.languageLabel}>
+              <button
+                type="button"
+                className={`${styles.segBtn} ${locale === 'id' ? styles.segBtnActive : ''}`}
+                aria-pressed={locale === 'id'}
+                onClick={() => {
+                  setLocale('id');
+                  pushToast('Bahasa Indonesia aktif.');
+                }}
+              >
+                ID
+              </button>
+              <button
+                type="button"
+                className={`${styles.segBtn} ${locale === 'en' ? styles.segBtnActive : ''}`}
+                aria-pressed={locale === 'en'}
+                onClick={() => {
+                  setLocale('en');
+                  pushToast('English interface enabled.');
+                }}
+              >
+                EN
+              </button>
+            </div>
+          </div>
+
+          {/* Theme */}
+          <div className={styles.prefRow}>
+            <span className={styles.prefLabel}>{t.settings.themeLabel}</span>
+            <div className={styles.segmented} role="group" aria-label={t.settings.themeLabel}>
+              <button
+                type="button"
+                className={`${styles.segBtn} ${theme === 'light' ? styles.segBtnActive : ''}`}
+                aria-pressed={theme === 'light'}
+                onClick={() => {
+                  applyTheme('light');
+                  pushToast(t.settings.savedToast);
+                }}
+              >
+                {t.theme.light}
+              </button>
+              <button
+                type="button"
+                className={`${styles.segBtn} ${theme === 'dark' ? styles.segBtnActive : ''}`}
+                aria-pressed={theme === 'dark'}
+                onClick={() => {
+                  applyTheme('dark');
+                  pushToast(t.settings.savedToast);
+                }}
+              >
+                {t.theme.dark}
+              </button>
+            </div>
+          </div>
+
+          {/* Feed Density */}
+          <div className={styles.prefRow}>
+            <span className={styles.prefLabel}>{t.settings.densityLabel}</span>
+            <div className={styles.segmented} role="group" aria-label={t.settings.densityLabel}>
+              <button
+                type="button"
+                className={`${styles.segBtn} ${prefs.density === 'card' ? styles.segBtnActive : ''}`}
+                aria-pressed={prefs.density === 'card'}
+                onClick={() => {
+                  updatePreferences({ density: 'card' });
+                  pushToast(t.settings.savedToast);
+                }}
+              >
+                {t.feed.densityCard}
+              </button>
+              <button
+                type="button"
+                className={`${styles.segBtn} ${prefs.density === 'compact' ? styles.segBtnActive : ''}`}
+                aria-pressed={prefs.density === 'compact'}
+                onClick={() => {
+                  updatePreferences({ density: 'compact' });
+                  pushToast(t.settings.savedToast);
+                }}
+              >
+                {t.feed.densityCompact}
+              </button>
+            </div>
+          </div>
+
+          {/* Show Examples Toggle Switch */}
+          <div className={styles.prefRow}>
+            <span id="seed-toggle-label" className={styles.prefLabel}>
+              {t.feed.includeSeed}
+            </span>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={prefs.showSeedInFeed}
+              aria-labelledby="seed-toggle-label"
+              className={`${styles.switch} ${prefs.showSeedInFeed ? styles.switchOn : ''}`}
+              onClick={() => {
+                updatePreferences({ showSeedInFeed: !prefs.showSeedInFeed });
+                pushToast(t.settings.savedToast);
+              }}
+            >
+              <span className={styles.switchThumb} />
+            </button>
+          </div>
+        </div>
+      </section>
+
+      {/* Grouped Regions Preferences */}
+      <section className={styles.groupSection} aria-label={t.nav.myRegions}>
+        <h2 className={styles.groupHeading}>{t.nav.myRegions}</h2>
+
+        <div className={styles.groupCard}>
+          <div className={styles.prefRow}>
+            <label htmlFor="settings-home-region" className={styles.prefLabel}>
+              {t.settings.homeRegionLabel}
+            </label>
+            <select
+              id="settings-home-region"
+              className={styles.regionSelect}
+              value={prefs.homeRegionSlug}
+              onChange={(event) => {
+                updatePreferences({ homeRegionSlug: event.target.value });
+                pushToast(t.settings.savedToast);
+              }}
+            >
+              {WEST_JAVA_REGIONS.map((region) => (
+                <option key={region.slug} value={region.slug}>
+                  {region.displayName}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className={styles.pinnedRow}>
+            <span className={styles.prefLabel}>{t.settings.pinnedRegionsTitle}</span>
+            {prefs.pinnedRegions.length === 0 ? (
+              <p className={styles.mutedNote}>{t.nav.noPinnedRegions}</p>
+            ) : (
+              <div className={styles.pinnedChips}>
+                {prefs.pinnedRegions.map((slug) => {
+                  const reg = getRegionBySlug(slug);
+                  return (
+                    <button
+                      key={slug}
+                      type="button"
+                      className={styles.pinnedChip}
+                      onClick={() => togglePinnedRegion(slug)}
+                      title={t.nav.unpinRegion}
+                    >
+                      <span>{reg?.displayName ?? slug}</span>
+                      <span className={styles.chipRemove} aria-hidden="true">
+                        ×
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      </section>
     </div>
   );
 }

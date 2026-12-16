@@ -10,11 +10,12 @@
     bottom: 0;
     z-index: 50;
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    padding: 0.45rem 0.25rem calc(0.45rem + env(safe-area-inset-bottom));
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    align-items: center;
+    padding: 0.38rem 0.25rem calc(0.42rem + env(safe-area-inset-bottom));
     background-color: var(--header-bg);
     border-top: 1px solid var(--border);
-    backdrop-filter: blur(8px);
+    backdrop-filter: blur(12px);
   }
 
   .item {
@@ -23,10 +24,11 @@
     align-items: center;
     justify-content: center;
     gap: 0.2rem;
-    padding: 0.25rem 0;
+    padding: 0.2rem 0;
     color: var(--muted);
-    font-size: 0.7rem;
+    font-size: 0.68rem;
     font-weight: 600;
+    transition: color 130ms var(--ease-out);
   }
 
   .itemActive {
@@ -40,5 +42,38 @@
 
   .label {
     line-height: 1.1;
+  }
+
+  .createSlot {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+  }
+
+  .createPill {
+    width: 46px;
+    height: 36px;
+    border-radius: var(--radius-pill);
+    display: grid;
+    place-items: center;
+    background-color: var(--brand);
+    color: var(--on-brand);
+    box-shadow: var(--shadow-sm);
+    transition:
+      background-color 140ms var(--ease-out),
+      transform 120ms var(--ease-out);
+  }
+
+  .createPill:active {
+    transform: scale(0.95);
+  }
+
+  .createPillActive {
+    background-color: var(--brand-hover);
+  }
+
+  .createIcon {
+    width: 20px;
+    height: 20px;
   }
 }
