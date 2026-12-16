@@ -1,0 +1,50 @@
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.header {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.title {
+  margin: 0;
+  font-size: 1.4rem;
+  font-weight: 800;
+  color: var(--text);
+}
+
+.subtitle {
+  margin: 0;
+  font-size: 0.88rem;
+  color: var(--secondary);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+}
+
+.ruleCard {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.ruleTitle {
+  margin: 0;
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.ruleBody {
+  margin: 0;
+  font-size: 0.86rem;
+  color: var(--secondary);
+  line-height: 1.55;
+}

@@ -5,14 +5,14 @@ import type {
   SelectHTMLAttributes,
   TextareaHTMLAttributes,
 } from 'react';
-import { STATUS_SHORT_LABELS, type ReportStatus } from '@/lib/constants';
+import type { ReportStatus } from '@/lib/constants';
 import styles from './ui.module.css';
 
-function cx(...classes: Array<string | false | null | undefined>): string {
-  return classes.filter(Boolean).join(' ');
+function cx(...parts: Array<string | false | null | undefined>): string {
+  return parts.filter(Boolean).join(' ');
 }
 
-export function MorphismCard({
+export function Card({
   children,
   interactive = false,
   className,
@@ -28,168 +28,125 @@ export function MorphismCard({
   );
 }
 
-export function WellBox({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cx(styles.well, className)}>{children}</div>;
+export function SubtleBox({ children, className }: { children: ReactNode; className?: string }) {
+  return <div className={cx(styles.subtleBox, className)}>{children}</div>;
 }
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: 'primary' | 'secondary' | 'ghost';
+  variant?: 'brand' | 'accent' | 'secondary' | 'ghost';
+  size?: 'md' | 'sm';
 }
 
 export function Button({
   variant = 'secondary',
+  size = 'md',
   className,
   type = 'button',
   children,
   ...props
 }: ButtonProps) {
   const variantClass =
-    variant === 'primary'
-      ? styles.btnPrimary
-      : variant === 'ghost'
-        ? styles.btnGhost
-        : styles.btnSecondary;
+    variant === 'brand'
+      ? styles.btnBrand
+      : variant === 'accent'
+        ? styles.btnAccent
+        : variant === 'ghost'
+          ? styles.btnGhost
+          : styles.btnSecondary;
 
   return (
-    <button type={type} className={cx(styles.btn, variantClass, className)} {...props}>
+    <button
+      type={type}
+      className={cx(styles.btn, variantClass, size === 'sm' && styles.btnSm, className)}
+      {...props}
+    >
       {children}
     </button>
   );
 }
 
-export function IconWell({
-  children,
-  round = false,
-  interactive = false,
-  pressed = false,
-  className,
-}: {
-  children: ReactNode;
-  round?: boolean;
-  interactive?: boolean;
-  pressed?: boolean;
-  className?: string;
-}) {
-  return (
-    <span
-      className={cx(
-        styles.iconWell,
-        round && styles.iconWellRound,
-        interactive && styles.iconWellInteractive,
-        pressed && styles.iconWellPressed,
-        className,
-      )}
-    >
-      {children}
-    </span>
-  );
-}
-
-const STATUS_CHIP_CLASS: Record<ReportStatus, string | undefined> = {
-  baru: styles.chipStatusBaru,
-  terverifikasi: styles.chipStatusTerverifikasi,
-  ditangani: styles.chipStatusDitangani,
-  selesai: styles.chipStatusSelesai,
-  disembunyikan: styles.chipStatusDisembunyikan,
+const STATUS_CLASS: Record<ReportStatus, string | undefined> = {
+  baru: styles.statusBaru,
+  terverifikasi: styles.statusTerverifikasi,
+  ditangani: styles.statusDitangani,
+  selesai: styles.statusSelesai,
+  disembunyikan: styles.statusDisembunyikan,
 };
 
-export function StatusChip({ status, className }: { status: ReportStatus; className?: string }) {
-  return (
-    <span className={cx(styles.chip, STATUS_CHIP_CLASS[status], className)}>
-      {STATUS_SHORT_LABELS[status]}
-    </span>
-  );
+export function StatusBadge({
+  status,
+  label,
+  className,
+}: {
+  status: ReportStatus;
+  label: string;
+  className?: string;
+}) {
+  return <span className={cx(styles.badge, STATUS_CLASS[status], className)}>{label}</span>;
 }
 
-export function CategoryChip({ label, className }: { label: string; className?: string }) {
-  return <span className={cx(styles.chip, className)}>{label}</span>;
+export function FlairBadge({ label, className }: { label: string; className?: string }) {
+  return <span className={cx(styles.badge, styles.badgeFlair, className)}>{label}</span>;
 }
 
 export function SeedBadge({ label = 'Contoh', className }: { label?: string; className?: string }) {
-  return <span className={cx(styles.seedBadge, className)}>{label}</span>;
+  return <span className={cx(styles.badge, styles.badgeSeed, className)}>{label}</span>;
 }
 
-export function InputWell({
+export function TextField({
   label,
   hint,
   id,
   className,
   ...props
-}: InputHTMLAttributes<HTMLInputElement> & {
-  label: string;
-  hint?: string;
-  id: string;
-}) {
+}: InputHTMLAttributes<HTMLInputElement> & { label: string; hint?: string; id: string }) {
   return (
     <div className={styles.fieldGroup}>
       <label htmlFor={id} className={styles.fieldLabel}>
         {label}
       </label>
-      <input id={id} className={cx(styles.inputWell, className)} {...props} />
+      <input id={id} className={cx(styles.input, className)} {...props} />
       {hint ? <span className={styles.fieldHint}>{hint}</span> : null}
     </div>
   );
 }
 
-export function TextareaWell({
+export function TextAreaField({
   label,
   hint,
   id,
   className,
   ...props
-}: TextareaHTMLAttributes<HTMLTextAreaElement> & {
-  label: string;
-  hint?: string;
-  id: string;
-}) {
+}: TextareaHTMLAttributes<HTMLTextAreaElement> & { label: string; hint?: string; id: string }) {
   return (
     <div className={styles.fieldGroup}>
       <label htmlFor={id} className={styles.fieldLabel}>
         {label}
       </label>
-      <textarea
-        id={id}
-        className={cx(styles.inputWell, styles.textareaWell, className)}
-        {...props}
-      />
+      <textarea id={id} className={cx(styles.input, styles.textarea, className)} {...props} />
       {hint ? <span className={styles.fieldHint}>{hint}</span> : null}
     </div>
   );
 }
 
-export function SelectWell({
+export function SelectField({
   label,
   hint,
   id,
   className,
   children,
   ...props
-}: SelectHTMLAttributes<HTMLSelectElement> & {
-  label: string;
-  hint?: string;
-  id: string;
-}) {
+}: SelectHTMLAttributes<HTMLSelectElement> & { label: string; hint?: string; id: string }) {
   return (
     <div className={styles.fieldGroup}>
       <label htmlFor={id} className={styles.fieldLabel}>
         {label}
       </label>
-      <select id={id} className={cx(styles.inputWell, styles.selectWell, className)} {...props}>
+      <select id={id} className={cx(styles.input, styles.select, className)} {...props}>
         {children}
       </select>
       {hint ? <span className={styles.fieldHint}>{hint}</span> : null}
     </div>
-  );
-}
-
-export function Tooltip({ text, children }: { text: string; children: ReactNode }) {
-  return (
-    <span className={styles.tooltipAnchor}>
-      {children}
-      <span role="tooltip" className={styles.tooltipBubble}>
-        {text}
-      </span>
-    </span>
   );
 }
 
@@ -212,17 +169,17 @@ export function EmptyState({
 }
 
 export function ErrorState({
-  title = 'Terjadi kendala saat memuat data',
+  title,
   description,
   action,
 }: {
-  title?: string;
+  title: string;
   description: string;
   action?: ReactNode;
 }) {
   return (
     <section className={styles.stateBox} role="alert" aria-label={title}>
-      <h3 className={cx(styles.stateTitle, styles.errorTone)}>{title}</h3>
+      <h3 className={cx(styles.stateTitle, styles.stateErrorTitle)}>{title}</h3>
       <p className={styles.stateBody}>{description}</p>
       {action}
     </section>

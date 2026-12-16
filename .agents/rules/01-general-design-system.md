@@ -1,48 +1,29 @@
 ---
 trigger: always_on
 description: >-
-  Aturan sistem desain terkunci adaptasi iciclee.cv (Obsidian & Braun, warm morphism,
-  tipografi, kontras WCAG AA, dan anggaran performa alive-but-light).
+  Aturan sistem desain Reddit-Civic Modern Jawa Barat: Light & Dark WCAG AA,
+  tipografi Plus Jakarta Sans + IBM Plex Mono, multi-bahasa ID/EN, loading nyata, dan safety nets.
 ---
 
-# General Rule — Design System & Visual Integrity (`iciclee.cv`)
+# General Rule — Design System & Visual Integrity (Reddit-Civic Modern)
 
 Sumber kebenaran token: `design/tokens.css`. Spesifikasi lengkap: `docs/02-DESIGN-SYSTEM.md`.
 
 ## 1. Genre & Identitas Terkunci
 
-- **Warm morphism adalah tema utama** dengan dua tema setara: **Obsidian** (gelap hangat, default) dan **Braun** (terang hangat). Dilarang mengganti genre ke SaaS flat, brutalist, neon, atau glassmorphism generik.
-- Gunakan token dari `design/tokens.css` (`--bg`, `--surface`, `--surface-hover`, `--well`, `--text`, `--secondary`, `--muted`, `--accent`, `--accent-strong`, `--raised`, `--inset`, `--pressed`, `--icon-well`, `--spot`, `--edge-sheen`, dll.). Dilarang mengarang palet warna baru di luar token.
-- **Lantai background terkunci:** `html` dan `body` wajib memakai `--bg` dan menerapkan `data-theme` sebelum first paint agar tidak pernah terjadi kedip putih saat load, reload, toggle tema, atau overscroll.
+- **Reddit-Civic Modern** dengan dua tema setara: **Light** (`data-theme="light"`, default) dan **Dark** (`data-theme="dark"`).
+- Gunakan token dari `design/tokens.css` (`--bg`, `--surface`, `--surface-hover`, `--surface-subtle`, `--border`, `--text`, `--secondary`, `--muted`, `--brand`, `--accent`, `--status-progress`, `--status-resolved`, `--skeleton-base`, dll.).
+- **Lantai background terkunci:** `html` dan `body` wajib memakai `--bg` dan menerapkan `data-theme` sebelum *first paint* agar tidak pernah berkedip saat load, reload, atau toggle tema.
 
-## 2. Daftar Larangan Keras (Hard No)
+## 2. Tipografi, Kontras & Multi-Bahasa
 
-- **Tanpa elemen LED** (titik menyala/berkedip).
-- **Tanpa dekorasi garis/stroke/outline** sebagai pembeda kartu atau pemisah visual; kedalaman dibangun dari shadow ganda (`--raised`/`--inset`) dan sheen.
-- **Tanpa progress bar** sebagai dekorasi chrome.
-- **Tanpa centang dan tanpa angka/nomor section** di navbar, drawer, atau bar mobile. State aktif dibaca dari tone dan ketebalan label.
-- **Tanpa semburan aksen merah:** Merah bata (`--accent`/`--accent-strong`) dipakai hemat hanya pada state aktif dan penanda urgensi. Cahaya/spotlight kartu wajib netral krem (`--spot`), tidak boleh menyembur merah di sudut kursor mana pun.
-- **Tanpa kursor custom** dan tanpa lingkaran warna besar yang mengikuti pointer.
-- **Tanpa scroll hijacking:** Wajib **scroll native**. Dilarang membajak event wheel/touch untuk inertia custom atau menerapkan skew/blur pada kontainer besar.
-- **Tanpa `backdrop-filter` area luas:** Panel besar wajib memakai *fake glass* (fill translusen `--glass-bg` + gradien sheen).
+- **Plus Jakarta Sans** untuk seluruh teks antarmuka & diskusi warga; **IBM Plex Mono** (`font-variant-numeric: tabular-nums`) untuk angka vote, statistik, dan timestamp.
+- **WCAG 2.1 AA terukur (`>= 4.5:1` teks normal, `>= 3:1` ikon/teks besar)** di kedua tema. Status tidak pernah dibedakan warna saja — selalu berpasangan dengan label teks.
+- **Multi-bahasa (`id` default, `en`):** Seluruh label UI wajib lewat kamus i18n (`src/lib/i18n.ts`), bukan string hardcoded terpisah.
 
-## 3. Tipografi & Hierarki Material
+## 3. Sistem Loading Nyata, Performa & Safety Nets
 
-- **Archivo** untuk seluruh teks manusia; **IBM Plex Mono** khusus label kecil dan angka/data statistik (`font-variant-numeric: tabular-nums`).
-- Dilarang memasang eyebrow ALL-CAPS ber-tracking lebar di atas setiap heading.
-- **Hanya 1–2 elemen terpenting yang semi-3D:** Peta tile 3D dan laporan teratas. Sisanya adalah baris/kartu morphism tenang. Hindari grid kartu seragam ala template.
-- Ikon SVG inline duduk di wadah cekung (`--icon-well`, lebih dalam saat ditekan: `--icon-well-deep`).
-
-## 4. Guardrail Kontras WCAG AA (Audit Token)
-
-Semua teks dan kontrol wajib lolos **WCAG 2.1 AA (≥ 4.5:1 teks normal, ≥ 3:1 teks besar/ikon)** di kedua tema:
-- **Obsidian:** Jangan gunakan `--accent-strong` (`#d95768`) untuk teks kecil di atas `--surface` (`4.37:1`). Gunakan `--accent` (`#e87385`, `5.72:1`) untuk teks aksen; simpan `--accent-strong` untuk fill/ikon besar.
-- **Braun:** Jangan gunakan `--muted` (`#5e5a51`, `4.28:1`) atau `--accent` (`#a62b3a`, `4.32:1`) untuk teks kecil/placeholder di dalam `--well` (`#cfccc4`). Gunakan `--secondary` (`#504c45`, `5.32:1`) di atas `--well`.
-- Jangan membedakan status hanya dengan warna — selalu pasangkan tone dengan label teks.
-
-## 5. Anggaran Performa (*Alive-but-Light*)
-
-- Hanya animasikan properti compositor (`transform`, `opacity`).
-- Hentikan animasi ambient/reaktif saat keluar viewport (`IntersectionObserver`) atau saat scroll cepat; lanjutkan tanpa lompatan.
-- Hormati `prefers-reduced-motion: reduce` dan perangkat `@media (hover: none)` dengan versi tenang yang tetap fungsional penuh.
-- Fokus keyboard (`:focus-visible`) harus selalu terlihat jelas di kedua tema.
+- **Zero fake loading:** Dilarang menambah delay buatan (`setTimeout` palsu). Gunakan `<Suspense>` + `loading.tsx` dengan **skeleton shimmer geometris** persis ukuran konten (**CLS = 0**).
+- **Optimistic UI + Rollback:** Aksi cepat (vote, komentar, pin wilayah) merespons instan dan melakukan rollback jujur + notifikasi bila gagal.
+- **Scroll native selalu:** Dilarang membajak wheel/touch. Animasikan hanya `transform` dan `opacity`, hormati `prefers-reduced-motion: reduce`, dan jaga `:focus-visible` tetap tajam di kedua tema.
+- **Daerah kosong != hijau:** Wilayah dengan 0 laporan selalu bernuansa netral dengan label *"Belum ada data"*.

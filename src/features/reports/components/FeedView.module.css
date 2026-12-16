@@ -1,0 +1,144 @@
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.toolbar {
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 0.75rem 0.9rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.topRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.sortTabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.2rem;
+  border-radius: var(--radius-pill);
+  background-color: var(--surface-subtle);
+}
+
+.sortBtn {
+  padding: 0.35rem 0.78rem;
+  border-radius: var(--radius-pill);
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--secondary);
+}
+
+.sortBtnActive {
+  background-color: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-sm);
+}
+
+.rightTools {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.toolPill {
+  height: 30px;
+  padding: 0 0.65rem;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  background-color: var(--surface);
+  color: var(--secondary);
+  font-size: 0.74rem;
+  font-weight: 600;
+}
+
+.toolPill:hover {
+  background-color: var(--surface-subtle);
+  color: var(--text);
+}
+
+.filterRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.select {
+  height: 34px;
+  padding: 0 0.65rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background-color: var(--surface-subtle);
+  color: var(--text);
+  font-size: 0.8rem;
+  font-weight: 500;
+}
+
+.resultCount {
+  margin-left: auto;
+  font-size: 0.74rem;
+  color: var(--muted);
+}
+
+.queryChipRow {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.8rem;
+  color: var(--secondary);
+}
+
+.queryLabel {
+  color: var(--secondary);
+}
+
+.clearQuery {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background-color: var(--surface-subtle);
+  color: var(--text);
+  font-size: 0.7rem;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+}
+
+.loadMoreRow {
+  display: flex;
+  justify-content: center;
+  padding-top: 0.5rem;
+}
+
+.emptyActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.ctaLink {
+  display: inline-flex;
+  align-items: center;
+  height: 36px;
+  padding: 0 0.95rem;
+  border-radius: var(--radius-pill);
+  background-color: var(--brand);
+  color: var(--on-brand);
+  font-size: 0.84rem;
+  font-weight: 700;
+}

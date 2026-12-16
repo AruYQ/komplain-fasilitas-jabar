@@ -1,39 +1,23 @@
-.wrapper {
+.btn {
   display: inline-flex;
   align-items: center;
-  gap: 0.75rem;
-}
-
-.iconStack {
-  position: relative;
-  width: 18px;
-  height: 18px;
-  display: block;
-}
-
-.icon {
-  position: absolute;
-  inset: 0;
-  width: 18px;
-  height: 18px;
+  justify-content: center;
+  gap: 0.4rem;
+  min-width: 36px;
+  height: 36px;
+  padding: 0 0.6rem;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  background-color: var(--surface-subtle);
+  color: var(--text);
+  font-size: 0.8rem;
+  font-weight: 600;
   transition:
-    opacity 240ms var(--ease-out),
-    transform 280ms var(--ease-out);
+    background-color 150ms var(--ease-out),
+    border-color 150ms var(--ease-out);
 }
 
-.iconActive {
-  opacity: 1;
-  transform: scale(1) rotate(0deg);
-}
-
-.iconHidden {
-  opacity: 0;
-  transform: scale(0.68) rotate(-25deg);
-}
-
-.label {
-  font-size: 0.8125rem;
-  font-weight: 500;
-  color: var(--secondary);
-  min-width: 4.5rem;
+.btn:hover {
+  border-color: var(--border-strong);
+  background-color: var(--surface-hover);
 }

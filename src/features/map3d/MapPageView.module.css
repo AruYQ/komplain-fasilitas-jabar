@@ -1,0 +1,158 @@
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.header {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.titleRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.title {
+  margin: 0;
+  font-size: 1.4rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--text);
+}
+
+.subtitle {
+  margin: 0;
+  font-size: 0.88rem;
+  color: var(--secondary);
+}
+
+.seedToggle {
+  margin-top: 0.2rem;
+  width: fit-content;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--secondary);
+  cursor: pointer;
+}
+
+.mapCard {
+  padding: 0.9rem;
+}
+
+.rankCard {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.rankHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.sectionTitle {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.rankHint {
+  margin: 0.15rem 0 0;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.countBadge {
+  padding: 0.2rem 0.55rem;
+  border-radius: var(--radius-pill);
+  background-color: var(--surface-subtle);
+  color: var(--secondary);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.rankGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.45rem;
+}
+
+.rankRow {
+  padding: 0.6rem 0.75rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background-color: var(--surface);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  transition:
+    border-color 140ms var(--ease-out),
+    background-color 140ms var(--ease-out);
+}
+
+.rankRow:hover {
+  border-color: var(--brand);
+  background-color: var(--surface-hover);
+}
+
+.rankRowEmpty {
+  background-color: var(--surface-subtle);
+}
+
+.rankMain {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.rankName {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.rankCat {
+  font-size: 0.71rem;
+  color: var(--muted);
+}
+
+.rankNumbers {
+  text-align: right;
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+}
+
+.numActive {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.numMuted {
+  font-size: 0.73rem;
+  color: var(--muted);
+}
+
+.numSub {
+  font-size: 0.7rem;
+  color: var(--secondary);
+}
+
+@media (max-width: 680px) {
+  .rankGrid {
+    grid-template-columns: 1fr;
+  }
+}

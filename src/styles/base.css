@@ -1,15 +1,16 @@
-/* Base stylesheet — locked background floor, next/font bindings, WCAG focus & motion rules. */
+/* Base stylesheet — locked floor, Plus Jakarta Sans + IBM Plex Mono, WCAG focus & motion rules. */
 
 :root,
-[data-theme='obsidian'] {
-  color-scheme: dark;
+[data-theme='light'] {
+  color-scheme: light;
   --font-main:
-    var(--font-archivo), 'Archivo', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    var(--font-jakarta), 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI',
+    sans-serif;
   --font-mono: var(--font-ibm-plex-mono), 'IBM Plex Mono', ui-monospace, monospace;
 }
 
-[data-theme='braun'] {
-  color-scheme: light;
+[data-theme='dark'] {
+  color-scheme: dark;
 }
 
 *,
@@ -25,7 +26,6 @@ html {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
-  overscroll-behavior-y: auto;
 }
 
 body {
@@ -34,15 +34,14 @@ body {
   background-color: var(--bg);
   color: var(--text);
   font-family: var(--font-main);
-  line-height: 1.55;
+  line-height: 1.5;
 }
 
-/* Smooth crossfade only after initial client hydration so first paint never flashes */
 html[data-theme-ready='true'],
 html[data-theme-ready='true'] body {
   transition:
-    background-color 280ms var(--ease-out),
-    color 280ms var(--ease-out);
+    background-color 200ms var(--ease-out),
+    color 200ms var(--ease-out);
 }
 
 button,
@@ -65,10 +64,9 @@ a {
   text-decoration: none;
 }
 
-/* High-contrast keyboard focus ring visible on both Obsidian and Braun */
 :focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 3px;
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
 }
 
 .mono {
@@ -86,6 +84,27 @@ a {
   clip: rect(0, 0, 0, 0);
   white-space: nowrap;
   border: 0;
+}
+
+@keyframes shimmerSlide {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.skeletonBlock {
+  background: linear-gradient(
+    90deg,
+    var(--skeleton-base) 25%,
+    var(--skeleton-shine) 50%,
+    var(--skeleton-base) 75%
+  );
+  background-size: 200% 100%;
+  animation: shimmerSlide 1.35s ease-in-out infinite;
+  border-radius: var(--radius-sm);
 }
 
 @media (prefers-reduced-motion: reduce) {

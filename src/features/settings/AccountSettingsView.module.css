@@ -1,0 +1,196 @@
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.header {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.title {
+  margin: 0;
+  font-size: 1.4rem;
+  font-weight: 800;
+  color: var(--text);
+}
+
+.subtitle {
+  margin: 0;
+  font-size: 0.88rem;
+  color: var(--secondary);
+}
+
+.sectionCard {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.sectionTitle {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.googleCard {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.85rem;
+}
+
+.googleCopy {
+  flex: 1 1 260px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.subHeading {
+  font-size: 0.88rem;
+  color: var(--text);
+}
+
+.subText {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--secondary);
+}
+
+.statusMono {
+  font-size: 0.72rem;
+  color: var(--brand);
+  font-weight: 600;
+}
+
+.dummyBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.personaGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.55rem;
+}
+
+.personaTile {
+  padding: 0.65rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background-color: var(--surface);
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  text-align: left;
+}
+
+.personaTile:hover {
+  border-color: var(--border-strong);
+  background-color: var(--surface-hover);
+}
+
+.personaTileActive {
+  border-color: var(--brand);
+  background-color: var(--brand-soft);
+}
+
+.avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 0.72rem;
+  font-weight: 700;
+  background-color: var(--surface-subtle);
+  color: var(--text);
+  flex-shrink: 0;
+}
+
+.personaTileActive .avatar {
+  background-color: var(--brand);
+  color: var(--on-brand);
+}
+
+.personaMeta {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+.personaName {
+  font-size: 0.84rem;
+  color: var(--text);
+}
+
+.prefRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  padding-bottom: 0.65rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.prefLabel {
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.btnGroup {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.checkboxRow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  font-size: 0.85rem;
+  font-weight: 500;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.pinnedBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.pinnedChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.pinnedChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.3rem 0.7rem;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-strong);
+  background-color: var(--surface-subtle);
+  color: var(--text);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+@media (max-width: 768px) {
+  .personaGrid {
+    grid-template-columns: 1fr;
+  }
+}

@@ -1,0 +1,159 @@
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0.75rem 0.5rem 2rem;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.sectionTitle {
+  margin: 0 0 0.2rem;
+  padding: 0 0.55rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.divider {
+  height: 1px;
+  background-color: var(--border);
+  margin: 0.15rem 0.45rem;
+}
+
+.navList,
+.regionList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.navLink,
+.catLink {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.5rem 0.65rem;
+  border-radius: var(--radius-sm);
+  font-size: 0.87rem;
+  font-weight: 500;
+  color: var(--secondary);
+  transition:
+    background-color 140ms var(--ease-out),
+    color 140ms var(--ease-out);
+}
+
+.catLink {
+  font-size: 0.82rem;
+  padding: 0.38rem 0.65rem;
+}
+
+.navLink:hover,
+.catLink:hover,
+.regionLink:hover {
+  background-color: var(--surface-subtle);
+  color: var(--text);
+}
+
+.navLinkActive {
+  background-color: var(--brand-soft);
+  color: var(--brand);
+  font-weight: 700;
+}
+
+.regionRow {
+  display: flex;
+  align-items: center;
+  gap: 0.2rem;
+}
+
+.regionLink {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  padding: 0.4rem 0.55rem;
+  border-radius: var(--radius-sm);
+  font-size: 0.82rem;
+  color: var(--secondary);
+}
+
+.regionName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.regionCount {
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+.pinBtn,
+.pinBtnActive {
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-sm);
+  display: grid;
+  place-items: center;
+  font-size: 0.82rem;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+.pinBtn:hover {
+  background-color: var(--surface-subtle);
+  color: var(--text);
+}
+
+.pinBtnActive {
+  color: var(--accent);
+}
+
+.miniInput {
+  width: 100%;
+  height: 32px;
+  padding: 0 0.65rem;
+  margin-bottom: 0.25rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background-color: var(--surface);
+  color: var(--text);
+  font-size: 0.8rem;
+}
+
+.miniInput::placeholder {
+  color: var(--muted);
+}
+
+.expandBtn {
+  margin-top: 0.2rem;
+  padding: 0.38rem 0.6rem;
+  border-radius: var(--radius-sm);
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--brand);
+  text-align: left;
+}
+
+.expandBtn:hover {
+  background-color: var(--brand-soft);
+}
+
+.emptyHint {
+  margin: 0;
+  padding: 0.3rem 0.55rem;
+  font-size: 0.76rem;
+  color: var(--muted);
+}

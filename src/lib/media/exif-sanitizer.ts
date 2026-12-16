@@ -8,6 +8,7 @@ export type DetectedImageFormat = 'jpeg' | 'png' | 'webp';
 export interface SanitizedPhotoOutput {
   detailBuffer: Buffer;
   thumbBuffer: Buffer;
+  blurDataUrl: string;
   contentType: 'image/webp';
   detailWidth: number;
   detailHeight: number;
@@ -107,9 +108,15 @@ export async function sanitizeReportPhoto(
       .webp({ quality: 76 })
       .toBuffer({ resolveWithObject: true });
 
+    const blurBuffer = await sharp(thumbResult.data)
+      .resize({ width: 16, height: 16, fit: 'inside' })
+      .webp({ quality: 25 })
+      .toBuffer();
+
     return {
       detailBuffer: detailResult.data,
       thumbBuffer: thumbResult.data,
+      blurDataUrl: `data:image/webp;base64,${blurBuffer.toString('base64')}`,
       contentType: 'image/webp',
       detailWidth: detailResult.info.width,
       detailHeight: detailResult.info.height,

@@ -1,72 +1,78 @@
-/* Iciclee morphism tokens — extracted from iciclee.cv live bundle, 2026-12-15.
-   Drop in as the starting point for any site in Aru's portfolio style.
-   Two themes with parity: Obsidian (dark, default) and Braun (warm light). */
+/* Reddit-Civic Jawa Barat design tokens — WCAG 2.1 AA audited on every surface.
+   Two equal themes: Light (default civic daylight) and Dark (midnight reading). */
 
-:root, [data-theme="obsidian"] {
-  --bg: #16171a;
-  --surface: #1d1e23;
-  --surface-hover: #212228;
-  --well: #141519;
-  --text: #ece9e4;
-  --secondary: #aaa69e;
-  --muted: #97938b;
-  --accent: #e87385;
-  --accent-strong: #d95768;
-  --accent-tint: rgba(217,87,104,.14);
-  --raised: 10px 12px 24px rgba(0,0,0,.42), -6px -6px 16px rgba(255,255,255,.025);
-  --raised-hover: 14px 16px 32px rgba(0,0,0,.5), -8px -8px 20px rgba(255,255,255,.03);
-  --btn-shadow: 5px 6px 12px rgba(0,0,0,.45), -4px -4px 10px rgba(255,255,255,.03);
-  --inset: inset 3px 3px 7px rgba(0,0,0,.5), inset -2px -2px 6px rgba(255,255,255,.03);
-  --pressed: inset 3px 3px 7px rgba(0,0,0,.6), inset -2px -2px 5px rgba(255,255,255,.025);
-  --glass-bg: rgba(29,30,35,.91);
-  --glass-active: rgba(255,255,255,.1);
-  --glass-hover: rgba(255,255,255,.06);
-  --nav-label: #b3afa6;
-  --glass-shadow: 0 16px 40px rgba(0,0,0,.45);
-  --spot: rgba(243,234,222,.10);          /* neutral cream light, never accent wash */
-  --edge-sheen: rgba(243,234,222,.10);
-  --bezel-hi: #34363f;
-  --bezel-lo: #0f1013;
-  --icon-well: inset 0 7px 12px rgba(0,0,0,.55), inset 0 2px 4px rgba(0,0,0,.5),
-               inset 0 -2px 3px rgba(255,255,255,.07),
-               inset 5px 0 9px rgba(0,0,0,.3), inset -5px 0 9px rgba(0,0,0,.3);
-  --icon-well-deep: inset 0 9px 15px rgba(0,0,0,.64), inset 0 3px 5px rgba(0,0,0,.55),
-               inset 0 -2px 3px rgba(255,255,255,.08),
-               inset 6px 0 11px rgba(0,0,0,.36), inset -6px 0 11px rgba(0,0,0,.36);
-  --font-main: 'Archivo', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+:root,
+[data-theme='light'] {
+  --bg: #f4f5f7;
+  --surface: #ffffff;
+  --surface-hover: #f8f9fb;
+  --surface-subtle: #ebedf0;
+  --surface-elevated: #ffffff;
+  --border: #e1e4e8;
+  --border-strong: #c9cfd6;
+  --text: #111418;
+  --secondary: #4a535e;
+  --muted: #5a636e;
+  --accent: #c23514;
+  --accent-hover: #a62b0f;
+  --accent-soft: rgba(194, 53, 20, 0.1);
+  --on-accent: #ffffff;
+  --brand: #0b6656;
+  --brand-hover: #085245;
+  --brand-soft: rgba(11, 102, 86, 0.1);
+  --on-brand: #ffffff;
+  --status-progress: #8f5200;
+  --status-progress-soft: rgba(143, 82, 0, 0.11);
+  --status-resolved: #156534;
+  --status-resolved-soft: rgba(21, 101, 52, 0.11);
+  --header-bg: rgba(255, 255, 255, 0.94);
+  --shadow-sm: 0 1px 2px rgba(17, 20, 24, 0.05);
+  --shadow-md: 0 8px 24px rgba(17, 20, 24, 0.09);
+  --shadow-lg: 0 18px 42px rgba(17, 20, 24, 0.14);
+  --skeleton-base: #e7eaee;
+  --skeleton-shine: #f4f6f8;
+  --map-empty-top: #e2e6ec;
+  --map-empty-left: #cfd5de;
+  --map-empty-right: #bec6d2;
+  --font-main: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
-  --ease-out: cubic-bezier(.22,1,.36,1);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-pill: 999px;
 }
 
-[data-theme="braun"] {
-  --bg: #d7d4cd;
-  --surface: #dedbd4;
-  --surface-hover: #e3e0d9;
-  --well: #cfccc4;
-  --text: #24221f;
-  --secondary: #504c45;
-  --muted: #5e5a51;
-  --accent: #a62b3a;
-  --accent-strong: #a62b3a;
-  --accent-tint: rgba(166,43,58,.1);
-  --raised: 10px 12px 24px rgba(122,117,106,.38), -8px -8px 18px rgba(255,255,255,.65);
-  --raised-hover: 14px 16px 32px rgba(122,117,106,.45), -10px -10px 22px rgba(255,255,255,.75);
-  --btn-shadow: 5px 6px 12px rgba(122,117,106,.42), -4px -4px 10px rgba(255,255,255,.7);
-  --inset: inset 3px 3px 7px rgba(122,117,106,.45), inset -2px -2px 6px rgba(255,255,255,.7);
-  --pressed: inset 3px 3px 7px rgba(122,117,106,.55), inset -2px -2px 5px rgba(255,255,255,.65);
-  --glass-bg: rgba(222,219,212,.91);
-  --glass-active: rgba(255,255,255,.55);
-  --glass-hover: rgba(255,255,255,.35);
-  --nav-label: #504c45;
-  --glass-shadow: 0 16px 38px rgba(110,105,95,.35);
-  --spot: rgba(243,234,222,.10);
-  --edge-sheen: rgba(255,255,255,.38);
-  --bezel-hi: #f4f1ea;
-  --bezel-lo: #b3aea2;
-  --icon-well: inset 0 7px 12px rgba(110,105,95,.55), inset 0 2px 4px rgba(110,105,95,.45),
-               inset 0 -2px 3px rgba(255,255,255,.8),
-               inset 5px 0 9px rgba(110,105,95,.32), inset -5px 0 9px rgba(110,105,95,.32);
-  --icon-well-deep: inset 0 9px 15px rgba(110,105,95,.66), inset 0 3px 5px rgba(110,105,95,.52),
-               inset 0 -2px 3px rgba(255,255,255,.85),
-               inset 6px 0 11px rgba(110,105,95,.38), inset -6px 0 11px rgba(110,105,95,.38);
+[data-theme='dark'] {
+  --bg: #0b1014;
+  --surface: #131a20;
+  --surface-hover: #19222a;
+  --surface-subtle: #1e2831;
+  --surface-elevated: #172028;
+  --border: #25313c;
+  --border-strong: #374756;
+  --text: #eef2f5;
+  --secondary: #a8b4c0;
+  --muted: #8e9ca9;
+  --accent: #ff704f;
+  --accent-hover: #ff8568;
+  --accent-soft: rgba(255, 112, 79, 0.16);
+  --on-accent: #140906;
+  --brand: #38c9a8;
+  --brand-hover: #52d6b8;
+  --brand-soft: rgba(56, 201, 168, 0.15);
+  --on-brand: #061814;
+  --status-progress: #f0b44c;
+  --status-progress-soft: rgba(240, 180, 76, 0.16);
+  --status-resolved: #4ade80;
+  --status-resolved-soft: rgba(74, 222, 128, 0.15);
+  --header-bg: rgba(19, 26, 32, 0.94);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.25);
+  --shadow-md: 0 10px 28px rgba(0, 0, 0, 0.38);
+  --shadow-lg: 0 20px 48px rgba(0, 0, 0, 0.55);
+  --skeleton-base: #1b242c;
+  --skeleton-shine: #25313c;
+  --map-empty-top: #25313c;
+  --map-empty-left: #1c252e;
+  --map-empty-right: #151c23;
 }

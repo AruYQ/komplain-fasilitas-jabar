@@ -40,26 +40,20 @@ repo ini (Antigravity, dll.). Baca dokumen ini **sebelum** menulis kode.
 
 ## Aturan desain terkunci (ringkasan)
 
-Detail lengkap di `docs/02-DESIGN-SYSTEM.md`. Yang tidak boleh dilanggar:
+Detail lengkap di `docs/02-DESIGN-SYSTEM.md` (diperbarui `2026-12-16` atas keputusan pemilik di `docs/07`):
 
-- Gaya morphism hangat iciclee.cv: Obsidian/Braun, Archivo + IBM Plex Mono,
-  token dari `design/tokens.css`. Jangan mengganti genre visual.
-- Tanpa elemen LED, tanpa dekorasi garis/stroke, tanpa progress bar,
-  tanpa centang/angka penanda di navbar.
-- Aksen merah bata hemat; cahaya kartu netral krem, bukan semburan merah.
-- Scroll native — dilarang membajak wheel/touch untuk inertia custom.
-- Navbar notch bawah simetris (slot label sama lebar, socket toggle
-  lingkaran identik di kedua ujung).
-- Hanya 1–2 elemen terpenting yang semi-3D (peta 3D + laporan teratas);
-  sisanya baris/kartu morphism tenang. Hindari grid kartu seragam ala template.
-- Alive-but-light: animasi transform/opacity, efek berhenti di luar
-  viewport, aman di-spam-klik, hormati `prefers-reduced-motion`.
+- Gaya **Reddit-Civic Modern**: layout 3 kolom responsif di desktop (Sticky Top Header + Left Sidebar 27 Kab/Kota Jabar + Center Feed + Right Context Panel) dan Bottom Navigation Bar bersih di mobile.
+- Dua tema setara (**Light** default & **Dark**), token dari `design/tokens.css`, 100% lolos kontras WCAG 2.1 AA, tipografi **Plus Jakarta Sans** + **IBM Plex Mono** (`tabular-nums`).
+- Dukungan ganti bahasa (**Bahasa Indonesia** default + **English**) dan halaman Pengaturan Akun (`/pengaturan`, siap Google OAuth).
+- Loading nyata tanpa delay palsu (Suspense + geometry-matched skeleton shimmer, blur-up LQIP, optimistic UI 0ms + rollback aman, draft autosave, ErrorBoundary).
+- Scroll native — dilarang membajak wheel/touch; hormati `prefers-reduced-motion`.
+- Peta tile 3D khusus 27 kabupaten/kota Jawa Barat, ringan (SVG/Canvas custom), daerah tanpa data tampil netral "belum ada data".
 
 ## Definition of done (setiap tugas)
 
 - [ ] Berjalan tanpa error console di desktop dan mobile
-- [ ] Kedua tema (Obsidian/Braun) tampil benar, tanpa kedip putih
-- [ ] Keadaan kosong, loading, dan error ditangani
+- [ ] Kedua tema (Light/Dark) dan ganti bahasa (ID/EN) tampil benar, tanpa kedip
+- [ ] Keadaan kosong, loading (skeleton nyata), dan error boundary ditangani
 - [ ] Kontras teks lolos WCAG AA di kedua tema
 - [ ] Spam-klik pada kontrol utama tidak membuat state macet
 - [ ] Checklist fase di `docs/05-ROADMAP-TASKS.md` diperbarui

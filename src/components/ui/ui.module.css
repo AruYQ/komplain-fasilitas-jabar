@@ -1,94 +1,50 @@
-/* Warm morphism primitives — zero stroke borders, depth via double shadows & top sheen. */
+/* Reddit-Civic Modern UI Primitives — crisp 1px hairlines, clear hierarchy, WCAG AA verified. */
 
 .card {
-  position: relative;
-  border-radius: 22px;
-  padding: clamp(1.1rem, 2.5vw, 1.5rem);
   background-color: var(--surface);
-  box-shadow: var(--raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 1rem 1.15rem;
+  box-shadow: var(--shadow-sm);
   transition:
-    background-color 260ms var(--ease-out),
-    box-shadow 260ms var(--ease-out),
-    transform 240ms var(--ease-out);
-}
-
-.card::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  pointer-events: none;
-  background: linear-gradient(180deg, var(--edge-sheen) 0%, transparent 24%);
-  opacity: 0.45;
+    border-color 150ms var(--ease-out),
+    background-color 150ms var(--ease-out);
 }
 
 .cardInteractive:hover {
+  border-color: var(--border-strong);
   background-color: var(--surface-hover);
-  box-shadow: var(--raised-hover);
-  transform: translateY(-2px);
 }
 
-.well {
-  border-radius: 18px;
-  padding: clamp(0.95rem, 2vw, 1.25rem);
-  background-color: var(--well);
-  box-shadow: var(--inset);
-  transition:
-    background-color 260ms var(--ease-out),
-    box-shadow 260ms var(--ease-out);
+.subtleBox {
+  background-color: var(--surface-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 0.9rem 1rem;
 }
 
-/* Tactile buttons: rest -> hover -> pressed -> focus-visible */
 .btn {
-  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.55rem;
-  min-height: 42px;
-  padding: 0.6rem 1.15rem;
-  border-radius: 14px;
-  font-size: 0.9rem;
+  gap: 0.45rem;
+  min-height: 36px;
+  padding: 0.45rem 0.95rem;
+  border-radius: var(--radius-pill);
+  font-size: 0.875rem;
   font-weight: 600;
-  background-color: var(--surface);
-  color: var(--text);
-  box-shadow: var(--btn-shadow);
+  line-height: 1.2;
+  white-space: nowrap;
+  border: 1px solid transparent;
   transition:
-    transform 180ms var(--ease-out),
-    background-color 220ms var(--ease-out),
-    box-shadow 200ms var(--ease-out),
-    color 200ms var(--ease-out);
+    background-color 150ms var(--ease-out),
+    border-color 150ms var(--ease-out),
+    color 150ms var(--ease-out),
+    transform 120ms var(--ease-out);
 }
 
-.btnPrimary {
-  color: var(--accent);
-}
-
-.btnSecondary {
-  color: var(--text);
-}
-
-.btnGhost {
-  background-color: transparent;
-  box-shadow: none;
-  color: var(--secondary);
-}
-
-@media (hover: hover) {
-  .btn:not(:disabled):hover {
-    background-color: var(--surface-hover);
-    transform: translateY(-1px);
-  }
-
-  .btnGhost:not(:disabled):hover {
-    background-color: var(--glass-hover);
-    color: var(--text);
-  }
-}
-
-.btn:not(:disabled):active {
-  transform: translateY(0) scale(0.98);
-  box-shadow: var(--pressed);
+.btn:active:not(:disabled) {
+  transform: scale(0.97);
 }
 
 .btn:disabled {
@@ -96,216 +52,179 @@
   cursor: not-allowed;
 }
 
-/* Recessed SVG icon holder */
-.iconWell {
-  width: 40px;
-  height: 40px;
-  border-radius: 12px;
-  display: inline-grid;
-  place-items: center;
-  flex-shrink: 0;
-  background-color: var(--well);
+.btnBrand {
+  background-color: var(--brand);
+  color: var(--on-brand);
+}
+
+.btnBrand:hover:not(:disabled) {
+  background-color: var(--brand-hover);
+}
+
+.btnAccent {
+  background-color: var(--accent);
+  color: var(--on-accent);
+}
+
+.btnAccent:hover:not(:disabled) {
+  background-color: var(--accent-hover);
+}
+
+.btnSecondary {
+  background-color: var(--surface);
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+
+.btnSecondary:hover:not(:disabled) {
+  background-color: var(--surface-subtle);
+}
+
+.btnGhost {
+  background-color: transparent;
   color: var(--secondary);
-  box-shadow: var(--icon-well);
-  transition:
-    transform 200ms var(--ease-out),
-    box-shadow 200ms var(--ease-out),
-    color 200ms var(--ease-out);
 }
 
-.iconWellRound {
-  border-radius: 50%;
+.btnGhost:hover:not(:disabled) {
+  background-color: var(--surface-subtle);
+  color: var(--text);
 }
 
-.iconWellInteractive:active,
-.iconWellPressed {
-  box-shadow: var(--icon-well-deep);
-  transform: scale(0.96);
+.btnSm {
+  min-height: 30px;
+  padding: 0.3rem 0.72rem;
+  font-size: 0.78rem;
 }
 
-/* Category & Status Chips: paired tone + text label, no stroke borders */
-.chip {
+/* Badges & Flairs */
+.badge {
   display: inline-flex;
   align-items: center;
-  gap: 0.38rem;
-  padding: 0.28rem 0.7rem;
-  border-radius: 999px;
-  font-family: var(--font-mono);
-  font-size: 0.74rem;
-  font-weight: 500;
+  gap: 0.3rem;
+  padding: 0.18rem 0.58rem;
+  border-radius: var(--radius-pill);
+  font-size: 0.73rem;
+  font-weight: 600;
   line-height: 1.3;
-  background-color: var(--surface);
-  color: var(--secondary);
-  box-shadow: var(--btn-shadow);
-  transition:
-    background-color 220ms var(--ease-out),
-    color 220ms var(--ease-out),
-    box-shadow 220ms var(--ease-out);
+  white-space: nowrap;
 }
 
-/* Status tones on --surface (Obsidian --accent=5.72:1, Braun --accent=5.02:1 -> WCAG AA) */
-.chipStatusBaru {
+.badgeFlair {
+  background-color: var(--surface-subtle);
+  color: var(--secondary);
+  border: 1px solid var(--border);
+}
+
+.badgeSeed {
+  background-color: var(--surface-subtle);
+  color: var(--muted);
+  border: 1px dashed var(--border-strong);
+  font-family: var(--font-mono);
+  font-size: 0.69rem;
+}
+
+.statusBaru {
+  background-color: var(--surface-subtle);
   color: var(--secondary);
 }
 
-.chipStatusTerverifikasi {
+.statusTerverifikasi {
+  background-color: var(--brand-soft);
+  color: var(--brand);
+}
+
+.statusDitangani {
+  background-color: var(--status-progress-soft);
+  color: var(--status-progress);
+}
+
+.statusSelesai {
+  background-color: var(--status-resolved-soft);
+  color: var(--status-resolved);
+}
+
+.statusDisembunyikan {
+  background-color: var(--accent-soft);
   color: var(--accent);
 }
 
-.chipStatusDitangani {
-  color: var(--text);
-}
-
-.chipStatusSelesai {
-  background-color: var(--well);
-  box-shadow: var(--inset);
-  color: var(--text);
-}
-
-.chipStatusDisembunyikan {
-  background-color: var(--well);
-  box-shadow: var(--inset);
-  color: var(--secondary);
-}
-
-.seedBadge {
-  display: inline-flex;
-  align-items: center;
-  padding: 0.22rem 0.6rem;
-  border-radius: 999px;
-  font-family: var(--font-mono);
-  font-size: 0.7rem;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  background-color: var(--well);
-  color: var(--secondary);
-  box-shadow: var(--inset);
-}
-
-/* Form Input Wells: use --secondary (not --muted) for placeholders so Braun >= 5.32:1 AA */
+/* Form controls */
 .fieldGroup {
   display: flex;
   flex-direction: column;
-  gap: 0.45rem;
+  gap: 0.38rem;
 }
 
 .fieldLabel {
-  font-size: 0.875rem;
+  font-size: 0.85rem;
   font-weight: 600;
   color: var(--text);
 }
 
 .fieldHint {
-  font-size: 0.8rem;
-  color: var(--secondary);
-}
-
-.inputWell {
-  width: 100%;
-  border: 0;
-  border-radius: 14px;
-  padding: 0.72rem 0.95rem;
-  background-color: var(--well);
-  color: var(--text);
-  box-shadow: var(--inset);
-  font-size: 0.95rem;
-  transition:
-    box-shadow 200ms var(--ease-out),
-    background-color 200ms var(--ease-out);
-}
-
-.inputWell::placeholder {
-  color: var(--secondary);
-  opacity: 0.9;
-}
-
-.inputWell:focus {
-  box-shadow: var(--pressed);
-}
-
-.textareaWell {
-  min-height: 112px;
-  resize: vertical;
-  line-height: 1.5;
-}
-
-.selectWell {
-  appearance: none;
-  cursor: pointer;
-  padding-right: 2.4rem;
-  background-image:
-    linear-gradient(45deg, transparent 50%, var(--secondary) 50%),
-    linear-gradient(135deg, var(--secondary) 50%, transparent 50%);
-  background-position:
-    calc(100% - 18px) 52%,
-    calc(100% - 13px) 52%;
-  background-size:
-    5px 5px,
-    5px 5px;
-  background-repeat: no-repeat;
-}
-
-/* Tooltip */
-.tooltipAnchor {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-}
-
-.tooltipBubble {
-  position: absolute;
-  left: 50%;
-  bottom: calc(100% + 10px);
-  transform: translateX(-50%) translateY(4px);
-  width: max-content;
-  max-width: 240px;
-  padding: 0.5rem 0.75rem;
-  border-radius: 12px;
-  background-color: var(--glass-bg);
-  color: var(--text);
   font-size: 0.78rem;
-  line-height: 1.4;
-  box-shadow: var(--glass-shadow);
-  opacity: 0;
-  pointer-events: none;
-  z-index: 30;
-  transition:
-    opacity 180ms var(--ease-out),
-    transform 180ms var(--ease-out);
+  color: var(--muted);
 }
 
-.tooltipAnchor:hover .tooltipBubble,
-.tooltipAnchor:focus-within .tooltipBubble {
-  opacity: 1;
-  transform: translateX(-50%) translateY(0);
+.input {
+  width: 100%;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  padding: 0.6rem 0.82rem;
+  background-color: var(--surface);
+  color: var(--text);
+  font-size: 0.92rem;
+  transition:
+    border-color 150ms var(--ease-out),
+    box-shadow 150ms var(--ease-out);
+}
+
+.input::placeholder {
+  color: var(--muted);
+}
+
+.input:focus {
+  outline: none;
+  border-color: var(--brand);
+  box-shadow: 0 0 0 3px var(--brand-soft);
+}
+
+.textarea {
+  min-height: 120px;
+  resize: vertical;
+  line-height: 1.55;
+}
+
+.select {
+  cursor: pointer;
 }
 
 /* Empty & Error States */
 .stateBox {
-  border-radius: 20px;
-  padding: clamp(1.35rem, 3vw, 2rem);
-  background-color: var(--well);
-  box-shadow: var(--inset);
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 1.75rem 1.4rem;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 0.75rem;
+  gap: 0.65rem;
 }
 
 .stateTitle {
   margin: 0;
   font-size: 1.05rem;
-  font-weight: 600;
+  font-weight: 700;
   color: var(--text);
 }
 
 .stateBody {
   margin: 0;
-  font-size: 0.9rem;
+  font-size: 0.88rem;
   color: var(--secondary);
-  max-width: 54ch;
+  max-width: 56ch;
 }
 
-.errorTone {
+.stateErrorTitle {
   color: var(--accent);
 }

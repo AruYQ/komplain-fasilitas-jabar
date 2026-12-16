@@ -1,0 +1,140 @@
+.wrapper {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.wrapperMini {
+  gap: 0.45rem;
+}
+
+.canvasBox {
+  width: 100%;
+  aspect-ratio: 560 / 355;
+  background-color: var(--surface-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.compassText {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  fill: var(--muted);
+  letter-spacing: 0.04em;
+}
+
+.tileGroup {
+  cursor: pointer;
+  outline: none;
+  transition: transform 200ms var(--ease-out);
+}
+
+.tileElevated {
+  transform: translateY(-6px);
+}
+
+.tileCodeActive {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  fill: #ffffff;
+  pointer-events: none;
+}
+
+.tileCodeEmpty {
+  font-family: var(--font-mono);
+  font-size: 7.5px;
+  font-weight: 600;
+  fill: var(--muted);
+  pointer-events: none;
+}
+
+.readoutBar {
+  min-height: 44px;
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--radius-sm);
+  background-color: var(--surface-subtle);
+  border: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+}
+
+.readoutGrid {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem 0.75rem;
+}
+
+.readoutName {
+  display: block;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.readoutCat {
+  display: block;
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+.readoutMetrics {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.readoutHint {
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.85rem;
+  font-size: 0.76rem;
+  color: var(--secondary);
+}
+
+.legendItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.swatchEmpty,
+.swatchLow,
+.swatchHigh {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  display: inline-block;
+}
+
+.swatchEmpty {
+  background-color: var(--map-empty-top);
+  border: 1px solid var(--border-strong);
+}
+
+.swatchLow {
+  background-color: #e2a858;
+}
+
+.swatchHigh {
+  background-color: var(--accent);
+}

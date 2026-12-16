@@ -1,10 +1,12 @@
 import { randomUUID } from 'node:crypto';
+import fs from 'node:fs/promises';
+import path from 'node:path';
 import { NextResponse } from 'next/server';
 import { getServerSession } from '@/lib/auth-session';
 import { isModeratorRole } from '@/lib/dummy-personas-utils';
 import { PhotoValidationError, sanitizeReportPhoto } from '@/lib/media/exif-sanitizer';
-import { isSupabaseConfigured } from '@/lib/supabase/config';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
+import { isSupabaseConfigured } from '@/lib/supabase/config';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import type { PhotoKind } from '@/lib/supabase/types';
 
@@ -54,8 +56,9 @@ export async function POST(request: Request) {
     const buffer = Buffer.from(arrayBuffer);
     const sanitized = await sanitizeReportPhoto(buffer, file.type || undefined);
     const photoId = randomUUID();
-    const detailPath = `${session.userId}/${photoId}.webp`;
-    const thumbPath = `${session.userId}/${photoId}_thumb.webp`;
+    const safeUserDir = session.userId.replace(/[^a-zA-Z0-9_-]/g, '');
+    const detailPath = `${safeUserDir}/${photoId}.webp`;
+    const thumbPath = `${safeUserDir}/${photoId}_thumb.webp`;
 
     if (isSupabaseConfigured()) {
       const storageClient = createSupabaseAdminClient() ?? (await createSupabaseServerClient());
@@ -84,11 +87,19 @@ export async function POST(request: Request) {
         );
       }
 
+      const { data: detailPublic } = storageClient.storage
+        .from('report-photos')
+        .getPublicUrl(detailPath);
+      const { data: thumbPublic } = storageClient.storage
+        .from('report-photos')
+        .getPublicUrl(thumbPath);
+
       return NextResponse.json({
         mode: 'supabase',
         kind,
-        storagePath: detailPath,
-        thumbPath,
+        storagePath: detailPublic.publicUrl,
+        thumbPath: thumbPublic.publicUrl,
+        blurDataUrl: sanitized.blurDataUrl,
         exifStripped: true,
         dimensions: {
           width: sanitized.detailWidth,
@@ -97,13 +108,20 @@ export async function POST(request: Request) {
       });
     }
 
-    // Dummy development fallback: return sanitized, EXIF-free preview without writing to Supabase
+    // Local persistent storage (gitignored under .local-dev/uploads) for dummy mode
+    const uploadsRoot = path.resolve(process.cwd(), '.local-dev', 'uploads', safeUserDir);
+    await fs.mkdir(uploadsRoot, { recursive: true });
+    await Promise.all([
+      fs.writeFile(path.join(uploadsRoot, `${photoId}.webp`), sanitized.detailBuffer),
+      fs.writeFile(path.join(uploadsRoot, `${photoId}_thumb.webp`), sanitized.thumbBuffer),
+    ]);
+
     return NextResponse.json({
       mode: 'dummy',
       kind,
-      storagePath: `dummy://${detailPath}`,
-      thumbPath: `dummy://${thumbPath}`,
-      previewDataUrl: `data:image/webp;base64,${sanitized.thumbBuffer.toString('base64')}`,
+      storagePath: `/api/media/${detailPath}`,
+      thumbPath: `/api/media/${thumbPath}`,
+      blurDataUrl: sanitized.blurDataUrl,
       exifStripped: true,
       dimensions: {
         width: sanitized.detailWidth,

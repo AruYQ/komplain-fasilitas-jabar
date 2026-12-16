@@ -1,0 +1,162 @@
+import type { CategorySlug, RegionType, ReportStatus } from '@/lib/constants';
+import type {
+  ContentReportState,
+  ContentReportTarget,
+  PhotoKind,
+  UserRole,
+} from '@/lib/supabase/types';
+
+export type FeedSortMode = 'trending' | 'terbaru' | 'didukung';
+
+export interface ReportPhotoItem {
+  id: string;
+  storagePath: string;
+  thumbPath: string;
+  blurDataUrl?: string;
+  kind: PhotoKind;
+  uploaderId: string;
+  createdAt: string;
+}
+
+export interface ReportCommentItem {
+  id: string;
+  reportId: string;
+  parentId: string | null;
+  authorId: string;
+  authorUsername: string;
+  authorDisplayName: string;
+  authorRole: UserRole;
+  body: string;
+  isHidden: boolean;
+  hiddenReason: string | null;
+  hiddenBy: string | null;
+  hiddenAt: string | null;
+  createdAt: string;
+}
+
+export interface StatusHistoryItem {
+  id: string;
+  reportId: string;
+  fromStatus: ReportStatus | null;
+  toStatus: ReportStatus;
+  actorId: string;
+  actorName: string;
+  note: string | null;
+  createdAt: string;
+}
+
+export interface ContentFlagItem {
+  id: string;
+  reporterId: string;
+  reporterName: string;
+  targetType: ContentReportTarget;
+  targetId: string;
+  targetPreview: string;
+  reason: string;
+  state: ContentReportState;
+  reviewedBy: string | null;
+  reviewedAt: string | null;
+  createdAt: string;
+}
+
+export interface ReportFeedItem {
+  id: string;
+  authorId: string;
+  authorUsername: string;
+  authorDisplayName: string;
+  regionSlug: string;
+  regionDisplayName: string;
+  categorySlug: CategorySlug;
+  categoryName: string;
+  title: string;
+  body: string;
+  status: ReportStatus;
+  districtName: string | null;
+  locationLabel: string | null;
+  isSeed: boolean;
+  createdAt: string;
+  updatedAt: string;
+  resolvedAt: string | null;
+  voteCount: number;
+  commentCount: number;
+  hasPhoto: boolean;
+  primaryPhoto: ReportPhotoItem | null;
+  urgencyScore: number;
+  viewerHasVoted: boolean;
+}
+
+export interface ReportDetailItem extends ReportFeedItem {
+  photos: ReportPhotoItem[];
+  comments: ReportCommentItem[];
+  statusHistory: StatusHistoryItem[];
+}
+
+export interface RegionStatsItem {
+  regionSlug: string;
+  regionName: string;
+  regionDisplayName: string;
+  regionType: RegionType;
+  tileX: number;
+  tileY: number;
+  totalReports: number;
+  activeReports: number;
+  resolvedReports: number;
+  resolvedPct: number | null;
+  avgActiveUrgency: number;
+  normalizedUrgency: number;
+  dominantCategorySlug: CategorySlug | null;
+  dominantCategoryName: string | null;
+  reportsLast30d: number;
+  reportsPrev30d: number;
+  medianResolutionDays: number | null;
+}
+
+export interface CategoryStatsItem {
+  slug: CategorySlug;
+  name: string;
+  totalReports: number;
+  activeReports: number;
+  resolvedReports: number;
+}
+
+export interface TrendPoint {
+  date: string;
+  label: string;
+  count: number;
+}
+
+export interface ProvinceStatsSummary {
+  totalReports: number;
+  activeReports: number;
+  resolvedReports: number;
+  resolvedPct: number | null;
+  seedReportsCount: number;
+  regionsWithData: number;
+  totalRegions: number;
+}
+
+export interface StatisticsPayload {
+  includeSeed: boolean;
+  summary: ProvinceStatsSummary;
+  regions: RegionStatsItem[];
+  categories: CategoryStatsItem[];
+  trend30d: TrendPoint[];
+}
+
+export interface FeedQueryParams {
+  sort?: FeedSortMode;
+  categorySlug?: string;
+  regionSlug?: string;
+  status?: 'all' | 'active' | ReportStatus;
+  query?: string;
+  includeSeed?: boolean;
+  viewerUserId?: string | null;
+  limit?: number;
+  offset?: number;
+}
+
+export interface FeedQueryResult {
+  items: ReportFeedItem[];
+  total: number;
+  hasMore: boolean;
+}
