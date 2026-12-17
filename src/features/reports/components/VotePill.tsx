@@ -15,6 +15,8 @@ interface VotePillProps {
   /** Resolved/seed reports: voting locked with an explanation. */
   locked?: boolean;
   lockedReason?: string;
+  /** Author id; the author cannot downvote their own report (server 403). */
+  authorId?: string;
 }
 
 export function VotePill({
@@ -24,8 +26,10 @@ export function VotePill({
   compact = false,
   locked = false,
   lockedReason,
+  authorId,
 }: VotePillProps) {
   const user = useDummyUser();
+  const isOwnReport = Boolean(user && authorId && user.id === authorId);
   const { t } = useI18n();
   const [vote, setVote] = useState<VoteValue>(initialVote);
   const [count, setCount] = useState(initialCount);
@@ -54,6 +58,16 @@ export function VotePill({
 
     if (locked) {
       pushToast(lockedReason ?? t.feed.lockedResolved, 'accent');
+      return;
+    }
+
+    if (direction === -1 && isOwnReport) {
+      pushToast(
+        t.feed.lockedResolved === 'Locked'
+          ? 'You cannot downvote your own report.'
+          : 'Penulis tidak dapat menurunkan suara laporannya sendiri.',
+        'accent',
+      );
       return;
     }
 
@@ -172,7 +186,8 @@ export function VotePill({
         className={`${styles.voteBtn} ${styles.downBtn}`}
         onClick={(event) => handleVote(-1, event)}
         aria-pressed={vote === -1}
-        aria-disabled={locked || undefined}
+        disabled={isOwnReport}
+        aria-disabled={locked || isOwnReport || undefined}
         aria-label={`${vote === -1 ? t.feed.downvotedLabel : t.feed.downvoteLabel} (${count})`}
         title={vote === -1 ? t.feed.downvotedLabel : t.feed.downvoteLabel}
       >

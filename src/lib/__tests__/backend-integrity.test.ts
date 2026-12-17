@@ -403,8 +403,25 @@ describe('Backend integrity (A+D)', () => {
     expect(migration0012).toContain(
       "'public.kfj_submit_region_rating(text, text, uuid, integer, text)'",
     );
-    expect(migration0012).toContain('DROP FUNCTION %s');
-    expect(migration0012).toContain('p.oid NOT IN');
+    // All app-called RPCs covered, not only the 0011 grant list.
+    for (const rpc of [
+      'kfj_consume_rate_limit',
+      'kfj_create_notification',
+      'kfj_notify_region_followers',
+      'kfj_set_region_follows',
+      'kfj_get_region_follows',
+      'kfj_mark_notifications_read',
+      'kfj_update_profile',
+      'kfj_admin_set_profile_role',
+      'kfj_list_non_dummy_profiles',
+    ]) {
+      expect(migration0012, rpc).toContain(`('${rpc}', 'public.${rpc}(`);
+    }
+    // Robust: null-safe signature resolution + dependent guard, no
+    // regprocedure cast that would roll back the whole migration.
+    expect(migration0012).toContain('to_regprocedure(canon.signature)');
+    expect(migration0012).toContain("d.deptype = 'n'");
+    expect(migration0012).not.toContain('::regprocedure::oid');
   });
 
   it('10+33: concurrent creates respect hourly cap; corrupt store quarantines', async () => {
