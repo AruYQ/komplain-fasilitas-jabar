@@ -284,7 +284,7 @@ export function AuthPageView({ initialMode }: AuthPageViewProps) {
 
   const strengthText = useMemo(() => {
     if (registerPassword.length === 0) {
-      return isEn ? 'Enter password' : 'Masukkan kata sandi';
+      return isEn ? 'Not entered yet' : 'Belum diisi';
     }
     if (passwordChecks.score <= 1) return isEn ? 'Weak' : 'Lemah';
     if (passwordChecks.score === 2) return isEn ? 'Fair' : 'Cukup';
@@ -1016,7 +1016,7 @@ export function AuthPageView({ initialMode }: AuthPageViewProps) {
                           required
                           autoComplete="current-password"
                           className={`${styles.input} ${styles.passwordInput}`}
-                          placeholder="••••••••"
+                          placeholder={isEn ? 'Your password' : 'Kata sandi Anda'}
                           value={loginPassword}
                           onChange={(event) => setLoginPassword(event.target.value)}
                         />
@@ -1148,7 +1148,7 @@ export function AuthPageView({ initialMode }: AuthPageViewProps) {
                           minLength={8}
                           autoComplete="new-password"
                           className={`${styles.input} ${styles.passwordInput}`}
-                          placeholder="••••••••"
+                          placeholder={isEn ? 'Create a password' : 'Buat kata sandi'}
                           value={registerPassword}
                           onChange={(event) => setRegisterPassword(event.target.value)}
                         />
@@ -1192,11 +1192,13 @@ export function AuthPageView({ initialMode }: AuthPageViewProps) {
                           </div>
                           <span
                             className={`${styles.strengthLabel} ${
-                              passwordChecks.score === 4
-                                ? styles.strengthLabelStrong
-                                : passwordChecks.score >= 2
-                                  ? styles.strengthLabelMedium
-                                  : styles.strengthLabelWeak
+                              registerPassword.length === 0
+                                ? styles.strengthLabelNeutral
+                                : passwordChecks.score === 4
+                                  ? styles.strengthLabelStrong
+                                  : passwordChecks.score >= 2
+                                    ? styles.strengthLabelMedium
+                                    : styles.strengthLabelWeak
                             }`}
                           >
                             {strengthText}
