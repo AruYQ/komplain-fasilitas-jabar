@@ -393,6 +393,18 @@ describe('Backend integrity (A+D)', () => {
     expect(extractWebsiteAccountRows({ items: [{ id: 'b' }] })).toEqual([{ id: 'b' }]);
     expect(extractWebsiteAccountRows({ items: 'nope' })).toEqual([]);
     expect(extractWebsiteAccountRows(null)).toEqual([]);
+    // 0012: stale pre-0011 RPC overloads caused PGRST203 on vote/rating in
+    // production; the cleanup drops every non-canonical overload.
+    const migration0012 = await fs.readFile(
+      path.join(root, 'supabase/migrations/0012_rpc_overload_cleanup.sql'),
+      'utf8',
+    );
+    expect(migration0012).toContain("'public.kfj_toggle_vote(text, uuid, uuid, integer)'");
+    expect(migration0012).toContain(
+      "'public.kfj_submit_region_rating(text, text, uuid, integer, text)'",
+    );
+    expect(migration0012).toContain('DROP FUNCTION %s');
+    expect(migration0012).toContain('p.oid NOT IN');
   });
 
   it('10+33: concurrent creates respect hourly cap; corrupt store quarantines', async () => {

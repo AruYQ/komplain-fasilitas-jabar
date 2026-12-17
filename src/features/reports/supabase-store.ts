@@ -5,12 +5,6 @@ import { type CategorySlug, type ReportStatus } from '@/lib/constants';
 import { DUMMY_PERSONAS, isModeratorRole } from '@/lib/dummy-personas-utils';
 import { getCategoryBySlug, getRegionBySlug } from '@/lib/format';
 import {
-  legacyStorageSuffixes,
-  mediaValueMatchesPath,
-  normalizeMediaUrl,
-  normalizeMediaUrlOrNull,
-} from '@/lib/media/media-url';
-import {
   graphemeLength,
   isAllowedReportMediaUrl,
   sanitizeBlurDataUrl,
@@ -193,6 +187,15 @@ function mapSupabaseError(
     return new RepositoryError('Data telah berubah. Muat ulang lalu coba lagi.', 409);
   }
   if (code === '42501') return new RepositoryError('Akses ditolak.', 403);
+  if (code === 'PGRST203') {
+    // Ambiguous RPC overload in the live database (pre-0011 leftovers next
+    // to canonical signatures). Migration 0012 drops the stale overloads;
+    // until it is applied, say so plainly instead of a generic failure.
+    return new RepositoryError(
+      'Layanan suara sedang diperbaiki. Coba lagi beberapa saat lagi.',
+      503,
+    );
+  }
   if (code === '22023' || code === '22P02' || code === '23514') {
     return new RepositoryError('Data yang dikirim tidak valid.', 400);
   }
@@ -309,10 +312,8 @@ async function fetchLookupMaps(client: SupabaseClient) {
 function mapPhotoRow(p: PhotoRow): ReportPhotoItem {
   return {
     id: p.id,
-    // Legacy rows store the full public storage URL; the bucket is
-    // private now, so only the /api/media path may reach the browser.
-    storagePath: normalizeMediaUrl(p.storage_path),
-    thumbPath: normalizeMediaUrl(p.thumb_path ?? p.storage_path),
+    storagePath: p.storage_path,
+    thumbPath: p.thumb_path ?? p.storage_path,
     blurDataUrl: p.blur_data_url ?? undefined,
     kind: p.kind,
     uploaderId: p.uploader_id ?? 'system',
@@ -387,7 +388,7 @@ async function hydrateFeedItems(
       authorId: r.author_id,
       authorUsername: author?.username ?? 'warga',
       authorDisplayName: author?.display_name ?? 'Warga Jabar',
-      authorAvatarUrl: normalizeMediaUrlOrNull(author?.avatar_url),
+      authorAvatarUrl: author?.avatar_url ?? null,
       regionSlug: reg?.slug ?? 'kota-bandung',
       regionDisplayName: reg?.display_name ?? reg?.name ?? 'Jawa Barat',
       categorySlug: (cat?.slug ?? 'lainnya') as CategorySlug,
@@ -675,7 +676,7 @@ export async function getReportDetail(
       authorId: c.author_id,
       authorUsername: cp?.username ?? 'warga',
       authorDisplayName: cp?.display_name ?? 'Warga Jabar',
-      authorAvatarUrl: normalizeMediaUrlOrNull(cp?.avatar_url),
+      authorAvatarUrl: cp?.avatar_url ?? null,
       authorRole: cp?.role ?? 'user',
       body: c.body,
       isHidden: c.is_hidden,
@@ -1780,7 +1781,7 @@ async function fetchSupabaseProfileCandidates(
         role: (row.role as UserRole) ?? 'user',
         regionHint: String(row.region_hint ?? 'Jawa Barat'),
         initials: String(row.initials ?? buildInitials(displayName)),
-        avatarUrl: normalizeMediaUrlOrNull(row.avatar_url as string | null),
+        avatarUrl: (row.avatar_url as string | null) ?? null,
         reportCount: reportCountByAuthor.get(String(row.id)) ?? 0,
         authoredRegionSlugs: [...(regionsByAuthor.get(String(row.id)) ?? [])],
       };
@@ -2149,8 +2150,8 @@ export async function getPublicUserProfile(
       dummyPersona?.initials ??
       profileRow?.initials ??
       buildInitials(displayName),
-    avatarUrl: normalizeMediaUrlOrNull(registeredUser?.avatarUrl ?? profileRow?.avatar_url),
-    bannerUrl: normalizeMediaUrlOrNull(registeredUser?.bannerUrl ?? profileRow?.banner_url),
+    avatarUrl: registeredUser?.avatarUrl ?? profileRow?.avatar_url ?? null,
+    bannerUrl: registeredUser?.bannerUrl ?? profileRow?.banner_url ?? null,
     role,
     regionHint,
     provider:
@@ -2199,7 +2200,7 @@ export async function listUserNotifications(
       ...item,
       // Recipient is always the inbox owner; older RPC payloads omitted it.
       userId: item.userId ?? recipientUuid,
-      actorAvatarUrl: normalizeMediaUrlOrNull(item.actorAvatarUrl),
+      actorAvatarUrl: item.actorAvatarUrl ?? null,
     })),
   };
 }
@@ -2308,7 +2309,12 @@ export async function claimProfileUpload(
   if (value.startsWith('preset:') || value.startsWith('/examples/')) {
     return { claimed: false };
   }
-  const registryPath = normalizeMediaUrl(value);
+  let registryPath = value;
+  const supabaseMatch =
+    /^https:\/\/[a-z0-9-]+\.supabase\.co\/storage\/v1\/object\/public\/report-photos\/(.+\.webp)$/i.exec(
+      value,
+    );
+  if (supabaseMatch) registryPath = `/api/media/${supabaseMatch[1]}`;
   const { client, secret } = getWriteCtx();
   const { error } = await client.rpc('kfj_claim_profile_upload', {
     p_secret: secret,
@@ -2336,102 +2342,50 @@ export async function getMediaVisibility(
   viewer: { userId: string; isModerator: boolean } | null,
 ): Promise<MediaVisibility> {
   const client = getReadClient();
-  // Legacy rows store the full public storage URL instead of the
-  // /api/media path, so match both spellings: exact path, or a legacy
-  // storage suffix (host-agnostic) verified in JS before trusting it.
-  const suffixFilters = legacyStorageSuffixes(mediaPath).flatMap((suffix) => [
-    `storage_path.like.*${suffix}`,
-    `thumb_path.like.*${suffix}`,
-  ]);
-  const pathFilters = [
-    `storage_path.eq.${mediaPath}`,
-    `thumb_path.eq.${mediaPath}`,
-    ...suffixFilters,
-  ].join(',');
-  const { data: photoRows, error: photoError } = await client
+  const { data: photo, error: photoError } = await client
     .from('report_photos')
     .select('report_id, storage_path, thumb_path')
-    .or(pathFilters)
-    .limit(10);
+    .or(`storage_path.eq.${mediaPath},thumb_path.eq.${mediaPath}`)
+    .maybeSingle();
   if (photoError)
     throw mapSupabaseError('media_visibility_photo', photoError, 'Gagal memeriksa foto.');
-  const photos = ((photoRows ?? []) as Array<Record<string, unknown>>).filter(
-    (row) =>
-      mediaValueMatchesPath(row.storage_path as string | null, mediaPath) ||
-      mediaValueMatchesPath(row.thumb_path as string | null, mediaPath),
-  );
-  if (photos.length > 0) {
-    const reportIds = [...new Set(photos.map((row) => String(row.report_id)))];
-    const { data: reportRows, error: reportError } = await client
+  if (photo) {
+    const { data: report, error: reportError } = await client
       .from('reports')
       .select('author_id, status, is_seed')
-      .in('id', reportIds);
+      .eq('id', String(photo.report_id))
+      .maybeSingle();
     if (reportError)
       throw mapSupabaseError('media_visibility_report', reportError, 'Gagal memeriksa foto.');
-    const reports = (reportRows ?? []) as Array<Record<string, unknown>>;
-    if (reports.length === 0) return { allowed: false };
-    if (reports.some((report) => report.is_seed)) {
-      return { allowed: true, isSeed: true, isPublic: true };
+    if (!report) return { allowed: false };
+    if (report.is_seed) return { allowed: true, isSeed: true, isPublic: true };
+    if (report.status === 'disembunyikan') {
+      const viewerUuid = viewer ? toSupabaseUserUuid(viewer.userId) : null;
+      const allowed = Boolean(
+        viewer && (viewer.isModerator || viewerUuid === String(report.author_id)),
+      );
+      return allowed ? { allowed: true, isSeed: false, isPublic: false } : { allowed: false };
     }
-    if (reports.some((report) => report.status !== 'disembunyikan')) {
-      return { allowed: true, isSeed: false, isPublic: true };
-    }
-    // Every referencing report is hidden: owner/moderator only.
-    const viewerUuid = viewer ? toSupabaseUserUuid(viewer.userId) : null;
-    const allowed = Boolean(
-      viewer &&
-      (viewer.isModerator || reports.some((report) => viewerUuid === String(report.author_id))),
-    );
-    return allowed ? { allowed: true, isSeed: false, isPublic: false } : { allowed: false };
+    return { allowed: true, isSeed: false, isPublic: true };
   }
-  const { data: uploadRows, error: uploadError } = await client
+  const { data: upload, error: uploadError } = await client
     .from('upload_registry')
-    .select('owner_id, purpose, used_at, storage_path, thumb_path')
-    .or(pathFilters)
-    .limit(10);
+    .select('owner_id, purpose, used_at')
+    .or(`storage_path.eq.${mediaPath},thumb_path.eq.${mediaPath}`)
+    .maybeSingle();
   if (uploadError) {
     // Registry table arrives with migration 0011; before that, unknown media
-    // is denied rather than served blindly (profile check below may still
-    // vouch for a legacy avatar/banner).
+    // is denied rather than served blindly.
     console.error(
       JSON.stringify({ event: 'media_registry_unavailable', code: uploadError.code ?? 'unknown' }),
     );
+    return { allowed: false };
   }
-  const upload = ((uploadRows ?? []) as Array<Record<string, unknown>>).find(
-    (row) =>
-      mediaValueMatchesPath(row.storage_path as string | null, mediaPath) ||
-      mediaValueMatchesPath(row.thumb_path as string | null, mediaPath),
-  );
-  if (upload) {
-    if (upload.purpose === 'avatar' || upload.purpose === 'banner') {
-      return { allowed: true, isSeed: false, isPublic: true };
-    }
-    const viewerUuid = viewer ? toSupabaseUserUuid(viewer.userId) : null;
-    const allowed = Boolean(
-      viewer && (viewer.isModerator || viewerUuid === String(upload.owner_id)),
-    );
-    return allowed ? { allowed: true, isSeed: false, isPublic: false } : { allowed: false };
+  if (!upload) return { allowed: false };
+  if (upload.purpose === 'avatar' || upload.purpose === 'banner') {
+    return { allowed: true, isSeed: false, isPublic: true };
   }
-  // Legacy avatar/banner saved before the upload registry existed is still
-  // referenced by its owner's public profile; that reference vouches for it.
-  const profileFilters = [
-    `avatar_url.eq.${mediaPath}`,
-    `banner_url.eq.${mediaPath}`,
-    ...legacyStorageSuffixes(mediaPath).flatMap((suffix) => [
-      `avatar_url.like.*${suffix}`,
-      `banner_url.like.*${suffix}`,
-    ]),
-  ].join(',');
-  const { data: profileRows, error: profileError } = await client
-    .from('profiles')
-    .select('avatar_url, banner_url')
-    .or(profileFilters)
-    .limit(10);
-  if (profileError) return { allowed: false };
-  const referenced = ((profileRows ?? []) as Array<Record<string, unknown>>).some(
-    (row) =>
-      mediaValueMatchesPath(row.avatar_url as string | null, mediaPath) ||
-      mediaValueMatchesPath(row.banner_url as string | null, mediaPath),
-  );
-  return referenced ? { allowed: true, isSeed: false, isPublic: true } : { allowed: false };
+  const viewerUuid = viewer ? toSupabaseUserUuid(viewer.userId) : null;
+  const allowed = Boolean(viewer && (viewer.isModerator || viewerUuid === String(upload.owner_id)));
+  return allowed ? { allowed: true, isSeed: false, isPublic: false } : { allowed: false };
 }
