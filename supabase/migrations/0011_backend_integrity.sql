@@ -1,6 +1,12 @@
 -- 0011_backend_integrity.sql
--- Backend integrity hardening (local migration only; coordinator applies it
--- at release after dumping live definitions).
+-- Backend integrity hardening.
+-- First production attempt (2026-12-17) failed with 42P13 because the live
+-- kfj_ensure_profile returns void while this file redefines it as jsonb;
+-- the transaction rolled back in full. Every function redefined below is
+-- therefore dropped by exact signature first, so an unknown live return
+-- type can never abort the rerun. No view/policy depends on these RPCs
+-- (callers are the app bridge and other PL/pgSQL bodies, which resolve at
+-- call time), and the whole file stays in one transaction.
 --
 -- RPC inventory (called from src/** at time of writing):
 --   Defined in earlier migrations: kfj_admin_set_profile_role,
@@ -16,10 +22,10 @@
 --     kfj_gc_expired_uploads, kfj_get_media, kfj_claim_profile_upload.
 --   Redefined here for payload parity: kfj_list_notifications now carries
 --     the recipient userId and actorAvatarUrl.
---   NOT reconstructible without a live dump (auth domain, credential
---     semantics must not be guessed): kfj_list_website_accounts,
---     kfj_website_account_upsert, and the exact live body of
---     private.is_bridge_authorized (created here only when absent).
+--   Live dump captured 2026-12-17 from project thadybwawsemdfnoddai and
+--     reproduced below without behaviour change: private.is_bridge_authorized,
+--     kfj_list_website_accounts, kfj_website_account_upsert. No secret
+--     literal is stored; the bridge compares SHA-256 hashes only.
 
 BEGIN;
 
@@ -37,6 +43,58 @@ ALTER TABLE public.reports
 
 ALTER TABLE public.comments
   ADD COLUMN IF NOT EXISTS auto_hidden boolean NOT NULL DEFAULT false;
+
+-- Columns the live auth RPC dump reads/writes but earlier migrations never
+-- declared (present live, absent from the repo). Idempotent for reruns.
+ALTER TABLE public.profiles
+  ADD COLUMN IF NOT EXISTS region_slug text,
+  ADD COLUMN IF NOT EXISTS bio text,
+  ADD COLUMN IF NOT EXISTS is_dummy boolean NOT NULL DEFAULT false,
+  ADD COLUMN IF NOT EXISTS avatar_url text,
+  ADD COLUMN IF NOT EXISTS banner_url text;
+
+CREATE SCHEMA IF NOT EXISTS private;
+REVOKE ALL ON SCHEMA private FROM PUBLIC, anon, authenticated;
+GRANT USAGE ON SCHEMA private TO service_role;
+CREATE TABLE IF NOT EXISTS private.website_accounts (
+  id uuid PRIMARY KEY,
+  email text UNIQUE,
+  username text UNIQUE NOT NULL,
+  display_name text NOT NULL,
+  initials text NOT NULL DEFAULT 'WJ',
+  role public.user_role NOT NULL DEFAULT 'user',
+  region_slug text NOT NULL DEFAULT 'kota-bandung',
+  region_hint text NOT NULL DEFAULT 'Kota Bandung',
+  provider text NOT NULL DEFAULT 'website',
+  password_hash text,
+  email_verified boolean NOT NULL DEFAULT false,
+  terms_accepted_at timestamptz NOT NULL DEFAULT now(),
+  failed_login_attempts integer NOT NULL DEFAULT 0,
+  locked_until timestamptz,
+  otp_hash text,
+  otp_salt text,
+  otp_expires_at timestamptz,
+  otp_attempts integer NOT NULL DEFAULT 0,
+  otp_last_sent_at timestamptz,
+  otp_purpose text,
+  avatar_url text,
+  banner_url text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE private.website_accounts
+  ADD COLUMN IF NOT EXISTS avatar_url text,
+  ADD COLUMN IF NOT EXISTS banner_url text;
+-- The live upsert RPC carries no email; the column must accept NULL.
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM information_schema.columns
+             WHERE table_schema = 'private' AND table_name = 'website_accounts'
+               AND column_name = 'email' AND is_nullable = 'NO') THEN
+    ALTER TABLE private.website_accounts ALTER COLUMN email DROP NOT NULL;
+  END IF;
+END
+$$;
 
 ALTER TABLE public.report_photos
   ADD COLUMN IF NOT EXISTS status_history_id uuid REFERENCES public.status_history(id) ON DELETE SET NULL;
@@ -97,20 +155,58 @@ CREATE POLICY "moderation_audit_moderator_read"
   ON public.moderation_audit FOR SELECT TO authenticated
   USING (public.is_moderator());
 
-CREATE OR REPLACE FUNCTION public.prevent_moderation_audit_mutation()
+DROP TRIGGER IF EXISTS trg_moderation_audit_append_only ON public.moderation_audit;
+DROP FUNCTION IF EXISTS public.prevent_moderation_audit_mutation();
+CREATE FUNCTION public.prevent_moderation_audit_mutation()
 RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   RAISE EXCEPTION 'moderation_audit is append-only';
 END;
 $$;
-DROP TRIGGER IF EXISTS trg_moderation_audit_append_only ON public.moderation_audit;
 CREATE TRIGGER trg_moderation_audit_append_only
   BEFORE UPDATE OR DELETE ON public.moderation_audit
   FOR EACH ROW EXECUTE FUNCTION public.prevent_moderation_audit_mutation();
 
--- Re-flagging after dismissal must be possible: uniqueness only among OPEN flags.
-ALTER TABLE public.content_reports
-  DROP CONSTRAINT IF EXISTS content_reports_reporter_id_target_type_target_id_key;
+-- Re-flagging after dismissal must be possible: uniqueness only among OPEN
+-- flags. The live unique constraint name is not guaranteed, so drop every
+-- non-partial unique constraint/index on exactly (reporter, target) and
+-- dismiss duplicate open flags (earliest wins) before adding the partial
+-- unique index, otherwise index creation could abort the rerun.
+DO $$
+DECLARE v_name text;
+BEGIN
+  FOR v_name IN
+    SELECT con.conname FROM pg_constraint con
+    WHERE con.conrelid = 'public.content_reports'::regclass AND con.contype = 'u'
+      AND (SELECT array_agg(att.attname ORDER BY att.attname)
+           FROM unnest(con.conkey) AS k(attnum)
+           JOIN pg_attribute att ON att.attrelid = con.conrelid AND att.attnum = k.attnum)
+          = ARRAY['reporter_id', 'target_id', 'target_type']
+  LOOP
+    EXECUTE format('ALTER TABLE public.content_reports DROP CONSTRAINT %I', v_name);
+  END LOOP;
+  FOR v_name IN
+    SELECT idx.indexname FROM pg_indexes idx
+    WHERE idx.schemaname = 'public' AND idx.tablename = 'content_reports'
+      AND idx.indexdef LIKE 'CREATE UNIQUE INDEX%'
+      AND idx.indexdef NOT LIKE '%WHERE%'
+      AND idx.indexdef LIKE '%reporter_id%'
+      AND idx.indexdef LIKE '%target_type%'
+      AND idx.indexdef LIKE '%target_id%'
+      AND idx.indexname <> 'idx_content_reports_open_unique'
+  LOOP
+    EXECUTE format('DROP INDEX IF EXISTS public.%I', v_name);
+  END LOOP;
+END
+$$;
+WITH ranked AS (
+  SELECT id, row_number() OVER (
+    PARTITION BY reporter_id, target_type, target_id ORDER BY created_at, id
+  ) AS rn FROM public.content_reports WHERE state = 'open'
+)
+UPDATE public.content_reports f
+SET state = 'dismissed', reviewed_at = now()
+FROM ranked r WHERE f.id = r.id AND r.rn > 1;
 CREATE UNIQUE INDEX IF NOT EXISTS idx_content_reports_open_unique
   ON public.content_reports (reporter_id, target_type, target_id)
   WHERE state = 'open';
@@ -122,7 +218,12 @@ CREATE INDEX IF NOT EXISTS idx_profiles_username_trgm ON public.profiles USING g
 CREATE INDEX IF NOT EXISTS idx_profiles_display_trgm ON public.profiles USING gin (display_name gin_trgm_ops);
 
 -- Public vote score floors at 0; edited fields appended to the view.
-CREATE OR REPLACE VIEW public.report_summaries
+-- CREATE OR REPLACE VIEW fails if the live column order/types differ, so
+-- drop the dependent stats view and the summaries view, then recreate both
+-- (definitions from 0001/0005 with the vote floor + edited fields).
+DROP VIEW IF EXISTS public.public_region_stats;
+DROP VIEW IF EXISTS public.report_summaries;
+CREATE VIEW public.report_summaries
 WITH (security_invoker = true) AS
 SELECT
   r.id, r.author_id, r.region_id, r.category_id, r.title, r.body, r.status,
@@ -151,34 +252,217 @@ LEFT JOIN (
   SELECT report_id, true AS has_photo FROM public.report_photos GROUP BY report_id
 ) p ON p.report_id = r.id;
 
+CREATE VIEW public.public_region_stats
+WITH (security_invoker = true) AS
+WITH real_reports AS (
+  SELECT * FROM public.report_summaries
+  WHERE is_seed = false AND status <> 'disembunyikan'
+),
+dominant_cats AS (
+  SELECT DISTINCT ON (rr.region_id)
+    rr.region_id, cat.slug AS dominant_category_slug, cat.name AS dominant_category_name
+  FROM real_reports rr
+  JOIN public.categories cat ON cat.id = rr.category_id
+  WHERE rr.status IN ('baru', 'terverifikasi', 'ditangani')
+  GROUP BY rr.region_id, cat.slug, cat.name
+  ORDER BY rr.region_id, COUNT(*) DESC, cat.slug ASC
+)
+SELECT
+  reg.id AS region_id, reg.slug AS region_slug, reg.name AS region_name,
+  reg.display_name AS region_display_name, reg.type AS region_type,
+  reg.tile_x, reg.tile_y,
+  COUNT(rr.id)::integer AS total_reports,
+  COUNT(rr.id) FILTER (WHERE rr.status IN ('baru', 'terverifikasi', 'ditangani'))::integer AS active_reports,
+  COUNT(rr.id) FILTER (WHERE rr.status = 'selesai')::integer AS resolved_reports,
+  CASE WHEN COUNT(rr.id) = 0 THEN NULL
+    ELSE ROUND((COUNT(rr.id) FILTER (WHERE rr.status = 'selesai')::numeric / COUNT(rr.id)::numeric) * 100.0, 1)
+  END AS resolved_pct,
+  COALESCE(AVG(rr.urgency_score) FILTER (WHERE rr.status IN ('baru', 'terverifikasi', 'ditangani')), 0)::double precision AS avg_active_urgency,
+  dc.dominant_category_slug, dc.dominant_category_name,
+  COUNT(rr.id) FILTER (WHERE rr.created_at >= now() - interval '30 days')::integer AS reports_last_30d,
+  COUNT(rr.id) FILTER (WHERE rr.created_at >= now() - interval '60 days'
+    AND rr.created_at < now() - interval '30 days')::integer AS reports_prev_30d,
+  CASE WHEN COUNT(rr.id) FILTER (WHERE rr.status = 'selesai' AND rr.resolved_at IS NOT NULL) < 5 THEN NULL
+    ELSE ROUND(PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY EXTRACT(EPOCH FROM (rr.resolved_at - rr.created_at)) / 86400.0)
+      FILTER (WHERE rr.status = 'selesai' AND rr.resolved_at IS NOT NULL)::numeric, 1)
+  END AS median_resolution_days
+FROM public.regions reg
+LEFT JOIN real_reports rr ON rr.region_id = reg.id
+LEFT JOIN dominant_cats dc ON dc.region_id = reg.id
+GROUP BY reg.id, reg.slug, reg.name, reg.display_name, reg.type, reg.tile_x, reg.tile_y,
+  dc.dominant_category_slug, dc.dominant_category_name;
+
+GRANT SELECT ON public.report_summaries, public.public_region_stats
+  TO anon, authenticated, service_role;
+
 -- Private photo bucket; access goes through /api/media visibility checks or
 -- short-lived signed URLs. Uploaded-media bytes are no longer world-readable.
 UPDATE storage.buckets SET public = false WHERE id = 'report-photos';
 DROP POLICY IF EXISTS "storage_report_photos_public_read" ON storage.objects;
 DROP POLICY IF EXISTS "uploaded_media_public_read" ON public.uploaded_media;
-
--- Bridge authorization: create ONLY when absent (live body wins; see header).
+-- Policy names live may differ: drop any SELECT policy that exposes the
+-- report-photos bucket to anon/PUBLIC, and every policy on uploaded_media
+-- (RLS with no policy denies anon/authenticated; bridge RPCs bypass RLS).
 DO $$
+DECLARE v_pol record;
 BEGIN
-  IF NOT EXISTS (
-    SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
-    WHERE n.nspname = 'private' AND p.proname = 'is_bridge_authorized'
-  ) THEN
-    EXECUTE $fn$
-      CREATE FUNCTION private.is_bridge_authorized(p_secret text)
-      RETURNS boolean LANGUAGE sql SECURITY DEFINER SET search_path = private, public, extensions
-      AS $body$
-        SELECT p_secret IS NOT NULL AND EXISTS (
-          SELECT 1 FROM private.server_secrets s
-          WHERE s.secret_sha256 = encode(digest(p_secret, 'sha256'), 'hex')
-        );
-      $body$;
-    $fn$;
-  END IF;
+  FOR v_pol IN
+    SELECT policyname FROM pg_policies
+    WHERE schemaname = 'storage' AND tablename = 'objects' AND cmd = 'SELECT'
+      AND (roles && ARRAY['anon', 'public']::name[])
+      AND coalesce(qual, '') LIKE '%report-photos%'
+  LOOP
+    EXECUTE format('DROP POLICY IF EXISTS %I ON storage.objects', v_pol.policyname);
+  END LOOP;
+  FOR v_pol IN
+    SELECT policyname FROM pg_policies
+    WHERE schemaname = 'public' AND tablename = 'uploaded_media'
+  LOOP
+    EXECUTE format('DROP POLICY IF EXISTS %I ON public.uploaded_media', v_pol.policyname);
+  END LOOP;
 END
 $$;
+ALTER TABLE public.uploaded_media ENABLE ROW LEVEL SECURITY;
 
-CREATE OR REPLACE FUNCTION private.kfj_assert_bridge(p_secret text)
+-- ---------------------------------------------------------------------------
+-- Live RPC dump (captured 2026-12-17, project thadybwawsemdfnoddai).
+-- Reproduced without behaviour change so the repo is the source of truth.
+-- ---------------------------------------------------------------------------
+DROP FUNCTION IF EXISTS private.is_bridge_authorized(text);
+CREATE FUNCTION private.is_bridge_authorized(p_secret text)
+RETURNS boolean
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = private, public, extensions
+AS $$
+  SELECT p_secret IS NOT NULL AND EXISTS (
+    SELECT 1 FROM private.server_secrets s
+    WHERE s.secret_sha256 = encode(digest(p_secret, 'sha256'), 'hex')
+  );
+$$;
+REVOKE ALL ON FUNCTION private.is_bridge_authorized(text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION private.is_bridge_authorized(text) TO service_role;
+
+DROP FUNCTION IF EXISTS public.kfj_list_website_accounts(text);
+CREATE FUNCTION public.kfj_list_website_accounts(p_secret text)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, private, extensions, pg_temp
+AS $$
+BEGIN
+  IF NOT coalesce(private.is_bridge_authorized(p_secret), false) THEN
+    RAISE insufficient_privilege USING MESSAGE = 'Unauthorized';
+  END IF;
+  RETURN jsonb_build_object(
+    'items',
+    coalesce((
+      SELECT jsonb_agg(item ORDER BY item ->> 'username')
+      FROM (
+        SELECT jsonb_build_object(
+          'id', p.id,
+          'username', p.username,
+          'displayName', p.display_name,
+          'initials', p.initials,
+          'role', p.role,
+          'regionHint', p.region_hint,
+          'avatarUrl', p.avatar_url,
+          'bannerUrl', p.banner_url,
+          'bio', p.bio,
+          'isDummy', coalesce(p.is_dummy, false),
+          'createdAt', p.created_at,
+          'reportCount', (SELECT count(*) FROM public.reports r WHERE r.author_id = p.id),
+          'commentCount', (SELECT count(*) FROM public.comments c WHERE c.author_id = p.id)
+        ) AS item
+        FROM public.profiles p
+        WHERE p.provider = 'website'
+      ) sub
+    ), '[]'::jsonb)
+  );
+END;
+$$;
+
+DROP FUNCTION IF EXISTS public.kfj_website_account_upsert(text, uuid, text, text, text, text, text, text, text);
+CREATE FUNCTION public.kfj_website_account_upsert(
+  p_secret text, p_id uuid, p_username text, p_display_name text,
+  p_initials text, p_role text, p_region_slug text, p_region_hint text,
+  p_provider text
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, private, extensions, pg_temp
+AS $$
+DECLARE
+  v_username text := lower(trim(coalesce(p_username, '')));
+  v_display_name text := trim(coalesce(p_display_name, ''));
+  v_initials text := upper(trim(coalesce(p_initials, '')));
+  v_role text := lower(trim(coalesce(nullif(p_role, ''), 'user')));
+  v_region_slug text := lower(trim(coalesce(nullif(p_region_slug, ''), 'kota-bandung')));
+  v_region_hint text := trim(coalesce(nullif(p_region_hint, ''), 'Kota Bandung'));
+  v_provider text := lower(trim(coalesce(nullif(p_provider, ''), 'website')));
+  v_existing_provider text;
+  v_existing_role public.user_role;
+  v_row public.profiles%ROWTYPE;
+BEGIN
+  IF NOT coalesce(private.is_bridge_authorized(p_secret), false) THEN
+    RAISE insufficient_privilege USING MESSAGE = 'Unauthorized';
+  END IF;
+  IF v_username !~ '^[a-z0-9][a-z0-9._-]{2,31}$' THEN
+    RAISE invalid_parameter_value USING MESSAGE = 'Username tidak valid.';
+  END IF;
+  IF char_length(v_display_name) NOT BETWEEN 1 AND 80 THEN
+    RAISE invalid_parameter_value USING MESSAGE = 'Nama tampilan tidak valid.';
+  END IF;
+  IF v_initials !~ '^[A-Z0-9]{1,4}$' THEN
+    RAISE invalid_parameter_value USING MESSAGE = 'Inisial tidak valid.';
+  END IF;
+  IF v_role NOT IN ('user', 'moderator', 'admin') THEN
+    RAISE invalid_parameter_value USING MESSAGE = 'Role tidak valid.';
+  END IF;
+
+  SELECT provider, role INTO v_existing_provider, v_existing_role
+  FROM public.profiles WHERE id = p_id;
+  IF FOUND AND coalesce(v_existing_provider, 'website') <> 'website' THEN
+    RAISE invalid_parameter_value USING MESSAGE = 'Akun ini bukan akun website.';
+  END IF;
+
+  INSERT INTO public.profiles
+    (id, username, display_name, role, region_hint, initials, provider, region_slug)
+  VALUES
+    (p_id, v_username, v_display_name, v_role::public.user_role,
+     v_region_hint, v_initials, v_provider, v_region_slug)
+  ON CONFLICT (id) DO UPDATE SET
+    username = EXCLUDED.username,
+    display_name = EXCLUDED.display_name,
+    role = EXCLUDED.role,
+    region_hint = EXCLUDED.region_hint,
+    initials = EXCLUDED.initials,
+    provider = EXCLUDED.provider,
+    region_slug = EXCLUDED.region_slug
+  RETURNING * INTO v_row;
+
+  INSERT INTO private.website_accounts
+    (id, username, display_name, initials, role, region_slug, region_hint, provider)
+  VALUES
+    (p_id, v_username, v_display_name, v_initials, v_role::public.user_role,
+     v_region_slug, v_region_hint, v_provider)
+  ON CONFLICT (id) DO UPDATE SET
+    username = EXCLUDED.username,
+    display_name = EXCLUDED.display_name,
+    initials = EXCLUDED.initials,
+    role = EXCLUDED.role,
+    region_slug = EXCLUDED.region_slug,
+    region_hint = EXCLUDED.region_hint,
+    provider = EXCLUDED.provider,
+    updated_at = now();
+
+  RETURN to_jsonb(v_row);
+END;
+$$;
+
+DROP FUNCTION IF EXISTS private.kfj_assert_bridge(text);
+CREATE FUNCTION private.kfj_assert_bridge(p_secret text)
 RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = private, public AS $$
 BEGIN
   IF auth.role() IS DISTINCT FROM 'service_role'
@@ -188,7 +472,8 @@ BEGIN
 END;
 $$;
 
-CREATE OR REPLACE FUNCTION private.kfj_claim_uploads(
+DROP FUNCTION IF EXISTS private.kfj_claim_uploads(uuid, jsonb, text, uuid);
+CREATE FUNCTION private.kfj_claim_uploads(
   p_owner_id uuid, p_photos jsonb, p_purpose text, p_report_id uuid
 ) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, private AS $$
 DECLARE
@@ -215,7 +500,8 @@ $$;
 -- ---------------------------------------------------------------------------
 -- Canonical core RPCs
 -- ---------------------------------------------------------------------------
-CREATE OR REPLACE FUNCTION public.kfj_ensure_profile(
+DROP FUNCTION IF EXISTS public.kfj_ensure_profile(text, uuid, text, text, text, text, text, text);
+CREATE FUNCTION public.kfj_ensure_profile(
   p_secret text, p_id uuid, p_username text, p_display_name text, p_role text,
   p_region_hint text, p_initials text, p_provider text
 ) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, private AS $$
@@ -239,7 +525,8 @@ BEGIN
 END;
 $$;
 
-CREATE OR REPLACE FUNCTION public.kfj_create_report(p_secret text, p_payload jsonb)
+DROP FUNCTION IF EXISTS public.kfj_create_report(text, jsonb);
+CREATE FUNCTION public.kfj_create_report(p_secret text, p_payload jsonb)
 RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, private AS $$
 DECLARE
   v_author uuid := (p_payload ->> 'author_id')::uuid;
@@ -290,7 +577,8 @@ BEGIN
 END;
 $$;
 
-CREATE OR REPLACE FUNCTION public.kfj_edit_report_content(
+DROP FUNCTION IF EXISTS public.kfj_edit_report_content(text, uuid, uuid, timestamptz, text, text);
+CREATE FUNCTION public.kfj_edit_report_content(
   p_secret text, p_report_id uuid, p_author_id uuid,
   p_expected_updated_at timestamptz, p_title text, p_body text
 ) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, private AS $$
@@ -356,7 +644,8 @@ BEGIN
 END;
 $$;
 
-CREATE OR REPLACE FUNCTION public.kfj_toggle_vote(
+DROP FUNCTION IF EXISTS public.kfj_toggle_vote(text, uuid, uuid, integer);
+CREATE FUNCTION public.kfj_toggle_vote(
   p_secret text, p_report_id uuid, p_user_id uuid, p_direction integer
 ) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, private AS $$
 DECLARE
@@ -401,7 +690,8 @@ BEGIN
 END;
 $$;
 
-CREATE OR REPLACE FUNCTION public.kfj_add_comment(
+DROP FUNCTION IF EXISTS public.kfj_add_comment(text, uuid, uuid, text, uuid);
+CREATE FUNCTION public.kfj_add_comment(
   p_secret text, p_report_id uuid, p_author_id uuid, p_body text, p_parent_id uuid DEFAULT NULL
 ) RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, private AS $$
 DECLARE
@@ -473,7 +763,8 @@ BEGIN
 END;
 $$;
 
-CREATE OR REPLACE FUNCTION public.kfj_update_report_status(
+DROP FUNCTION IF EXISTS public.kfj_update_report_status(text, uuid, uuid, text, text, text, jsonb);
+CREATE FUNCTION public.kfj_update_report_status(
   p_secret text, p_report_id uuid, p_actor_id uuid, p_actor_name text,
   p_to_status text, p_note text, p_proof_photo jsonb
 ) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, private AS $$
@@ -544,7 +835,8 @@ END;
 $$;
 
 DROP FUNCTION IF EXISTS public.kfj_hide_comment(text, uuid, uuid, text);
-CREATE OR REPLACE FUNCTION public.kfj_hide_comment(
+DROP FUNCTION IF EXISTS public.kfj_hide_comment(text, uuid, uuid, text, text);
+CREATE FUNCTION public.kfj_hide_comment(
   p_secret text, p_comment_id uuid, p_actor_id uuid, p_reason text,
   p_action text DEFAULT 'hide'
 ) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, private AS $$
@@ -577,7 +869,8 @@ BEGIN
 END;
 $$;
 
-CREATE OR REPLACE FUNCTION public.kfj_create_content_flag(
+DROP FUNCTION IF EXISTS public.kfj_create_content_flag(text, uuid, text, uuid, text);
+CREATE FUNCTION public.kfj_create_content_flag(
   p_secret text, p_reporter_id uuid, p_target_type text, p_target_id uuid, p_reason text
 ) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, private AS $$
 DECLARE
@@ -640,7 +933,8 @@ END;
 $$;
 
 DROP FUNCTION IF EXISTS public.kfj_review_content_flag(text, uuid, uuid, text);
-CREATE OR REPLACE FUNCTION public.kfj_review_content_flag(
+DROP FUNCTION IF EXISTS public.kfj_review_content_flag(text, uuid, uuid, text, text);
+CREATE FUNCTION public.kfj_review_content_flag(
   p_secret text, p_flag_id uuid, p_actor_id uuid, p_state text, p_reason text DEFAULT NULL
 ) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, private AS $$
 DECLARE
@@ -689,7 +983,8 @@ BEGIN
 END;
 $$;
 
-CREATE OR REPLACE FUNCTION public.kfj_list_moderation_data(p_secret text)
+DROP FUNCTION IF EXISTS public.kfj_list_moderation_data(text);
+CREATE FUNCTION public.kfj_list_moderation_data(p_secret text)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, private AS $$
 BEGIN
   PERFORM private.kfj_assert_bridge(p_secret);
@@ -708,7 +1003,8 @@ BEGIN
 END;
 $$;
 
-CREATE OR REPLACE FUNCTION public.kfj_mark_system_verified(p_secret text, p_report_id uuid, p_note text)
+DROP FUNCTION IF EXISTS public.kfj_mark_system_verified(text, uuid, text);
+CREATE FUNCTION public.kfj_mark_system_verified(p_secret text, p_report_id uuid, p_note text)
 RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, private AS $$
 DECLARE
   v_report public.reports%ROWTYPE;
@@ -738,7 +1034,8 @@ BEGIN
 END;
 $$;
 
-CREATE OR REPLACE FUNCTION public.kfj_submit_region_rating(
+DROP FUNCTION IF EXISTS public.kfj_submit_region_rating(text, text, uuid, integer, text);
+CREATE FUNCTION public.kfj_submit_region_rating(
   p_secret text, p_region_slug text, p_user_id uuid, p_score integer, p_note text
 ) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, private AS $$
 DECLARE v_region_id integer; v_row public.region_ratings%ROWTYPE;
@@ -760,7 +1057,8 @@ BEGIN
 END;
 $$;
 
-CREATE OR REPLACE FUNCTION public.kfj_store_media(
+DROP FUNCTION IF EXISTS public.kfj_store_media(text, text, uuid, text, text);
+CREATE FUNCTION public.kfj_store_media(
   p_secret text, p_id text, p_uploader_id uuid, p_content_type text, p_data_base64 text
 ) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, private AS $$
 BEGIN
@@ -775,7 +1073,8 @@ BEGIN
 END;
 $$;
 
-CREATE OR REPLACE FUNCTION public.kfj_get_media(p_secret text, p_id text)
+DROP FUNCTION IF EXISTS public.kfj_get_media(text, text);
+CREATE FUNCTION public.kfj_get_media(p_secret text, p_id text)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, private AS $$
 DECLARE v_row public.uploaded_media%ROWTYPE;
 BEGIN
@@ -786,7 +1085,8 @@ BEGIN
 END;
 $$;
 
-CREATE OR REPLACE FUNCTION public.kfj_register_upload(
+DROP FUNCTION IF EXISTS public.kfj_register_upload(text, uuid, text, text, text);
+CREATE FUNCTION public.kfj_register_upload(
   p_secret text, p_owner_id uuid, p_storage_path text, p_thumb_path text, p_purpose text
 ) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, private AS $$
 BEGIN
@@ -805,7 +1105,8 @@ $$;
 -- Owner + purpose must match; the saved URL may be the storage or thumb
 -- path. Expired-unused, unknown, or other people's uploads are rejected;
 -- re-claiming your own already-claimed image is idempotent.
-CREATE OR REPLACE FUNCTION public.kfj_claim_profile_upload(
+DROP FUNCTION IF EXISTS public.kfj_claim_profile_upload(text, uuid, text, text);
+CREATE FUNCTION public.kfj_claim_profile_upload(
   p_secret text, p_owner_id uuid, p_storage_path text, p_purpose text
 ) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, private AS $$
 DECLARE v_claimed integer;
@@ -828,7 +1129,8 @@ BEGIN
 END;
 $$;
 
-CREATE OR REPLACE FUNCTION public.kfj_gc_expired_uploads(p_secret text)
+DROP FUNCTION IF EXISTS public.kfj_gc_expired_uploads(text);
+CREATE FUNCTION public.kfj_gc_expired_uploads(p_secret text)
 RETURNS integer LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, private AS $$
 DECLARE v_count integer;
 BEGIN
@@ -863,7 +1165,8 @@ END;
 $$;
 
 -- Notification payload parity: recipient userId + actor avatar.
-CREATE OR REPLACE FUNCTION public.kfj_list_notifications(
+DROP FUNCTION IF EXISTS public.kfj_list_notifications(text, uuid, integer);
+CREATE FUNCTION public.kfj_list_notifications(
   p_secret text,
   p_recipient_id uuid,
   p_limit integer DEFAULT 25
@@ -937,7 +1240,9 @@ BEGIN
     'kfj_register_upload(text, uuid, text, text, text)',
     'kfj_gc_expired_uploads(text)',
     'kfj_claim_profile_upload(text, uuid, text, text)',
-    'kfj_list_notifications(text, uuid, integer)'
+    'kfj_list_notifications(text, uuid, integer)',
+    'kfj_list_website_accounts(text)',
+    'kfj_website_account_upsert(text, uuid, text, text, text, text, text, text, text)'
   ] LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION public.%s FROM PUBLIC, authenticated', fn);
     EXECUTE format('GRANT EXECUTE ON FUNCTION public.%s TO anon, service_role', fn);

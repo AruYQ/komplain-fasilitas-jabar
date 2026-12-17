@@ -332,8 +332,7 @@ describe('Backend integrity (A+D)', () => {
           .map((name) => fs.readFile(path.join(root, 'supabase/migrations', name), 'utf8')),
       )
     ).join('\n');
-    // Auth-domain RPCs are explicitly marked non-reconstructible in 0011.
-    const nonReconstructible = new Set(['kfj_list_website_accounts', 'kfj_website_account_upsert']);
+    // Live auth/bridge RPC dump was captured 2026-12-17 into 0011.
     const called = new Set<string>();
     async function walk(dir: string): Promise<void> {
       for (const entry of await fs.readdir(dir, { withFileTypes: true })) {
@@ -349,12 +348,18 @@ describe('Backend integrity (A+D)', () => {
     }
     await walk(path.join(root, 'src'));
     for (const rpc of called) {
-      if (nonReconstructible.has(rpc)) {
-        expect(migrationSql).toContain(rpc); // documented in 0011 header
-        continue;
-      }
       expect(migrationSql, rpc).toContain(`FUNCTION public.${rpc}(`);
     }
+    // Rerun safety after the 42P13 rollback: exact-signature drops first.
+    expect(migrationSql).toContain(
+      'DROP FUNCTION IF EXISTS public.kfj_ensure_profile(text, uuid, text, text, text, text, text, text);',
+    );
+    expect(migrationSql).toContain('DROP VIEW IF EXISTS public.report_summaries;');
+    const migration0011 = await fs.readFile(
+      path.join(root, 'supabase/migrations/0011_backend_integrity.sql'),
+      'utf8',
+    );
+    expect(migration0011).not.toContain('CREATE OR REPLACE FUNCTION');
   });
 
   it('10+33: concurrent creates respect hourly cap; corrupt store quarantines', async () => {

@@ -16,7 +16,8 @@ BEGIN
     'kfj_submit_region_rating', 'kfj_toggle_vote', 'kfj_update_report_status',
     'kfj_register_upload', 'kfj_gc_expired_uploads', 'kfj_get_media',
     'kfj_claim_profile_upload', 'kfj_list_notifications',
-    'kfj_edit_report_content', 'kfj_consume_rate_limit'
+    'kfj_edit_report_content', 'kfj_consume_rate_limit',
+    'kfj_list_website_accounts', 'kfj_website_account_upsert'
   ]) AS name
   WHERE NOT EXISTS (
     SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
