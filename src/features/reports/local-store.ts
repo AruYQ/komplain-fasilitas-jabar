@@ -1934,6 +1934,7 @@ function toFeedItem(
     commentCount: visibleComments.length,
     hasPhoto: reportPhotos.length > 0,
     primaryPhoto,
+    photos: reportPhotos,
     urgencyScore,
     viewerHasVoted: viewerVote === 1,
     viewerVote,

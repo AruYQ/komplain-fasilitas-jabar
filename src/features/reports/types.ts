@@ -89,6 +89,8 @@ export interface ReportFeedItem {
   commentCount: number;
   hasPhoto: boolean;
   primaryPhoto: ReportPhotoItem | null;
+  /** All visible photos, for the card carousel. */
+  photos: ReportPhotoItem[];
   urgencyScore: number;
   viewerHasVoted: boolean;
   viewerVote: VoteValue;
@@ -143,7 +145,6 @@ export interface RegionRatingSummary {
 }
 
 export interface ReportDetailItem extends ReportFeedItem {
-  photos: ReportPhotoItem[];
   comments: ReportCommentItem[];
   statusHistory: StatusHistoryItem[];
 }
