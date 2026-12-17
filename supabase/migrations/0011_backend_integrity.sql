@@ -7,6 +7,9 @@
 -- type can never abort the rerun. No view/policy depends on these RPCs
 -- (callers are the app bridge and other PL/pgSQL bodies, which resolve at
 -- call time), and the whole file stays in one transaction.
+-- Second production attempt (2026-12-17) also rolled back in full:
+-- 42883 name[] = text[] in the content_reports constraint cleanup, fixed
+-- below by casting attname to text before array_agg comparison.
 --
 -- RPC inventory (called from src/** at time of writing):
 --   Defined in earlier migrations: kfj_admin_set_profile_role,
@@ -205,7 +208,7 @@ BEGIN
   FOR v_name IN
     SELECT con.conname FROM pg_constraint con
     WHERE con.conrelid = 'public.content_reports'::regclass AND con.contype = 'u'
-      AND (SELECT array_agg(att.attname ORDER BY att.attname)
+      AND (SELECT array_agg(att.attname::text ORDER BY att.attname::text)
            FROM unnest(con.conkey) AS k(attnum)
            JOIN pg_attribute att ON att.attrelid = con.conrelid AND att.attnum = k.attnum)
           = ARRAY['reporter_id', 'target_id', 'target_type']

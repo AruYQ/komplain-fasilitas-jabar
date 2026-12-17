@@ -91,6 +91,7 @@ laporan palsu, dan pengguna yang mencoba mengakses panel moderator."
 - [x] Validasi payload byte-aktual + error aman tanpa bocoran Supabase, sanitasi bidi/zero-width
 - [x] Dump bridge live (2026-12-17) masuk migrasi `0011`; percobaan pertama `0011` gagal 42P13 dan rollback penuh, file diperbaiki drop-by-signature agar aman rerun
 - [x] RPC akun website dikanonisasi di `0011`: dump live salah kontrak (`{items}` profil publik + upsert parameter individual tanpa kredensial) diganti list array baris `private.website_accounts` + upsert `(p_secret, p_payload)`; overload lama di-drop
+- [x] Percobaan kedua `0011` (2026-12-17) gagal 42883 `name[] = text[]` dan rollback penuh; cast `attname::text` ditambahkan dan audit statis katalog/tipe dilakukan sebelum rerun berikutnya
 - [ ] Rilis: terapkan ulang migrasi `0011`, backfill persona demo, PR/CI/preview/merge/deploy (menunggu tahap rilis)
 
 ## Fase 7 — Rilis MVP

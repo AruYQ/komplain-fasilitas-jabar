@@ -39,6 +39,7 @@ tidak mengarang jawabannya.
 - Transisi status moderator mengikuti state machine; reopen/unhide wajib alasan; bukti selesai harus foto baru pada transisi selesai.
 
 - RPC akun website kanonis (2026-12-17): definisi live hasil dump salah kontrak dan tidak dilestarikan; `kfj_list_website_accounts` mengembalikan array baris kredensial `private.website_accounts` hanya untuk pemegang bridge secret, `kfj_website_account_upsert(p_secret, p_payload)` memvalidasi payload, tidak menurunkan role moderator/admin, dan tidak mengubah provider akun yang sudah ada.
+- Migrasi `0011` percobaan kedua (2026-12-17) rollback penuh karena 42883 `name[] = text[]` pada pembersihan constraint `content_reports`; perbaikan cast eksplisit `attname::text` dan audit statis tipe katalog wajib sebelum rerun, tanpa mengubah perilaku aplikasi.
 
 ## Pertanyaan terbuka (perlu keputusan pemilik sebelum rilis produksi)
 
