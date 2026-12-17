@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useRef, useState } from 'react';
+import { useRef } from 'react';
 import { SeedBadge, StatusBadge } from '@/components/ui/Primitives';
 import type { ReportFeedItem } from '@/features/reports/types';
 import { getCurrentAuthUserId, useDummyUser } from '@/lib/dummy-auth';
@@ -23,6 +23,7 @@ import {
 } from '@/lib/preferences-store';
 import { recordRecentPost } from '@/lib/recent-posts-store';
 import { pushToast } from '@/lib/toast-store';
+import { PhotoCarousel } from './PhotoCarousel';
 import { ShareMenu } from './ShareMenu';
 import { VotePill } from './VotePill';
 import styles from './ReportPostCard.module.css';
@@ -94,29 +95,8 @@ export function ReportPostCard({
   const fullTime = formatRelativeTime(report.createdAt, locale);
   const monogram = getRegionMonogram(report.regionDisplayName);
   const toneClass = AVATAR_TONES[getAvatarToneIndex(report.regionSlug)];
-
-  const imgSrc = report.primaryPhoto
-    ? isCompact
-      ? report.primaryPhoto.thumbPath
-      : report.primaryPhoto.storagePath
-    : null;
   const regionLinkRef = useRef<HTMLAnchorElement>(null);
-  // Spam-click guard: the card button is follow-only now, so a second
-  // click queued before the optimistic state unmounts it must not toggle
-  // the region back off.
   const joinPendingRef = useRef(false);
-  const imgRef = useRef<HTMLImageElement | null>(null);
-  const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
-  const imgLoaded = imgSrc !== null && loadedSrc === imgSrc;
-
-  useEffect(() => {
-    const img = imgRef.current;
-    if (!img || !imgSrc) return;
-    if (img.complete && img.naturalWidth > 0) {
-      const frame = window.requestAnimationFrame(() => setLoadedSrc(imgSrc));
-      return () => window.cancelAnimationFrame(frame);
-    }
-  }, [imgSrc]);
 
   const handleJoin = (event: React.MouseEvent) => {
     event.preventDefault();
@@ -294,44 +274,28 @@ export function ReportPostCard({
             </Link>
           </div>
 
-          {report.primaryPhoto && imgSrc ? (
-            <Link
+          {report.photos.length > 0 ? (
+            <PhotoCarousel
+              key={report.photos.map((photo) => photo.id).join(',')}
+              photos={report.photos.map((photo) => ({
+                id: photo.id,
+                src: isCompact ? photo.thumbPath : photo.storagePath,
+                blurDataUrl: photo.blurDataUrl,
+                alt: report.title,
+              }))}
+              locale={locale}
               href={`/laporan/${report.id}`}
-              className={isCompact ? styles.compactThumbWrap : styles.mediaWrap}
-              onClick={handleRecordRecent}
-              style={
-                report.primaryPhoto.blurDataUrl
-                  ? {
-                      backgroundImage: `url(${report.primaryPhoto.blurDataUrl})`,
-                      backgroundSize: 'cover',
-                      backgroundPosition: 'center',
-                    }
-                  : undefined
+              onNavigate={handleRecordRecent}
+              variant={isCompact ? 'compact' : 'card'}
+              badge={
+                !isCompact && isResolved ? (
+                  <span className={`${styles.photoBadge} ${styles.photoBadgeResolved}`}>
+                    <span className={styles.photoBadgeDot} aria-hidden="true" />
+                    <span className={styles.photoBadgeText}>Before &amp; After</span>
+                  </span>
+                ) : undefined
               }
-            >
-              <span
-                className={`${styles.mediaShimmer} ${imgLoaded ? styles.mediaShimmerHidden : ''}`}
-                aria-hidden="true"
-              />
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                ref={imgRef}
-                src={imgSrc}
-                alt={report.title}
-                className={`${styles.photo} ${imgLoaded ? styles.photoLoaded : ''}`}
-                loading="lazy"
-                decoding="async"
-                onLoad={() => setLoadedSrc(imgSrc)}
-                onError={() => setLoadedSrc(imgSrc)}
-              />
-
-              {!isCompact && isResolved ? (
-                <span className={`${styles.photoBadge} ${styles.photoBadgeResolved}`}>
-                  <span className={styles.photoBadgeDot} aria-hidden="true" />
-                  <span className={styles.photoBadgeText}>Before &amp; After</span>
-                </span>
-              ) : null}
-            </Link>
+            />
           ) : null}
         </div>
 

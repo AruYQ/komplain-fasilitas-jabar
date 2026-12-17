@@ -22,6 +22,7 @@ import { recordRecentPost } from '@/lib/recent-posts-store';
 import { downloadImage } from '@/lib/download-image';
 import { resolveApiErrorMessage } from '@/lib/api-error';
 import { pushToast } from '@/lib/toast-store';
+import { PhotoCarousel } from './PhotoCarousel';
 import { ReportEditDialog } from './ReportEditDialog';
 import { ShareMenu } from './ShareMenu';
 import { VotePill } from './VotePill';
@@ -129,7 +130,13 @@ export function ReportDetailView({
   const [hidingComment, setHidingComment] = useState(false);
 
   // Fullscreen photo lightbox
-  const [lightboxPhoto, setLightboxPhoto] = useState<{ src: string; caption: string } | null>(null);
+  const [lightbox, setLightbox] = useState<{
+    photos: Array<{ src: string; caption: string }>;
+    index: number;
+  } | null>(null);
+  const lightboxPhoto = lightbox ? lightbox.photos[lightbox.index] : null;
+  const setLightboxPhoto = (value: null) => setLightbox(value);
+  const lightboxTouchX = useRef<number | null>(null);
 
   // Moderator quick status state
   const [nextStatus, setNextStatus] = useState<ReportStatus>(report.status);
@@ -190,6 +197,22 @@ export function ReportDetailView({
   // Close menus & modals on Escape or outside click
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
+        setLightbox((current) =>
+          current
+            ? {
+                ...current,
+                index: Math.max(
+                  0,
+                  Math.min(
+                    current.photos.length - 1,
+                    current.index + (event.key === 'ArrowRight' ? 1 : -1),
+                  ),
+                ),
+              }
+            : current,
+        );
+      }
       if (event.key === 'Escape') {
         setPostMenuOpen(false);
         setOpenCommentMenuId(null);
@@ -1162,42 +1185,32 @@ export function ReportDetailView({
           </p>
         ) : null}
 
-        {/* Remaining / Regular Photos (never duplicates initialPhotos[0] or proofPhotos[0]) */}
+        {/* Photo carousel: swipe, buttons, dots. Before/after reports keep
+            the compare stage above; remaining photos slide here. */}
         {secondaryPhotos.length > 0 ? (
-          <div
-            className={`${styles.photoGrid} ${
-              secondaryPhotos.length === 1 ? styles.photoGridSingle : ''
-            }`}
-          >
-            {secondaryPhotos.map((photo, idx) => (
-              <button
-                key={photo.id}
-                type="button"
-                className={styles.photoZoomBtn}
-                onClick={() =>
-                  setLightboxPhoto({
-                    src: photo.storagePath,
-                    caption:
-                      photo.kind === 'bukti_selesai'
-                        ? t.detail.afterPhoto
-                        : `${report.title} (${idx + 1}/${secondaryPhotos.length})`,
-                  })
-                }
-                aria-label={locale === 'en' ? 'Open full-size photo' : 'Buka foto ukuran penuh'}
-                style={
-                  photo.blurDataUrl
-                    ? { backgroundImage: `url(${photo.blurDataUrl})`, backgroundSize: 'cover' }
-                    : undefined
-                }
-              >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={photo.storagePath} alt={report.title} className={styles.detailImg} />
-                <span className={styles.zoomHint} aria-hidden="true">
-                  ⤢
-                </span>
-              </button>
-            ))}
-          </div>
+          <PhotoCarousel
+            key={secondaryPhotos.map((photo) => photo.id).join(',')}
+            photos={secondaryPhotos.map((photo) => ({
+              id: photo.id,
+              src: photo.storagePath,
+              blurDataUrl: photo.blurDataUrl,
+              alt: report.title,
+            }))}
+            locale={locale}
+            variant="detail"
+            onOpen={(index) =>
+              setLightbox({
+                photos: secondaryPhotos.map((photo, idx) => ({
+                  src: photo.storagePath,
+                  caption:
+                    photo.kind === 'bukti_selesai'
+                      ? t.detail.afterPhoto
+                      : `${report.title} (${idx + 1}/${secondaryPhotos.length})`,
+                })),
+                index,
+              })
+            }
+          />
         ) : null}
 
         {/* Sleek Action Bar: VotePill + Comments pill + Share menu */}
@@ -1650,7 +1663,80 @@ export function ReportDetailView({
           >
             ×
           </button>
-          <figure className={styles.lightboxFigure}>
+          {lightbox && lightbox.photos.length > 1 ? (
+            <>
+              <button
+                type="button"
+                className={`${styles.lightboxNavBtn} ${styles.lightboxNavPrev}`}
+                disabled={lightbox.index === 0}
+                onClick={() => setLightbox({ ...lightbox, index: Math.max(0, lightbox.index - 1) })}
+                aria-label={locale === 'en' ? 'Previous photo' : 'Foto sebelumnya'}
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  width="20"
+                  height="20"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.4"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="m15 18-6-6 6-6" />
+                </svg>
+              </button>
+              <button
+                type="button"
+                className={`${styles.lightboxNavBtn} ${styles.lightboxNavNext}`}
+                disabled={lightbox.index === lightbox.photos.length - 1}
+                onClick={() =>
+                  setLightbox({
+                    ...lightbox,
+                    index: Math.min(lightbox.photos.length - 1, lightbox.index + 1),
+                  })
+                }
+                aria-label={locale === 'en' ? 'Next photo' : 'Foto berikutnya'}
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  width="20"
+                  height="20"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.4"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="m9 18 6-6-6-6" />
+                </svg>
+              </button>
+              <span className={`${styles.lightboxCounter} mono`} aria-live="polite">
+                {lightbox.index + 1}/{lightbox.photos.length}
+              </span>
+            </>
+          ) : null}
+          <figure
+            className={styles.lightboxFigure}
+            onTouchStart={(event) => {
+              lightboxTouchX.current = event.touches[0]?.clientX ?? null;
+            }}
+            onTouchEnd={(event) => {
+              if (!lightbox || lightboxTouchX.current === null) return;
+              const endX = event.changedTouches[0]?.clientX ?? lightboxTouchX.current;
+              const delta = endX - lightboxTouchX.current;
+              lightboxTouchX.current = null;
+              if (Math.abs(delta) < 40) return;
+              setLightbox({
+                ...lightbox,
+                index: Math.max(
+                  0,
+                  Math.min(lightbox.photos.length - 1, lightbox.index + (delta < 0 ? 1 : -1)),
+                ),
+              });
+            }}
+          >
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={lightboxPhoto.src}

@@ -416,6 +416,7 @@ async function hydrateFeedItems(
       commentCount: r.comment_count,
       hasPhoto: r.has_photo || photos.length > 0,
       primaryPhoto,
+      photos,
       urgencyScore: r.urgency_score,
       viewerHasVoted: viewerVote === 1,
       viewerVote,
