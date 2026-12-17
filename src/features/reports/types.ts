@@ -180,9 +180,23 @@ export interface StatisticsPayload {
   trend30d: TrendPoint[];
 }
 
+export type SearchScope = 'all' | 'reports' | 'profiles' | 'regions';
+
+export interface SearchProfileItem {
+  username: string;
+  displayName: string;
+  role: UserRole;
+  regionHint: string;
+  initials: string;
+  avatarUrl: string | null;
+  reportCount: number;
+}
+
 export interface SearchResultsPayload {
   query: string;
+  scope: SearchScope;
   regionSlug: string | null;
+  profiles: SearchProfileItem[];
   regions: Array<{
     slug: string;
     displayName: string;

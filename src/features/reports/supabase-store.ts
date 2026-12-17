@@ -29,6 +29,7 @@ import {
   detectSensitiveOrSpamReason,
   validateReportContentEdit,
   sortFeedItems,
+  type SearchProfileCandidate,
 } from './shared';
 import type {
   ContentFlagItem,
@@ -46,6 +47,7 @@ import type {
   ReportFeedItem,
   ReportPhotoItem,
   SearchResultsPayload,
+  SearchScope,
   StatisticsPayload,
   StatusHistoryItem,
   UpdateReportContentInput,
@@ -1427,16 +1429,114 @@ export async function submitRegionRating(
   return getRegionRating(regionSlug, userId, true);
 }
 
+function escapeIlikePattern(value: string): string {
+  return value.replace(/[\\%_]/g, (char) => `\\${char}`);
+}
+
+async function fetchSupabaseProfileCandidates(
+  query: string,
+  items: ReportFeedItem[],
+): Promise<SearchProfileCandidate[]> {
+  const reportCountByUsername = new Map<string, number>();
+  const authoredRegionsByUsername = new Map<string, Set<string>>();
+  for (const item of items) {
+    const key = item.authorUsername.toLowerCase();
+    reportCountByUsername.set(key, (reportCountByUsername.get(key) ?? 0) + 1);
+    const regions = authoredRegionsByUsername.get(key) ?? new Set<string>();
+    regions.add(item.regionSlug);
+    authoredRegionsByUsername.set(key, regions);
+  }
+  const evidence = (username: string) => ({
+    reportCount: reportCountByUsername.get(username.toLowerCase()) ?? 0,
+    authoredRegionSlugs: [...(authoredRegionsByUsername.get(username.toLowerCase()) ?? [])],
+  });
+
+  // Personas and report authors keep seed/community profiles findable even if
+  // they have no row in `profiles` yet; real profile rows below take priority.
+  const fallbackCandidates: SearchProfileCandidate[] = [
+    ...DUMMY_PERSONAS.map((persona) => ({
+      username: persona.username,
+      displayName: persona.displayName,
+      role: persona.role,
+      regionHint: persona.regionHint,
+      initials: persona.initials,
+      avatarUrl: null,
+      ...evidence(persona.username),
+    })),
+    ...items.map((item) => ({
+      username: item.authorUsername,
+      displayName: item.authorDisplayName,
+      role: 'user' as const,
+      regionHint: item.regionDisplayName,
+      initials: buildInitials(item.authorDisplayName),
+      avatarUrl: item.authorAvatarUrl ?? null,
+      ...evidence(item.authorUsername),
+    })),
+  ];
+
+  const trimmed = query.trim();
+  if (!trimmed) return fallbackCandidates;
+
+  try {
+    const client = getReadClient();
+    const pattern = `%${escapeIlikePattern(trimmed)}%`;
+    const columns = 'username, display_name, role, region_hint, initials, avatar_url';
+    const [byUsername, byDisplayName] = await Promise.all([
+      client.from('profiles').select(columns).ilike('username', pattern).limit(24),
+      client.from('profiles').select(columns).ilike('display_name', pattern).limit(24),
+    ]);
+    const error = byUsername.error ?? byDisplayName.error;
+    if (error) throw new Error(error.message);
+
+    const rows = [
+      ...((byUsername.data ?? []) as Array<Record<string, unknown>>),
+      ...((byDisplayName.data ?? []) as Array<Record<string, unknown>>),
+    ];
+    const profileCandidates = rows
+      .filter((row) => typeof row.username === 'string' && row.username.length > 0)
+      .map((row) => {
+        const username = String(row.username);
+        const displayName = String(row.display_name ?? username);
+        return {
+          username,
+          displayName,
+          role: (row.role as UserRole) ?? 'user',
+          regionHint: String(row.region_hint ?? 'Jawa Barat'),
+          initials: String(row.initials ?? buildInitials(displayName)),
+          avatarUrl: (row.avatar_url as string | null) ?? null,
+          ...evidence(username),
+        };
+      });
+    return [...profileCandidates, ...fallbackCandidates];
+  } catch (error) {
+    // Degrade honestly: report/region search must not fail because the
+    // profile lookup did. Log server-side (no secrets) and fall back to
+    // personas/authors already derived from fetched reports.
+    console.error(
+      '[search] Supabase profile lookup failed; continuing with personas/authors',
+      error instanceof Error ? error.message : 'unknown error',
+    );
+    return fallbackCandidates;
+  }
+}
+
 export async function searchPlatform(
   query: string,
   regionSlug?: string | null,
+  scope: SearchScope = 'all',
+  limit = 6,
 ): Promise<SearchResultsPayload> {
   const { items } = await queryFeedReports({
     includeSeed: true,
     limit: 500,
     sort: 'didukung',
   });
-  return buildSearchPayload(items, query, regionSlug);
+  // Never query profiles when the user only asked for reports or regions.
+  const profileCandidates =
+    scope === 'all' || scope === 'profiles'
+      ? await fetchSupabaseProfileCandidates(query, items)
+      : [];
+  return buildSearchPayload(items, query, regionSlug, scope, profileCandidates, limit);
 }
 
 export async function getStatistics(

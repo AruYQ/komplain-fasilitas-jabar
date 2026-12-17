@@ -2,7 +2,11 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { ActiveSession } from '@/lib/auth-session';
-import { getWebsiteUserByUsername, getWebsiteUsersAvatarMap } from '@/lib/auth-users-store';
+import {
+  getWebsiteUserByUsername,
+  getWebsiteUsersAvatarMap,
+  listWebsiteUsersForSearch,
+} from '@/lib/auth-users-store';
 import { getLocalDataDir } from '@/lib/storage-dir';
 import {
   FACILITY_CATEGORIES,
@@ -25,7 +29,9 @@ import {
   MAX_COMMENTS_PER_HOUR,
   MAX_REPORTS_PER_HOUR,
   RepositoryError,
+  buildSearchPayload,
   detectSensitiveOrSpamReason,
+  type SearchProfileCandidate,
   validateReportContentEdit,
 } from './shared';
 import type {
@@ -46,6 +52,7 @@ import type {
   ReportFeedItem,
   ReportPhotoItem,
   SearchResultsPayload,
+  SearchScope,
   StatisticsPayload,
   StatusBreakdown,
   StatusHistoryItem,
@@ -2538,108 +2545,74 @@ export async function submitRegionRating(
 export async function searchPlatform(
   query: string,
   regionSlug?: string | null,
+  scope: SearchScope = 'all',
+  limit = 6,
 ): Promise<SearchResultsPayload> {
   const db = await readDb();
-  const normalizedQuery = query.trim().toLowerCase();
-  const scopedRegionSlug =
-    regionSlug && regionSlug !== 'all' && getRegionBySlug(regionSlug) ? regionSlug : null;
+  const visibleRaw = db.reports.filter((r) => r.status !== 'disembunyikan');
+  const visibleReports = visibleRaw.map((r) => toFeedItem(r, db, null));
 
-  const visibleReports = db.reports.filter((r) => r.status !== 'disembunyikan');
+  let profileCandidates: SearchProfileCandidate[] = [];
+  if (scope === 'all' || scope === 'profiles') {
+    const reportCountByUsername = new Map<string, number>();
+    const authoredRegionsByUsername = new Map<string, Set<string>>();
+    for (const report of visibleRaw) {
+      const key = report.authorUsername.toLowerCase();
+      reportCountByUsername.set(key, (reportCountByUsername.get(key) ?? 0) + 1);
+      const regions = authoredRegionsByUsername.get(key) ?? new Set<string>();
+      regions.add(report.regionSlug);
+      authoredRegionsByUsername.set(key, regions);
+    }
+    const evidence = (username: string) => ({
+      reportCount: reportCountByUsername.get(username.toLowerCase()) ?? 0,
+      authoredRegionSlugs: [...(authoredRegionsByUsername.get(username.toLowerCase()) ?? [])],
+    });
 
-  // Regions matching query
-  const regions = normalizedQuery
-    ? WEST_JAVA_REGIONS.filter((reg) => {
-        const haystack = `${reg.name} ${reg.displayName} ${reg.slug}`.toLowerCase();
-        return haystack.includes(normalizedQuery);
-      })
-        .map((reg) => ({
-          slug: reg.slug,
-          displayName: reg.displayName,
-          type: reg.type,
-          activeReports: visibleReports.filter(
-            (r) => r.regionSlug === reg.slug && r.status !== 'selesai',
-          ).length,
-        }))
-        .sort(
-          (a, b) => b.activeReports - a.activeReports || a.displayName.localeCompare(b.displayName),
-        )
-        .slice(0, 6)
-    : [];
+    const websiteUsers = await listWebsiteUsersForSearch().catch((error: unknown) => {
+      console.error(
+        '[search] local website-user lookup failed; continuing with personas/authors',
+        error instanceof Error ? error.message : 'unknown error',
+      );
+      return [];
+    });
 
-  // Categories matching query
-  const regionScopedReports = scopedRegionSlug
-    ? visibleReports.filter((r) => r.regionSlug === scopedRegionSlug)
-    : visibleReports;
+    profileCandidates = [
+      // Registered website users first (richest public profile), then personas,
+      // then report/comment authors so seed/community profiles stay findable.
+      ...websiteUsers.map((user) => ({ ...user, ...evidence(user.username) })),
+      ...DUMMY_PERSONAS.map((persona) => ({
+        username: persona.username,
+        displayName: persona.displayName,
+        role: persona.role,
+        regionHint: persona.regionHint,
+        initials: persona.initials,
+        avatarUrl: null,
+        ...evidence(persona.username),
+      })),
+      ...visibleRaw.map((report) => ({
+        username: report.authorUsername,
+        displayName: report.authorDisplayName,
+        role: 'user' as const,
+        regionHint: getRegionBySlug(report.regionSlug)?.displayName ?? 'Jawa Barat',
+        initials: makeInitials(report.authorDisplayName),
+        avatarUrl: null,
+        ...evidence(report.authorUsername),
+      })),
+      ...db.comments
+        .filter((comment) => !comment.isHidden)
+        .map((comment) => ({
+          username: comment.authorUsername,
+          displayName: comment.authorDisplayName,
+          role: comment.authorRole,
+          regionHint: 'Jawa Barat',
+          initials: makeInitials(comment.authorDisplayName),
+          avatarUrl: null,
+          ...evidence(comment.authorUsername),
+        })),
+    ];
+  }
 
-  const categories = normalizedQuery
-    ? FACILITY_CATEGORIES.filter((cat) => {
-        const haystack = `${cat.name} ${cat.slug} ${cat.examples}`.toLowerCase();
-        return haystack.includes(normalizedQuery);
-      })
-        .map((cat) => ({
-          slug: cat.slug,
-          name: cat.name,
-          count: regionScopedReports.filter((r) => r.categorySlug === cat.slug).length,
-        }))
-        .sort((a, b) => b.count - a.count)
-        .slice(0, 5)
-    : [];
-
-  // Reports matching query (scoped by region if provided)
-  const matchingReports = normalizedQuery
-    ? regionScopedReports
-        .filter((r) => {
-          const reg = getRegionBySlug(r.regionSlug);
-          const cat = getCategoryBySlug(r.categorySlug);
-          const haystack = [
-            r.title,
-            r.body,
-            r.districtName ?? '',
-            r.locationLabel ?? '',
-            reg?.displayName ?? '',
-            cat?.name ?? '',
-          ]
-            .join(' ')
-            .toLowerCase();
-          return haystack.includes(normalizedQuery);
-        })
-        .map((r) => {
-          const item = toFeedItem(r, db, null);
-          return {
-            id: item.id,
-            title: item.title,
-            regionSlug: item.regionSlug,
-            regionDisplayName: item.regionDisplayName,
-            categorySlug: item.categorySlug,
-            status: item.status,
-            voteCount: item.voteCount,
-            thumbPath: item.primaryPhoto?.thumbPath ?? null,
-            createdAt: item.createdAt,
-          };
-        })
-        .sort(
-          (a, b) => b.voteCount - a.voteCount || Date.parse(b.createdAt) - Date.parse(a.createdAt),
-        )
-        .slice(0, 6)
-        .map((entry) => ({
-          id: entry.id,
-          title: entry.title,
-          regionSlug: entry.regionSlug,
-          regionDisplayName: entry.regionDisplayName,
-          categorySlug: entry.categorySlug,
-          status: entry.status,
-          voteCount: entry.voteCount,
-          thumbPath: entry.thumbPath,
-        }))
-    : [];
-
-  return {
-    query: query.trim(),
-    regionSlug: scopedRegionSlug,
-    regions,
-    categories,
-    reports: matchingReports,
-  };
+  return buildSearchPayload(visibleReports, query, regionSlug, scope, profileCandidates, limit);
 }
 
 export async function getStatistics(

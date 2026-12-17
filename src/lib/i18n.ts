@@ -185,6 +185,17 @@ export interface Dictionary {
     regionsGroup: string;
     categoriesGroup: string;
     reportsGroup: string;
+    profilesGroup: string;
+    scopeLabel: string;
+    scopeAll: string;
+    scopeReports: string;
+    scopeProfiles: string;
+    scopeRegions: string;
+    resultsTitle: string;
+    resultsEmptyHint: string;
+    profileReports: string;
+    activeReports: string;
+    clearRegionFilter: string;
     noResults: string;
     searchInRegion: string;
     clearHistory: string;
@@ -471,6 +482,17 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
       regionsGroup: 'Kabupaten / Kota',
       categoriesGroup: 'Kategori',
       reportsGroup: 'Laporan',
+      profilesGroup: 'Profil',
+      scopeLabel: 'Jenis pencarian',
+      scopeAll: 'Semua',
+      scopeReports: 'Laporan',
+      scopeProfiles: 'Profil',
+      scopeRegions: 'Wilayah',
+      resultsTitle: 'Hasil pencarian',
+      resultsEmptyHint: 'Coba kata kunci lain atau ganti jenis pencarian.',
+      profileReports: 'laporan',
+      activeReports: 'laporan aktif',
+      clearRegionFilter: 'Hapus filter wilayah',
       noResults: 'Tidak ada hasil yang cocok.',
       searchInRegion: 'Cari di wilayah ini',
       clearHistory: 'Hapus riwayat',
@@ -778,6 +800,17 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
       regionsGroup: 'Regencies & Cities',
       categoriesGroup: 'Categories',
       reportsGroup: 'Reports',
+      profilesGroup: 'Profiles',
+      scopeLabel: 'Search type',
+      scopeAll: 'All',
+      scopeReports: 'Reports',
+      scopeProfiles: 'Profiles',
+      scopeRegions: 'Regions',
+      resultsTitle: 'Search results',
+      resultsEmptyHint: 'Try another keyword or switch the search type.',
+      profileReports: 'reports',
+      activeReports: 'active reports',
+      clearRegionFilter: 'Clear region filter',
       noResults: 'No matching results found.',
       searchInRegion: 'Search in this region',
       clearHistory: 'Clear history',

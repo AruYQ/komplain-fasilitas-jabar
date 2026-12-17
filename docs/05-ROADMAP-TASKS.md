@@ -44,6 +44,7 @@ benar di kedua tema, desktop dan mobile."
 - [x] Buat laporan (judul, isi, kategori, 27 kab/kota, kecamatan/lokasi kasar, upload foto strip-EXIF, draft autosave, deteksi duplikat cerdas)
 - [x] Feed SSR (`/`, `/daerah/[slug]`) dengan sortir Trending/Terbaru/Paling didukung + toggle Kartu/Ringkas + toggle contoh
 - [x] Filter kategori/daerah/status + pencarian teks global (`/`)
+- [x] Filter jenis pencarian Semua/Laporan/Profil/Wilayah di dropdown desktop+mobile dan halaman hasil `/cari` (profil dari data nyata tanpa email, scope kota aktif membatasi laporan+profil; umpan balik pemilik 17 Desember 2026, verifikasi lokal)
 - [x] Detail laporan (`/laporan/[id]`) + nested comment tree (garis ulir + collapse) + milestone tracker + riwayat status + perbandingan Before/After
 - [x] Vote penguatan idempoten + optimistic rollback, rate limit server (5 laporan/jam, 15 komentar/jam)
 - [x] Keadaan kosong/loading skeleton/error boundary/offline banner di semua halaman
