@@ -41,6 +41,12 @@ tidak mengarang jawabannya.
 - RPC akun website kanonis (2026-12-17): definisi live hasil dump salah kontrak dan tidak dilestarikan; `kfj_list_website_accounts` mengembalikan array baris kredensial `private.website_accounts` hanya untuk pemegang bridge secret, `kfj_website_account_upsert(p_secret, p_payload)` memvalidasi payload, tidak menurunkan role moderator/admin, dan tidak mengubah provider akun yang sudah ada.
 - Migrasi `0011` percobaan kedua (2026-12-17) rollback penuh karena 42883 `name[] = text[]` pada pembersihan constraint `content_reports`; perbaikan cast eksplisit `attname::text` dan audit statis tipe katalog wajib sebelum rerun, tanpa mengubah perilaku aplikasi.
 
+## Status rilis hardening 2026-12-17
+
+- Migrasi `0011` akhirnya diterapkan ulang dan berhasil diverifikasi pada 2026-12-17; bucket foto kini privat dan follow wilayah persona Raka/Siti sudah ada. PR #4 merged ke `main` pada `6dd7be6098a61e43eb3ff919b7ff841fc72efd29` dan deployment produksinya READY, dengan demo produksi mati/opt-in.
+- Setelah bucket menjadi privat ditemukan regresi foto legacy: URL publik lama masih dikeluarkan homepage. PR #5 memperbaikinya dengan menormalisasi URL legacy menjadi `/api/media/...` (data DB tidak diubah) dan menyajikan objek bucket privat lewat route media setelah pemeriksaan visibilitas; PR #5 merged ke `main` pada `2e879ce03262804aff87fa01be914535a53ccb47`, deployment produksi READY, dan homepage kini mengeluarkan `/api/media/...`, bukan `object/public`. QA PR #5: 132 test, typecheck, lint, format check, dan build hijau.
+- Batasan nyata yang masih terbuka, bukan dianggap selesai: screenshot visual HP belum diambil; GC objek storage yatim belum ada; store lokal masih single-host; masih ada orphan `claimed` kecil; API CI mengembalikan 403 sehingga status merge diverifikasi lewat `mergeable_state` + preview, bukan dari API CI.
+
 ## Pertanyaan terbuka (perlu keputusan pemilik sebelum rilis produksi)
 
 1. **Nama produk final** — saat ini memakai nama kerja **Komplain Jabar** (kandidat: LaporJabar, WargaJabar, Suara Jabar).
