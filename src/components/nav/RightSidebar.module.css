@@ -1,0 +1,211 @@
+.aside {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  padding: 0.9rem 0 2rem;
+}
+
+.widget {
+  background-color: var(--surface-subtle);
+  border-radius: 16px;
+  padding: 0.95rem 1.05rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.widgetHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.widgetTitle {
+  margin: 0;
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.widgetLink {
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--brand);
+  white-space: nowrap;
+}
+
+.widgetLink:hover {
+  text-decoration: underline;
+}
+
+/* Reddit-style RECENT POSTS widget */
+.recentHeading {
+  margin: 0;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.clearRecentBtn {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--brand);
+  padding: 0.1rem 0.35rem;
+  border-radius: var(--radius-sm);
+  transition: background-color 120ms var(--ease-out);
+}
+
+.clearRecentBtn:hover {
+  background-color: var(--brand-soft);
+}
+
+.recentList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.recentItem + .recentItem {
+  border-top: 1px solid var(--border);
+}
+
+.recentLink {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.65rem;
+  padding: 0.55rem 0;
+  transition: opacity 120ms var(--ease-out);
+}
+
+.recentItem:first-child .recentLink {
+  padding-top: 0.15rem;
+}
+
+.recentItem:last-child .recentLink {
+  padding-bottom: 0.1rem;
+}
+
+.recentLink:hover .recentTitle {
+  color: var(--brand);
+  text-decoration: underline;
+}
+
+.recentContent {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 0.22rem;
+}
+
+.recentRegion {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.recentTitle {
+  font-size: 0.82rem;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--text);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  transition: color 120ms var(--ease-out);
+}
+
+.recentMeta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+  font-size: 0.7rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.recentThumb {
+  width: 48px;
+  height: 48px;
+  border-radius: 8px;
+  object-fit: cover;
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  flex-shrink: 0;
+  margin-top: 0.1rem;
+}
+
+/* Stats grid */
+.statGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem 0.65rem;
+}
+
+.statItem {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+
+.statNum {
+  font-size: 1.15rem;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--text);
+}
+
+.statLabel {
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+.honestNote {
+  margin: 0;
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+.footer {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 0.35rem 0.5rem 0;
+  font-size: 0.72rem;
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.footerLinks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.35rem;
+}
+
+.footerLink {
+  color: var(--muted);
+  text-decoration: none;
+  transition: color 130ms var(--ease-out);
+}
+
+.footerLink:hover {
+  color: var(--text);
+  text-decoration: underline;
+}
+
+.footerCopyright {
+  margin: 0;
+  font-size: 0.7rem;
+  color: var(--muted);
+}

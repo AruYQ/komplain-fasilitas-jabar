@@ -1,0 +1,253 @@
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: 0.75rem 0.45rem 2rem;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.accordionTrigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 0.45rem 0.65rem;
+  border-radius: var(--radius-sm);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+  transition:
+    background-color 130ms var(--ease-out),
+    color 130ms var(--ease-out);
+}
+
+.accordionTrigger:hover {
+  background-color: var(--surface-hover);
+  color: var(--text);
+}
+
+.divider {
+  height: 1px;
+  background-color: var(--border);
+  margin: 0.25rem 0.5rem;
+}
+
+.navList,
+.regionList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+
+.navLink {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0.56rem 0.7rem;
+  border-radius: 10px;
+  font-size: 0.88rem;
+  font-weight: 500;
+  color: var(--secondary);
+  transition:
+    background-color 130ms var(--ease-out),
+    color 130ms var(--ease-out);
+}
+
+.navIcon {
+  flex-shrink: 0;
+}
+
+.catLink {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.44rem 0.7rem;
+  border-radius: 10px;
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: var(--secondary);
+  transition:
+    background-color 130ms var(--ease-out),
+    color 130ms var(--ease-out);
+}
+
+.catIcon {
+  flex-shrink: 0;
+  color: var(--muted);
+}
+
+.navLink:hover,
+.catLink:hover,
+.regionLink:hover {
+  background-color: var(--surface-subtle);
+  color: var(--text);
+}
+
+.catLink:hover .catIcon {
+  color: var(--text);
+}
+
+.navLinkActive {
+  background-color: var(--surface-subtle);
+  color: var(--text);
+  font-weight: 700;
+}
+
+.navLinkActive .navIcon {
+  color: var(--brand);
+}
+
+.regionRow {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.15rem;
+  border-radius: 10px;
+}
+
+.regionRow:hover {
+  background-color: var(--surface-hover);
+}
+
+.regionLink {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.4rem 0.5rem 0.4rem 0.6rem;
+  border-radius: 10px;
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: var(--secondary);
+}
+
+.regionRow:hover .regionLink {
+  background-color: transparent;
+  color: var(--text);
+}
+
+.regionDot {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 0.58rem;
+  font-weight: 700;
+  color: #ffffff;
+  flex-shrink: 0;
+  letter-spacing: -0.02em;
+}
+
+.regionName {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.countPill {
+  padding: 0.08rem 0.42rem;
+  border-radius: var(--radius-pill);
+  background-color: var(--surface-subtle);
+  color: var(--secondary);
+  font-size: 0.68rem;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.pinBtn,
+.pinBtnActive {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  transition:
+    opacity 130ms var(--ease-out),
+    background-color 130ms var(--ease-out),
+    color 130ms var(--ease-out);
+}
+
+.pinBtn {
+  color: var(--muted);
+  opacity: 0;
+}
+
+.regionRow:hover .pinBtn,
+.regionRow:focus-within .pinBtn,
+.pinBtn:focus-visible {
+  opacity: 1;
+}
+
+.pinBtn:hover {
+  background-color: var(--surface-subtle);
+  color: var(--text);
+}
+
+.pinBtnActive {
+  color: var(--brand);
+  opacity: 1;
+}
+
+.pinBtnActive:hover {
+  background-color: var(--brand-soft);
+}
+
+@media (hover: none) {
+  .pinBtn {
+    opacity: 0.7;
+  }
+}
+
+.miniInput {
+  width: calc(100% - 0.6rem);
+  margin: 0.1rem 0.3rem 0.25rem;
+  height: 32px;
+  padding: 0 0.7rem;
+  border-radius: var(--radius-pill);
+  border: 1px solid transparent;
+  background-color: var(--surface-subtle);
+  color: var(--text);
+  font-size: 0.78rem;
+  transition:
+    border-color 130ms var(--ease-out),
+    background-color 130ms var(--ease-out);
+}
+
+.miniInput::placeholder {
+  color: var(--muted);
+}
+
+.miniInput:focus {
+  outline: none;
+  background-color: var(--surface);
+  border-color: var(--brand);
+}
+
+.expandBtn {
+  margin-top: 0.15rem;
+  padding: 0.38rem 0.65rem;
+  border-radius: var(--radius-sm);
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--brand);
+  text-align: left;
+}
+
+.expandBtn:hover {
+  background-color: var(--brand-soft);
+}

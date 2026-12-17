@@ -1,0 +1,494 @@
+.wrapper {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+/* Reddit-style User Profile Header */
+.profileHeader {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.banner {
+  position: relative;
+  width: 100%;
+  height: 108px;
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  background: linear-gradient(125deg, var(--brand) 0%, var(--brand-hover) 58%, var(--accent) 130%);
+  color: var(--on-brand);
+}
+
+.bannerPattern {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.identityBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.85rem;
+  padding: 0 0.5rem;
+  margin-top: -32px;
+  position: relative;
+  z-index: 2;
+}
+
+.identityLeft {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.85rem;
+  min-width: 0;
+  flex: 1;
+}
+
+.avatar {
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--brand);
+  color: var(--on-brand);
+  border: 4px solid var(--bg);
+  font-size: 1.25rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  flex-shrink: 0;
+  box-shadow: var(--shadow-sm);
+}
+
+.avatarMod {
+  background-color: var(--accent);
+  color: var(--on-accent);
+}
+
+.identityText {
+  display: flex;
+  flex-direction: column;
+  gap: 0.28rem;
+  padding-bottom: 0.1rem;
+  min-width: 0;
+}
+
+.nameRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.displayName {
+  margin: 0;
+  font-size: 1.38rem;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  line-height: 1.2;
+  color: var(--text);
+  word-break: break-word;
+}
+
+.verifiedBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.26rem;
+  padding: 0.14rem 0.52rem;
+  border-radius: var(--radius-pill);
+  background-color: var(--brand-soft);
+  color: var(--brand);
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.metaRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.handle {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.roleBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.14rem 0.52rem;
+  border-radius: var(--radius-pill);
+  background-color: var(--surface-subtle);
+  color: var(--secondary);
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.roleBadgeMod {
+  background-color: var(--accent-soft);
+  color: var(--accent);
+}
+
+.regionPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.26rem;
+  padding: 0.14rem 0.55rem;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  background-color: var(--surface);
+  color: var(--secondary);
+  font-size: 0.71rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.ownerAction {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  height: 34px;
+  padding: 0 0.85rem;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-strong);
+  background-color: var(--surface);
+  color: var(--text);
+  font-size: 0.78rem;
+  font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition:
+    background-color 140ms var(--ease-out),
+    border-color 140ms var(--ease-out);
+}
+
+.ownerAction:hover {
+  background-color: var(--surface-hover);
+  border-color: var(--brand);
+  color: var(--brand);
+}
+
+.ownerAction:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+/* 4-column Mono Stats Bar */
+.statsGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+.statCell {
+  display: flex;
+  flex-direction: column;
+  gap: 0.18rem;
+  padding: 0.75rem 0.9rem;
+  border-right: 1px solid var(--border);
+  min-width: 0;
+}
+
+.statCell:last-child {
+  border-right: none;
+}
+
+.statValue {
+  font-size: 1.15rem;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.statLabel {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Reddit Underline Tab Bar */
+.tabBar {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.tabBar::-webkit-scrollbar {
+  display: none;
+}
+
+.tabBtn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.65rem 0.95rem;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 140ms var(--ease-out);
+}
+
+.tabBtn:hover {
+  color: var(--text);
+}
+
+.tabBtn:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: -2px;
+  border-radius: var(--radius-sm);
+}
+
+.tabBtnActive {
+  color: var(--text);
+}
+
+.tabBtnActive::after {
+  content: '';
+  position: absolute;
+  left: 0.65rem;
+  right: 0.65rem;
+  bottom: 0;
+  height: 2.5px;
+  border-radius: 2px 2px 0 0;
+  background-color: var(--brand);
+}
+
+.tabCount {
+  padding: 0.08rem 0.42rem;
+  border-radius: var(--radius-pill);
+  background-color: var(--surface-subtle);
+  color: var(--secondary);
+  font-size: 0.7rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.tabBtnActive .tabCount {
+  background-color: var(--brand-soft);
+  color: var(--brand);
+}
+
+/* Tab Content Sections */
+.tabPanel {
+  display: flex;
+  flex-direction: column;
+  gap: 1.15rem;
+}
+
+.sectionBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.sectionHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0 0.2rem;
+}
+
+.sectionTitle {
+  margin: 0;
+  font-size: 0.82rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+.viewAllBtn {
+  border: none;
+  background: transparent;
+  padding: 0.2rem 0.45rem;
+  border-radius: var(--radius-sm);
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--brand);
+  cursor: pointer;
+  transition: background-color 140ms var(--ease-out);
+}
+
+.viewAllBtn:hover {
+  background-color: var(--brand-soft);
+}
+
+.viewAllBtn:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+.reportList {
+  display: flex;
+  flex-direction: column;
+}
+
+/* Comment Activity List */
+.commentList {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.commentCard {
+  display: flex;
+  flex-direction: column;
+  gap: 0.42rem;
+  padding: 0.85rem 0.95rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background-color: var(--surface);
+  transition:
+    background-color 140ms var(--ease-out),
+    border-color 140ms var(--ease-out);
+}
+
+.commentCard:hover {
+  background-color: var(--surface-hover);
+  border-color: var(--border-strong);
+}
+
+.commentCard:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+.commentCardMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.38rem;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.commentRegion {
+  padding: 0.1rem 0.46rem;
+  border-radius: var(--radius-pill);
+  background-color: var(--brand-soft);
+  color: var(--brand);
+  font-weight: 700;
+  font-size: 0.7rem;
+}
+
+.dot {
+  color: var(--border-strong);
+  user-select: none;
+}
+
+.commentTime {
+  font-size: 0.74rem;
+  color: var(--muted);
+}
+
+.commentReportTitle {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--text);
+}
+
+.commentCard:hover .commentReportTitle {
+  color: var(--brand);
+}
+
+.commentSnippet {
+  margin: 0;
+  font-size: 0.85rem;
+  line-height: 1.48;
+  color: var(--secondary);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  border-left: 2px solid var(--border-strong);
+  padding-left: 0.65rem;
+}
+
+.emptyCta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 36px;
+  padding: 0 1rem;
+  border-radius: var(--radius-pill);
+  background-color: var(--brand);
+  color: var(--on-brand);
+  font-size: 0.82rem;
+  font-weight: 700;
+  transition: background-color 140ms var(--ease-out);
+}
+
+.emptyCta:hover {
+  background-color: var(--brand-hover);
+}
+
+@media (max-width: 560px) {
+  .banner {
+    height: 88px;
+  }
+
+  .identityBar {
+    margin-top: -26px;
+    padding: 0 0.25rem;
+  }
+
+  .avatar {
+    width: 56px;
+    height: 56px;
+    font-size: 1.05rem;
+  }
+
+  .displayName {
+    font-size: 1.18rem;
+  }
+
+  .statsGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .statCell:nth-child(2n) {
+    border-right: none;
+  }
+
+  .statCell:nth-child(1),
+  .statCell:nth-child(2) {
+    border-bottom: 1px solid var(--border);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ownerAction,
+  .tabBtn,
+  .viewAllBtn,
+  .commentCard,
+  .emptyCta {
+    transition: none;
+  }
+}

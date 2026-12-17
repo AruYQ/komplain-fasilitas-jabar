@@ -1,0 +1,80 @@
+{
+  "bandung-pothole": {
+    "storagePath": "/examples/bandung-pothole.webp",
+    "thumbPath": "/examples/bandung-pothole-thumb.webp",
+    "blurDataUrl": "data:image/webp;base64,UklGRkIAAABXRUJQVlA4IDYAAACQAQCdASoQAAkABIByJYwAAWn4eAAA/s9zXaj17r7tOuJ/f7AQ0FkM6MqJG7tT3SVK9EDgAAA=",
+    "kb": 277
+  },
+  "bekasi-pju": {
+    "storagePath": "/examples/bekasi-pju.webp",
+    "thumbPath": "/examples/bekasi-pju-thumb.webp",
+    "blurDataUrl": "data:image/webp;base64,UklGRj4AAABXRUJQVlA4IDIAAADQAQCdASoQAAkABIByJYwCdAEJJo0CAAD+h2ZfvzKPerIV8iP9I9tUtIjzyx4vQ6qAAA==",
+    "kb": 62
+  },
+  "kab-bandung-drain": {
+    "storagePath": "/examples/kab-bandung-drain.webp",
+    "thumbPath": "/examples/kab-bandung-drain-thumb.webp",
+    "blurDataUrl": "data:image/webp;base64,UklGRkgAAABXRUJQVlA4IDwAAADwAQCdASoQAAkABIByJYwAAxbkqKTUHwAAziQuQqvdpzlOSWs6ZSDPeyzdCY4kZRUUnN6t5oZl2WAAAAA=",
+    "kb": 245
+  },
+  "bogor-halte-before": {
+    "storagePath": "/examples/bogor-halte-before.webp",
+    "thumbPath": "/examples/bogor-halte-before-thumb.webp",
+    "blurDataUrl": "data:image/webp;base64,UklGRkQAAABXRUJQVlA4IDgAAACQAQCdASoQAAkABIByJYwC7ABNDAAA/oblGcEMMiH36NxbF7eCbWgseN6cRoQ0RcedOwSzAQZkAA==",
+    "kb": 285
+  },
+  "bogor-halte-after": {
+    "storagePath": "/examples/bogor-halte-after.webp",
+    "thumbPath": "/examples/bogor-halte-after-thumb.webp",
+    "blurDataUrl": "data:image/webp;base64,UklGRkIAAABXRUJQVlA4IDYAAACwAQCdASoQAAkABIByJQBdgB075kJgAP7p6j1Q97UbdZBWDXiXnKNIZFogmT5ReJqd4yn0AAA=",
+    "kb": 247
+  },
+  "garut-water-pipe": {
+    "storagePath": "/examples/garut-water-pipe.webp",
+    "thumbPath": "/examples/garut-water-pipe-thumb.webp",
+    "blurDataUrl": "data:image/webp;base64,UklGRkgAAABXRUJQVlA4IDwAAACwAQCdASoQAAkABIByJZQC7ACovVsAAP6jeBI2O/CBpSlHUWXxLs8QCLYnVeLsjbSTPYxLi5HGJbEeAAA=",
+    "kb": 269
+  },
+  "depok-trash": {
+    "storagePath": "/examples/depok-trash.webp",
+    "thumbPath": "/examples/depok-trash-thumb.webp",
+    "blurDataUrl": "data:image/webp;base64,UklGRkwAAABXRUJQVlA4IEAAAADQAQCdASoQAAkABIByJQBdgCP/91l7UADOPdqO8EaXuAyT3i6HZkGC8pr1+rPK0F38XLrC5nGewdBZWFrKMAAA",
+    "kb": 216
+  },
+  "sukabumi-taman": {
+    "storagePath": "/examples/sukabumi-taman.webp",
+    "thumbPath": "/examples/sukabumi-taman-thumb.webp",
+    "blurDataUrl": "data:image/webp;base64,UklGRkgAAABXRUJQVlA4IDwAAACQAQCdASoQAAkABIByJQBdgB0vVSAA/rw3JAJyf2quuutibhi4byAJkPlNlb1yl3YKZcjdEpE3vw5KAAA=",
+    "kb": 297
+  },
+  "cianjur-fasilitas": {
+    "storagePath": "/examples/cianjur-fasilitas.webp",
+    "thumbPath": "/examples/cianjur-fasilitas-thumb.webp",
+    "blurDataUrl": "data:image/webp;base64,UklGRlAAAABXRUJQVlA4IEQAAADQAQCdASoQAAkABIByJZACdADRHnXoAAD+3W+ScJpVvsosptUtA9VZO7fH7QtkRcS3mleDKEzFAyPR+bI4jDWKlwAAAA==",
+    "kb": 149
+  },
+  "cirebon-rambu": {
+    "storagePath": "/examples/cirebon-rambu.webp",
+    "thumbPath": "/examples/cirebon-rambu-thumb.webp",
+    "blurDataUrl": "data:image/webp;base64,UklGRkwAAABXRUJQVlA4IEAAAADwAQCdASoQAAkABIByJQBOgCIioaGmvAAA/Pv7xoPhRSZHbBW9YVW8Gu+PGHaPTRJzeCggfuqjTxR65NpSIAAA",
+    "kb": 256
+  },
+  "karawang-banjir": {
+    "storagePath": "/examples/karawang-banjir.webp",
+    "thumbPath": "/examples/karawang-banjir-thumb.webp",
+    "blurDataUrl": "data:image/webp;base64,UklGRkgAAABXRUJQVlA4IDwAAACQAQCdASoQAAkABIByJZQAASbKlwAA/tn8OpBu12bso8f5dxeiZFqgqlkjZmqOmxX/qJfwNVlCtKEAAAA=",
+    "kb": 237
+  },
+  "pangandaran-promenade": {
+    "storagePath": "/examples/pangandaran-promenade.webp",
+    "thumbPath": "/examples/pangandaran-promenade-thumb.webp",
+    "blurDataUrl": "data:image/webp;base64,UklGRk4AAABXRUJQVlA4IEIAAACQAQCdASoQAAkABIByJYwCdABV8gAA+EXdhY4mkyVGvJGPH/dCpkEWx4NCVZc8tJnVpPOOb2SyHpOkaD+T1bYwAAA=",
+    "kb": 250
+  },
+  "cimahi-trotoar": {
+    "storagePath": "/examples/cimahi-trotoar.webp",
+    "thumbPath": "/examples/cimahi-trotoar-thumb.webp",
+    "blurDataUrl": "data:image/webp;base64,UklGRkYAAABXRUJQVlA4IDoAAADQAQCdASoQAAkABIByJZQC7ADhRRO+sAD+qS82Q4iP8GOChYlPNg4wLQpLtsfoprUMdRqj6+2BJ4AA",
+    "kb": 257
+  }
+}

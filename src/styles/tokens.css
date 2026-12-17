@@ -1,0 +1,78 @@
+/* Reddit-Civic Jawa Barat design tokens — flat Shreddit/YouTube canvas, WCAG 2.1 AA audited.
+   Two equal themes: Light (default crisp white) and Dark (midnight reading). */
+
+:root,
+[data-theme='light'] {
+  --bg: #ffffff;
+  --surface: #ffffff;
+  --surface-hover: #f6f7f8;
+  --surface-subtle: #f0f2f5;
+  --surface-elevated: #ffffff;
+  --border: #eaedf0;
+  --border-strong: #d5dbe2;
+  --text: #111418;
+  --secondary: #4a535e;
+  --muted: #5a636e;
+  --accent: #c23514;
+  --accent-hover: #a62b0f;
+  --accent-soft: rgba(194, 53, 20, 0.1);
+  --on-accent: #ffffff;
+  --brand: #0b6656;
+  --brand-hover: #085245;
+  --brand-soft: rgba(11, 102, 86, 0.1);
+  --on-brand: #ffffff;
+  --status-progress: #8f5200;
+  --status-progress-soft: rgba(143, 82, 0, 0.11);
+  --status-resolved: #156534;
+  --status-resolved-soft: rgba(21, 101, 52, 0.11);
+  --header-bg: rgba(255, 255, 255, 0.92);
+  --shadow-sm: 0 1px 2px rgba(17, 20, 24, 0.04);
+  --shadow-md: 0 8px 24px rgba(17, 20, 24, 0.08);
+  --shadow-lg: 0 18px 42px rgba(17, 20, 24, 0.14);
+  --skeleton-base: #eceff2;
+  --skeleton-shine: #f6f8fa;
+  --map-empty-top: #e2e6ec;
+  --map-empty-left: #cfd5de;
+  --map-empty-right: #bec6d2;
+  --font-main: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-pill: 999px;
+}
+
+[data-theme='dark'] {
+  --bg: #0b1014;
+  --surface: #0f1419;
+  --surface-hover: #161d24;
+  --surface-subtle: #1a232b;
+  --surface-elevated: #141b22;
+  --border: #202a33;
+  --border-strong: #32404e;
+  --text: #eef2f5;
+  --secondary: #a8b4c0;
+  --muted: #8e9ca9;
+  --accent: #ff704f;
+  --accent-hover: #ff8568;
+  --accent-soft: rgba(255, 112, 79, 0.16);
+  --on-accent: #140906;
+  --brand: #38c9a8;
+  --brand-hover: #52d6b8;
+  --brand-soft: rgba(56, 201, 168, 0.15);
+  --on-brand: #061814;
+  --status-progress: #f0b44c;
+  --status-progress-soft: rgba(240, 180, 76, 0.16);
+  --status-resolved: #4ade80;
+  --status-resolved-soft: rgba(74, 222, 128, 0.15);
+  --header-bg: rgba(11, 16, 20, 0.92);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.22);
+  --shadow-md: 0 10px 28px rgba(0, 0, 0, 0.36);
+  --shadow-lg: 0 20px 48px rgba(0, 0, 0, 0.52);
+  --skeleton-base: #182128;
+  --skeleton-shine: #222e38;
+  --map-empty-top: #25313c;
+  --map-empty-left: #1c252e;
+  --map-empty-right: #151c23;
+}

@@ -9,28 +9,28 @@ tidak mengarang jawabannya.
 | Tanggal | Keputusan | Alasan |
 | --- | --- | --- |
 | 2026-12-15 | Cakupan awal Jawa Barat saja (27 kab/kota) | Fokus; statistik daerah bermakna sebelum melebar |
-| 2026-12-15 | Gaya visual adaptasi iciclee.cv (morphism Obsidian/Braun) | Identitas pemilik; aturan di `docs/02` |
-| 2026-12-15 | Peta = tile map isometrik 3D, bukan choropleth batas asli | Ringan, terbaca sekilas, indikator jelas |
+| 2026-12-16 | Rombak total ke gaya **Reddit-Civic Modern** (3-kolom desktop + bottom bar mobile, Light & Dark WCAG AA, loading nyata + safety nets), menggantikan gaya `iciclee.cv` morphism + bottom notch | Arahan pemilik agar lebih akrab seperti Reddit, cepat dipindai, responsif, dan optimal menjelang deadline 17 Des 2026 |
+| 2026-12-16 | Dukungan ganti bahasa (**Bahasa Indonesia** default + **English**) dan halaman **Pengaturan Akun** (`/pengaturan`) | Arahan pemilik untuk aksesibilitas dan personalisasi pengguna |
+| 2026-12-16 | Metode login produksi ditetapkan **Google OAuth (via Supabase)**; tahap pengembangan/demo awal memakai **Dummy Auth + data lokal persisten** | Arahan pemilik agar alur end-to-end berjalan cepat dan siap beralih ke Google OAuth saat kredensial Supabase dipasang |
+| 2026-12-16 | Peta = **Peta 3D ekstrusi poligon geografis asli 27 kab/kota Jawa Barat** (TopoJSON batas resmi BPS disederhanakan, 55 KB, ringan tanpa library 3D berat) | Arahan pemilik agar siluet peta langsung mirip peta Jawa Barat sesungguhnya dengan tinggi = laporan aktif dan warna = urgensi |
 | 2026-12-15 | Tinggi balok = laporan aktif; warna = urgensi | Indikator utama terbaca tanpa legenda rumit |
 | 2026-12-15 | Status "selesai" = klaim komunitas berbukti foto, dinyatakan jujur di UI | Belum ada kerja sama instansi |
 | 2026-12-15 | Data contoh wajib dilabeli; daerah kosong = "belum ada data" | Statistik tidak boleh menipu |
+| 2026-12-15 | Stack final: Next.js (App Router) + TypeScript strict + CSS Custom Properties (`design/tokens.css`) + Supabase + Vercel | Dikonfirmasi pemilik pada Fase 0; SSR untuk halaman publik/statistik, gratis untuk mulai, satu codebase |
 | 2026-12-15 | Pengembangan di Antigravity, repo ini sumber arahnya | Pilihan pemilik |
 | 2026-12-15 | Repo private selama pengembangan | Belum rilis; kolaborator ditambah manual |
 
 ## Keputusan kerja (boleh diusulkan berubah, catat bila berubah)
 
-- Stack rekomendasi Next.js + TypeScript + Supabase + Vercel (`docs/03`).
+- Data awal menampilkan beberapa laporan contoh berlabel tegas **"Contoh"** (`is_seed = true`) yang otomatis dikeluarkan dari statistik publik dan dapat disembunyikan dengan toggle filter.
 - Rumus skor urgensi awal (`docs/04`), dikalibrasi setelah data nyata.
 - Kategori awal 9 item (`docs/04`).
 
-## Pertanyaan terbuka (perlu keputusan pemilik)
+## Pertanyaan terbuka (perlu keputusan pemilik sebelum rilis produksi)
 
-1. **Nama produk final** — kandidat arah: LaporJabar, Suara Jabar, atau
-   nama yang lebih khas. Nama repo saat ini nama kerja.
-2. **Metode login** — email+password, Google, atau magic link?
-3. **Lapor tanpa akun** — boleh anonim dengan moderasi ketat, atau wajib login?
-4. **Foto wajib atau opsional** pada laporan?
-5. **Domain** — subdomain gratis dulu atau beli domain sejak MVP?
-6. **Repo dibuka publik** setelah rilis, atau tetap private?
-7. **Pembagian peran berdua** — siapa frontend, siapa backend/moderasi?
-8. **Target rilis MVP** — tanggal/bulan yang realistis untuk berdua?
+1. **Nama produk final** — saat ini memakai nama kerja **Komplain Jabar** (kandidat: LaporJabar, WargaJabar, Suara Jabar).
+2. **Lapor tanpa akun** — tetap wajib login (Google/dummy), atau boleh anonim dengan moderasi ketat?
+3. **Foto wajib atau opsional** pada laporan produksi? *(Saat ini opsional dengan bobot `+0.5` di skor urgensi, wajib foto bukti hanya untuk status `selesai`.)*
+4. **Domain produksi** — subdomain Vercel gratis dulu atau beli domain kustom?
+5. **Repo dibuka publik** setelah rilis, atau tetap private?
+6. **Pembagian peran operasional moderasi** — siapa jaga antrean moderasi setelah tayang?

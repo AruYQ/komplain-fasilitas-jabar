@@ -5,6 +5,7 @@ node_modules/
 .env
 .env.local
 .env.*.local
+*.env
 
 # build output
 .next/
@@ -15,3 +16,6 @@ out/
 # misc
 .DS_Store
 *.log
+*.tsbuildinfo
+next-env.d.ts
+.local-dev/

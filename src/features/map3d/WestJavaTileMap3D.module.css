@@ -1,0 +1,351 @@
+.stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 900 / 610;
+  border-radius: 16px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background:
+    radial-gradient(ellipse 78% 72% at 50% 48%, var(--surface) 0%, transparent 72%),
+    radial-gradient(ellipse 95% 88% at 74% 16%, rgba(56, 148, 190, 0.08) 0%, transparent 62%),
+    radial-gradient(ellipse 90% 80% at 22% 88%, rgba(36, 114, 158, 0.09) 0%, transparent 65%),
+    var(--surface-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.stage[data-theme-mode='dark'] {
+  background:
+    radial-gradient(ellipse 76% 70% at 50% 48%, rgba(28, 42, 56, 0.55) 0%, transparent 74%),
+    radial-gradient(ellipse 90% 85% at 74% 16%, rgba(44, 128, 168, 0.14) 0%, transparent 62%),
+    radial-gradient(ellipse 90% 80% at 22% 88%, rgba(26, 92, 134, 0.16) 0%, transparent 65%),
+    #0b1117;
+}
+
+.stageMini {
+  aspect-ratio: 710 / 578;
+  border-radius: 14px;
+}
+
+.svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* Cartographic sea atmosphere & graticule */
+.seaBackdrop {
+  pointer-events: none;
+  user-select: none;
+}
+
+.graticuleLine {
+  stroke: var(--border-strong);
+  stroke-width: 0.7;
+  stroke-dasharray: 3 6;
+  opacity: 0.35;
+}
+
+.seaLabel {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.28em;
+  fill: var(--muted);
+  opacity: 0.5;
+}
+
+/* 3D Extruded region polygons */
+.regionGroup {
+  cursor: pointer;
+  outline: none;
+  transition: transform 200ms var(--ease-out);
+}
+
+.regionElevated {
+  transform: translateY(-5px);
+}
+
+.regionTopFace {
+  transition:
+    stroke 160ms var(--ease-out),
+    stroke-width 160ms var(--ease-out);
+}
+
+.regionGroup:focus-visible .regionTopFace {
+  stroke: var(--brand);
+  stroke-width: 2.6;
+}
+
+/* Active count pills & interactive enclave city pins */
+.markersLayer {
+  user-select: none;
+}
+
+.countBadgeGroup {
+  transition: transform 200ms var(--ease-out);
+}
+
+.countBadgeBg {
+  fill: rgba(17, 20, 24, 0.82);
+  stroke: rgba(255, 255, 255, 0.85);
+  stroke-width: 1.3;
+  transition:
+    fill 160ms var(--ease-out),
+    stroke 160ms var(--ease-out);
+}
+
+.countBadgeBgActive {
+  fill: var(--accent);
+  stroke: #ffffff;
+  stroke-width: 1.6;
+}
+
+.countBadgeText {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  fill: #ffffff;
+  pointer-events: none;
+}
+
+.cityPinGroup {
+  cursor: pointer;
+  transition: transform 200ms var(--ease-out);
+}
+
+.cityCountBg {
+  fill: var(--accent);
+  stroke: #ffffff;
+  stroke-width: 1.6;
+  transition:
+    fill 160ms var(--ease-out),
+    transform 160ms var(--ease-out);
+}
+
+.cityCountBgActive {
+  fill: #111418;
+  stroke: #ffffff;
+  stroke-width: 2;
+}
+
+.cityDotOuter {
+  fill: var(--surface);
+  stroke: var(--text);
+  stroke-width: 1.5;
+  transition:
+    fill 160ms var(--ease-out),
+    stroke 160ms var(--ease-out);
+}
+
+.cityDotResolved {
+  stroke: #1d755f;
+}
+
+.cityDotInner {
+  fill: var(--text);
+}
+
+.cityLabel {
+  font-family: var(--font-main);
+  font-size: 10.5px;
+  font-weight: 700;
+  fill: var(--text);
+  paint-order: stroke;
+  stroke: var(--surface);
+  stroke-width: 3.4px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.92;
+  pointer-events: none;
+  transition:
+    fill 160ms var(--ease-out),
+    opacity 160ms var(--ease-out);
+}
+
+.cityLabelActive {
+  fill: var(--accent);
+  opacity: 1;
+}
+
+/* Floating glass legend pill (top-right on full variant) */
+.legendPill {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.42rem;
+  padding: 0.34rem 0.72rem;
+  border-radius: var(--radius-pill);
+  background-color: var(--header-bg);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-sm);
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--secondary);
+  pointer-events: none;
+  user-select: none;
+}
+
+.legendItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+}
+
+.legendDot {
+  color: var(--border-strong);
+}
+
+.swatchEmpty,
+.swatchLow,
+.swatchHigh {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.swatchEmpty {
+  background-color: var(--map-empty-top);
+  border: 1px solid var(--border-strong);
+}
+
+.swatchLow {
+  background-color: #f5b244;
+}
+
+.swatchHigh {
+  background-color: var(--accent);
+}
+
+/* Floating Glass HUD Card (bottom-left) */
+.hudPill {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  z-index: 2;
+  max-width: calc(100% - 24px);
+  padding: 0.48rem 0.85rem;
+  border-radius: var(--radius-md);
+  background-color: var(--header-bg);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-md);
+  pointer-events: none;
+  transition:
+    opacity 180ms var(--ease-out),
+    transform 180ms var(--ease-out);
+}
+
+.hudVisible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.hudIdle {
+  opacity: 0.9;
+  transform: translateY(0);
+}
+
+.hudHidden {
+  opacity: 0;
+  transform: translateY(4px);
+}
+
+.hudContent {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.85rem;
+}
+
+.hudMain {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+
+.hudName {
+  font-size: 0.83rem;
+  font-weight: 700;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hudMeta {
+  font-size: 0.71rem;
+  color: var(--secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hudActive {
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.hudResolved {
+  font-weight: 700;
+  color: var(--brand);
+}
+
+.hudCue {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--brand);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.hudHint {
+  font-size: 0.74rem;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+@media (max-width: 600px) {
+  .legendPill {
+    top: 8px;
+    right: 8px;
+    padding: 0.26rem 0.56rem;
+    font-size: 0.66rem;
+    gap: 0.3rem;
+  }
+
+  .hudPill {
+    left: 8px;
+    bottom: 8px;
+    max-width: calc(100% - 16px);
+    padding: 0.38rem 0.66rem;
+  }
+
+  .cityLabel {
+    font-size: 11px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .regionGroup,
+  .regionTopFace,
+  .countBadgeGroup,
+  .countBadgeBg,
+  .cityPinGroup,
+  .cityCountBg,
+  .cityDotOuter,
+  .cityLabel,
+  .hudPill {
+    transition: none;
+  }
+}

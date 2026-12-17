@@ -1,0 +1,858 @@
+import type { CategorySlug, ReportStatus } from './constants';
+
+export type Locale = 'id' | 'en';
+
+export const DEFAULT_LOCALE: Locale = 'id';
+export const LOCALE_STORAGE_KEY = 'kfj-lang';
+
+export function isLocale(value: unknown): value is Locale {
+  return value === 'id' || value === 'en';
+}
+
+export interface Dictionary {
+  appName: string;
+  appTagline: string;
+  scopeBadge: string;
+  nav: {
+    home: string;
+    map: string;
+    stats: string;
+    report: string;
+    moderation: string;
+    rules: string;
+    settings: string;
+    searchPlaceholder: string;
+    createReportCta: string;
+    myRegions: string;
+    allRegions: string;
+    categories: string;
+    filterRegionsPlaceholder: string;
+    noPinnedRegions: string;
+    pinRegion: string;
+    unpinRegion: string;
+    openMenu: string;
+    closeMenu: string;
+  };
+  theme: {
+    light: string;
+    dark: string;
+    switchToDark: string;
+    switchToLight: string;
+  };
+  auth: {
+    signIn: string;
+    signOut: string;
+    guestMode: string;
+    dummyBadge: string;
+    dummyTitle: string;
+    dummySubtitle: string;
+    googleButton: string;
+    googlePendingNote: string;
+    activeLabel: string;
+    chooseLabel: string;
+    loginRequiredVote: string;
+    loginRequiredComment: string;
+    loginRequiredReport: string;
+    openSettings: string;
+  };
+  feed: {
+    sortTrending: string;
+    sortNewest: string;
+    sortSupported: string;
+    statusAll: string;
+    statusActive: string;
+    densityCard: string;
+    densityCompact: string;
+    includeSeed: string;
+    hideSeed: string;
+    seedBadge: string;
+    upvoteLabel: string;
+    upvotedLabel: string;
+    downvoteLabel: string;
+    downvotedLabel: string;
+    commentsUnit: string;
+    share: string;
+    shareCopied: string;
+    shareTitle: string;
+    shareWhatsApp: string;
+    shareX: string;
+    shareFacebook: string;
+    shareTelegram: string;
+    shareCopyLink: string;
+    shareNative: string;
+    joinRegion: string;
+    joinedRegion: string;
+    communityHighlights: string;
+    recentPosts: string;
+    clearRecent: string;
+    flagContent: string;
+    emptyTitle: string;
+    emptyDescription: string;
+    resetFilters: string;
+    collectiveSupport: (n: number) => string;
+    loadMore: string;
+    allLoaded: string;
+    resultsCount: (n: number) => string;
+    offlineBanner: string;
+  };
+  status: Record<ReportStatus, string>;
+  statusHonestNote: string;
+  categories: Record<CategorySlug, string>;
+  reportForm: {
+    pageTitle: string;
+    pageSubtitle: string;
+    privacyTitle: string;
+    privacyBody: string;
+    draftRecovered: string;
+    draftSaved: string;
+    discardDraft: string;
+    duplicateTitle: string;
+    duplicateHint: string;
+    duplicateAction: string;
+    fieldTitle: string;
+    fieldTitlePlaceholder: string;
+    fieldRegion: string;
+    fieldCategory: string;
+    fieldDistrict: string;
+    fieldDistrictPlaceholder: string;
+    fieldLocation: string;
+    fieldLocationPlaceholder: string;
+    fieldLocationHint: string;
+    fieldBody: string;
+    fieldBodyPlaceholder: string;
+    fieldPhotos: string;
+    fieldPhotosHint: string;
+    uploadingPhoto: string;
+    removePhoto: string;
+    submitButton: string;
+    submittingButton: string;
+    mustSignInHint: string;
+  };
+  detail: {
+    backToFeed: string;
+    statusTimeline: string;
+    beforeAfterTitle: string;
+    beforePhoto: string;
+    afterPhoto: string;
+    additionalPhotos: string;
+    commentsTitle: string;
+    commentPlaceholder: string;
+    replyPlaceholder: string;
+    replyButton: string;
+    sendComment: string;
+    collapseThread: string;
+    expandThread: string;
+    noComments: string;
+    flagTitle: string;
+    flagPlaceholder: string;
+    flagSubmit: string;
+    modQuickBox: string;
+  };
+  map: {
+    pageTitle: string;
+    pageSubtitle: string;
+    miniTitle: string;
+    viewFullMap: string;
+    noDataLabel: string;
+    activeReports: string;
+    totalReports: string;
+    resolutionLabel: string;
+    dominantCategory: string;
+    clickToFilter: string;
+    rankingTitle: string;
+    rankingHint: string;
+    legendLow: string;
+    legendHigh: string;
+    legendEmpty: string;
+    includeSeedToggle: string;
+  };
+  search: {
+    recentTitle: string;
+    popularTitle: string;
+    regionsGroup: string;
+    categoriesGroup: string;
+    reportsGroup: string;
+    noResults: string;
+    searchInRegion: string;
+    clearHistory: string;
+    viewAllResults: string;
+  };
+  rating: {
+    title: string;
+    subtitle: string;
+    yourRating: string;
+    submitHint: string;
+    savedToast: string;
+    loginRequired: string;
+    noRatingsYet: string;
+    smallSample: string;
+    includesSeedNote: string;
+    votesCount: (n: number) => string;
+    starLabel: (n: number) => string;
+  };
+  stats: {
+    pageTitle: string;
+    pageSubtitle: string;
+    biasNoticeTitle: string;
+    biasNoticeBody: string;
+    realDataOnlyNote: string;
+    kpiTotal: string;
+    kpiActive: string;
+    kpiResolved: string;
+    kpiRate: string;
+    rankingRegions: string;
+    categoryDistribution: string;
+    trend30d: string;
+    trendHint: string;
+    medianDays: string;
+    notEnoughData: string;
+    smallSampleNote: string;
+    noRealReportsYet: string;
+    noRealReportsCta: string;
+    previewSeedToggle: string;
+    previewSeedActive: string;
+    statusBreakdown: string;
+    ratingCol: string;
+    avgRatingKpi: string;
+  };
+  moderation: {
+    pageTitle: string;
+    pageSubtitle: string;
+    accessDeniedTitle: string;
+    accessDeniedBody: string;
+    tabQueue: string;
+    tabFlags: string;
+    tabHidden: string;
+    changeStatus: string;
+    proofPhotoRequired: string;
+    noteLabel: string;
+    saveStatus: string;
+    hideReasonPrompt: string;
+    dismissFlag: string;
+    markReviewed: string;
+  };
+  settings: {
+    pageTitle: string;
+    pageSubtitle: string;
+    accountSection: string;
+    googleSectionTitle: string;
+    googleSectionDesc: string;
+    googleStatusReady: string;
+    dummySectionTitle: string;
+    dummySectionDesc: string;
+    appearanceSection: string;
+    languageLabel: string;
+    themeLabel: string;
+    densityLabel: string;
+    seedVisibilityLabel: string;
+    homeRegionLabel: string;
+    pinnedRegionsTitle: string;
+    savedToast: string;
+  };
+  rules: {
+    pageTitle: string;
+    pageSubtitle: string;
+    sidebarTitle: string;
+    items: readonly { title: string; body: string }[];
+  };
+  errors: {
+    genericTitle: string;
+    genericBody: string;
+    retry: string;
+  };
+}
+
+export const DICTIONARIES: Record<Locale, Dictionary> = {
+  id: {
+    appName: 'Komplain Jabar',
+    appTagline: 'Laporan Fasilitas Publik Jawa Barat',
+    scopeBadge: '27 Kab/Kota',
+    nav: {
+      home: 'Beranda',
+      map: 'Peta 3D',
+      stats: 'Statistik',
+      report: 'Lapor',
+      moderation: 'Moderasi',
+      rules: 'Aturan',
+      settings: 'Pengaturan',
+      searchPlaceholder: 'Cari laporan...',
+      createReportCta: 'Lapor',
+      myRegions: 'Wilayah Saya',
+      allRegions: '27 Kab/Kota Jabar',
+      categories: 'Kategori',
+      filterRegionsPlaceholder: 'Cari daerah...',
+      noPinnedRegions: 'Belum ada wilayah dipantau.',
+      pinRegion: 'Pantau wilayah',
+      unpinRegion: 'Hapus pantauan',
+      openMenu: 'Buka menu',
+      closeMenu: 'Tutup menu',
+    },
+    theme: {
+      light: 'Terang',
+      dark: 'Gelap',
+      switchToDark: 'Tema gelap',
+      switchToLight: 'Tema terang',
+    },
+    auth: {
+      signIn: 'Masuk',
+      signOut: 'Keluar',
+      guestMode: 'Tamu',
+      dummyBadge: 'Akun demo',
+      dummyTitle: 'Masuk',
+      dummySubtitle: 'Pilih akun demo untuk mencoba peran warga atau moderator.',
+      googleButton: 'Lanjutkan dengan Google',
+      googlePendingNote: 'Segera',
+      activeLabel: 'Aktif',
+      chooseLabel: 'Pilih',
+      loginRequiredVote: 'Masuk untuk menguatkan laporan.',
+      loginRequiredComment: 'Masuk untuk berkomentar.',
+      loginRequiredReport: 'Masuk untuk membuat laporan.',
+      openSettings: 'Pengaturan',
+    },
+    feed: {
+      sortTrending: 'Trending',
+      sortNewest: 'Terbaru',
+      sortSupported: 'Terbanyak',
+      statusAll: 'Semua',
+      statusActive: 'Aktif',
+      densityCard: 'Kartu',
+      densityCompact: 'Ringkas',
+      includeSeed: 'Tampilkan contoh',
+      hideSeed: 'Sembunyikan contoh',
+      seedBadge: 'Contoh',
+      upvoteLabel: 'Kuatkan',
+      upvotedLabel: 'Dikuatkan',
+      downvoteLabel: 'Turunkan',
+      downvotedLabel: 'Diturunkan',
+      commentsUnit: 'komentar',
+      share: 'Bagikan',
+      shareCopied: 'Tautan disalin.',
+      shareTitle: 'Bagikan laporan',
+      shareWhatsApp: 'WhatsApp',
+      shareX: 'X (Twitter)',
+      shareFacebook: 'Facebook',
+      shareTelegram: 'Telegram',
+      shareCopyLink: 'Salin tautan',
+      shareNative: 'Bagikan lainnya',
+      joinRegion: 'Ikuti Wilayah',
+      joinedRegion: 'Mengikuti',
+      communityHighlights: 'Sorotan Komunitas',
+      recentPosts: 'Terakhir Dilihat',
+      clearRecent: 'Bersihkan',
+      flagContent: 'Laporkan',
+      emptyTitle: 'Belum ada laporan',
+      emptyDescription: 'Ubah filter atau buat laporan pertama di daerah ini.',
+      resetFilters: 'Reset filter',
+      collectiveSupport: (n) => (n === 0 ? 'Belum ada dukungan' : `${n} warga ikut menguatkan`),
+      loadMore: 'Muat lagi',
+      allLoaded: 'Semua laporan ditampilkan.',
+      resultsCount: (n) => `${n} laporan`,
+      offlineBanner: 'Koneksi terputus. Menunggu tersambung kembali.',
+    },
+    status: {
+      baru: 'Baru',
+      terverifikasi: 'Terverifikasi',
+      ditangani: 'Ditangani',
+      selesai: 'Selesai',
+      disembunyikan: 'Disembunyikan',
+    },
+    statusHonestNote:
+      'Status "Selesai" berdasarkan bukti foto warga/moderator, bukan konfirmasi resmi instansi.',
+    categories: {
+      'jalan-trotoar': 'Jalan & Trotoar',
+      'lampu-jalan': 'Lampu Jalan',
+      'drainase-banjir': 'Drainase & Banjir',
+      sampah: 'Sampah',
+      'air-bersih': 'Air Bersih',
+      transportasi: 'Transportasi',
+      'ruang-publik': 'Ruang Publik',
+      'layanan-publik': 'Sekolah & Kesehatan',
+      lainnya: 'Lainnya',
+    },
+    reportForm: {
+      pageTitle: 'Buat Laporan',
+      pageSubtitle: 'Laporkan kerusakan fasilitas publik di 27 kab/kota Jawa Barat.',
+      privacyTitle: 'Privasi',
+      privacyBody:
+        'Hindari alamat persis, nomor HP, atau data pribadi. Metadata lokasi foto (EXIF) dihapus otomatis.',
+      draftRecovered: 'Draft sebelumnya dipulihkan.',
+      draftSaved: 'Draft tersimpan',
+      discardDraft: 'Hapus draft',
+      duplicateTitle: 'Laporan serupa ditemukan',
+      duplicateHint: 'Kuatkan laporan yang sudah ada jika masalahnya sama:',
+      duplicateAction: 'Lihat',
+      fieldTitle: 'Judul',
+      fieldTitlePlaceholder: 'Contoh: Jalan berlubang di jalur lambat persimpangan',
+      fieldRegion: 'Kabupaten / Kota',
+      fieldCategory: 'Kategori',
+      fieldDistrict: 'Kecamatan (opsional)',
+      fieldDistrictPlaceholder: 'Contoh: Buahbatu',
+      fieldLocation: 'Patokan lokasi (opsional)',
+      fieldLocationPlaceholder: 'Contoh: Dekat halte arteri selatan',
+      fieldLocationHint: 'Gunakan patokan umum, bukan alamat rumah.',
+      fieldBody: 'Deskripsi',
+      fieldBodyPlaceholder: 'Jelaskan kondisi kerusakan dan dampaknya bagi warga...',
+      fieldPhotos: 'Foto bukti (opsional, maks. 3)',
+      fieldPhotosHint: 'JPEG/PNG/WebP maks. 5 MB. EXIF/GPS dihapus otomatis.',
+      uploadingPhoto: 'Mengunggah...',
+      removePhoto: 'Hapus',
+      submitButton: 'Kirim Laporan',
+      submittingButton: 'Mengirim...',
+      mustSignInHint: 'Masuk terlebih dahulu untuk mengirim laporan.',
+    },
+    detail: {
+      backToFeed: 'Beranda',
+      statusTimeline: 'Riwayat Status',
+      beforeAfterTitle: 'Foto Sebelum & Sesudah',
+      beforePhoto: 'Sebelum',
+      afterPhoto: 'Sesudah',
+      additionalPhotos: 'Foto Lainnya',
+      commentsTitle: 'Diskusi',
+      commentPlaceholder: 'Tulis kondisi terkini di lapangan...',
+      replyPlaceholder: 'Tulis balasan...',
+      replyButton: 'Balas',
+      sendComment: 'Kirim',
+      collapseThread: 'Lipat',
+      expandThread: 'Buka',
+      noComments: 'Belum ada komentar.',
+      flagTitle: 'Laporkan Konten',
+      flagPlaceholder: 'Alasan (spam, data pribadi, bukan fasilitas publik)...',
+      flagSubmit: 'Kirim',
+      modQuickBox: 'Aksi Moderator',
+    },
+    map: {
+      pageTitle: 'Peta 3D Jawa Barat',
+      pageSubtitle:
+        'Tinggi menunjukkan laporan aktif, warna menunjukkan urgensi, dan daerah kosong tampil netral.',
+      miniTitle: 'Peta 3D Jabar',
+      viewFullMap: 'Buka',
+      noDataLabel: 'Belum ada data',
+      activeReports: 'Aktif',
+      totalReports: 'Total',
+      resolutionLabel: 'Selesai',
+      dominantCategory: 'Dominan',
+      clickToFilter: 'Klik daerah untuk lihat feed',
+      rankingTitle: 'Peringkat 27 Kab/Kota',
+      rankingHint: 'Pilih daerah untuk menyaring laporan.',
+      legendLow: 'Rendah',
+      legendHigh: 'Tinggi',
+      legendEmpty: 'Belum ada data',
+      includeSeedToggle: 'Sertakan contoh',
+    },
+    search: {
+      recentTitle: 'Pencarian Terakhir',
+      popularTitle: 'Pencarian Populer',
+      regionsGroup: 'Kabupaten / Kota',
+      categoriesGroup: 'Kategori',
+      reportsGroup: 'Laporan',
+      noResults: 'Tidak ada hasil yang cocok.',
+      searchInRegion: 'Cari di wilayah ini',
+      clearHistory: 'Hapus riwayat',
+      viewAllResults: 'Lihat semua hasil',
+    },
+    rating: {
+      title: 'Rating Fasilitas Warga',
+      subtitle: 'Penilaian warga terhadap kondisi fasilitas publik di wilayah ini.',
+      yourRating: 'Rating Anda',
+      submitHint: 'Pilih 1–5 bintang untuk memberi penilaian.',
+      savedToast: 'Rating wilayah tersimpan.',
+      loginRequired: 'Masuk terlebih dahulu untuk memberi rating wilayah.',
+      noRatingsYet: 'Belum ada penilaian warga.',
+      smallSample: 'Sampel masih kecil (< 5 penilaian).',
+      includesSeedNote: 'Menyertakan data contoh untuk pratinjau.',
+      votesCount: (n) => `${n} penilaian`,
+      starLabel: (n) => `${n} bintang`,
+    },
+    stats: {
+      pageTitle: 'Statistik Jawa Barat',
+      pageSubtitle:
+        'Dihitung langsung dari laporan warga nyata. Data contoh dan tersembunyi tidak dihitung.',
+      biasNoticeTitle: 'Catatan data',
+      biasNoticeBody:
+        'Angka mencerminkan laporan di platform, bukan sensus seluruh Jawa Barat. Nol laporan tidak berarti tanpa kerusakan.',
+      realDataOnlyNote: 'Data warga nyata',
+      kpiTotal: 'Total laporan',
+      kpiActive: 'Aktif',
+      kpiResolved: 'Selesai',
+      kpiRate: 'Rasio selesai',
+      rankingRegions: '27 Kabupaten/Kota',
+      categoryDistribution: 'Kategori Fasilitas',
+      trend30d: 'Tren 30 Hari',
+      trendHint: 'Laporan warga nyata 30 hari terakhir.',
+      medianDays: 'Median selesai',
+      notEnoughData: 'Belum cukup',
+      smallSampleNote: 'Sampel < 5 ditampilkan sebagai rasio mentah.',
+      noRealReportsYet: 'Belum ada laporan warga nyata.',
+      noRealReportsCta: 'Buat Laporan',
+      previewSeedToggle: 'Pratinjau dengan data contoh',
+      previewSeedActive: 'Menampilkan data contoh (bukan statistik resmi)',
+      statusBreakdown: 'Sebaran Status',
+      ratingCol: 'Rating',
+      avgRatingKpi: 'Rata-rata rating',
+    },
+    moderation: {
+      pageTitle: 'Moderasi',
+      pageSubtitle: 'Perbarui status, verifikasi bukti selesai, dan tinjau aduan konten.',
+      accessDeniedTitle: 'Khusus Moderator',
+      accessDeniedBody: 'Ganti ke akun Moderator untuk membuka panel ini.',
+      tabQueue: 'Laporan',
+      tabFlags: 'Aduan',
+      tabHidden: 'Tersembunyi',
+      changeStatus: 'Ubah status',
+      proofPhotoRequired: 'Wajib unggah foto sesudah untuk status Selesai.',
+      noteLabel: 'Catatan',
+      saveStatus: 'Simpan',
+      hideReasonPrompt: 'Alasan penyembunyian',
+      dismissFlag: 'Abaikan',
+      markReviewed: 'Selesai ditinjau',
+    },
+    settings: {
+      pageTitle: 'Pengaturan',
+      pageSubtitle: 'Kelola akun, tampilan, bahasa, dan wilayah pantauan.',
+      accountSection: 'Akun',
+      googleSectionTitle: 'Masuk dengan Google',
+      googleSectionDesc: 'Masuk cepat tanpa kata sandi dengan akun Google.',
+      googleStatusReady: 'Segera hadir',
+      dummySectionTitle: 'Akun demo',
+      dummySectionDesc: 'Pilih peran warga atau moderator untuk mencoba fitur.',
+      appearanceSection: 'Tampilan & Bahasa',
+      languageLabel: 'Bahasa',
+      themeLabel: 'Tema',
+      densityLabel: 'Tampilan Feed',
+      seedVisibilityLabel: 'Tampilkan laporan contoh di feed',
+      homeRegionLabel: 'Daerah utama',
+      pinnedRegionsTitle: 'Wilayah Dipantau',
+      savedToast: 'Pengaturan tersimpan.',
+    },
+    rules: {
+      pageTitle: 'Aturan & Privasi',
+      pageSubtitle: 'Panduan ringkas agar forum tetap jujur, aman, dan bermanfaat.',
+      sidebarTitle: 'Aturan',
+      items: [
+        {
+          title: '1. Khusus Fasilitas Publik Jawa Barat',
+          body: 'Laporkan infrastruktur dan layanan umum di 27 kabupaten/kota Jawa Barat.',
+        },
+        {
+          title: '2. Tanpa Data Pribadi',
+          body: 'Jangan unggah KTP, nomor HP, alamat rumah persis, atau wajah/plat nomor tanpa sensor.',
+        },
+        {
+          title: '3. Hapus EXIF Otomatis',
+          body: 'Metadata EXIF/GPS foto dihapus otomatis di server sebelum disimpan.',
+        },
+        {
+          title: '4. Status Selesai Berbukti',
+          body: 'Status Selesai wajib disertai foto sesudah dan merupakan klaim komunitas/moderator, bukan instansi resmi.',
+        },
+        {
+          title: '5. Kuatkan, Bukan Duplikat',
+          body: 'Gunakan tombol Kuatkan jika masalah yang sama sudah dilaporkan warga lain.',
+        },
+      ],
+    },
+    errors: {
+      genericTitle: 'Terjadi kendala sementara',
+      genericBody: 'Bagian lain tetap dapat digunakan. Coba muat ulang bagian ini.',
+      retry: 'Coba lagi',
+    },
+  },
+  en: {
+    appName: 'Komplain Jabar',
+    appTagline: 'West Java Public Facility Forum',
+    scopeBadge: '27 Regions',
+    nav: {
+      home: 'Home',
+      map: '3D Map',
+      stats: 'Statistics',
+      report: 'Report',
+      moderation: 'Moderation',
+      rules: 'Rules',
+      settings: 'Settings',
+      searchPlaceholder: 'Search reports...',
+      createReportCta: 'Report',
+      myRegions: 'My Regions',
+      allRegions: '27 West Java Regions',
+      categories: 'Categories',
+      filterRegionsPlaceholder: 'Filter regions...',
+      noPinnedRegions: 'No pinned regions yet.',
+      pinRegion: 'Pin region',
+      unpinRegion: 'Unpin region',
+      openMenu: 'Open menu',
+      closeMenu: 'Close menu',
+    },
+    theme: {
+      light: 'Light',
+      dark: 'Dark',
+      switchToDark: 'Dark theme',
+      switchToLight: 'Light theme',
+    },
+    auth: {
+      signIn: 'Sign in',
+      signOut: 'Sign out',
+      guestMode: 'Guest',
+      dummyBadge: 'Demo accounts',
+      dummyTitle: 'Sign in',
+      dummySubtitle: 'Pick a demo account to try citizen or moderator flows.',
+      googleButton: 'Continue with Google',
+      googlePendingNote: 'Soon',
+      activeLabel: 'Active',
+      chooseLabel: 'Use',
+      loginRequiredVote: 'Sign in to endorse reports.',
+      loginRequiredComment: 'Sign in to comment.',
+      loginRequiredReport: 'Sign in to create a report.',
+      openSettings: 'Settings',
+    },
+    feed: {
+      sortTrending: 'Trending',
+      sortNewest: 'Newest',
+      sortSupported: 'Top',
+      statusAll: 'All',
+      statusActive: 'Active',
+      densityCard: 'Card',
+      densityCompact: 'Compact',
+      includeSeed: 'Show examples',
+      hideSeed: 'Hide examples',
+      seedBadge: 'Example',
+      upvoteLabel: 'Endorse',
+      upvotedLabel: 'Endorsed',
+      downvoteLabel: 'Downvote',
+      downvotedLabel: 'Downvoted',
+      commentsUnit: 'comments',
+      share: 'Share',
+      shareCopied: 'Link copied.',
+      shareTitle: 'Share report',
+      shareWhatsApp: 'WhatsApp',
+      shareX: 'X (Twitter)',
+      shareFacebook: 'Facebook',
+      shareTelegram: 'Telegram',
+      shareCopyLink: 'Copy link',
+      shareNative: 'More options',
+      joinRegion: 'Join Region',
+      joinedRegion: 'Joined',
+      communityHighlights: 'Community Highlights',
+      recentPosts: 'Recent Posts',
+      clearRecent: 'Clear',
+      flagContent: 'Flag',
+      emptyTitle: 'No reports yet',
+      emptyDescription: 'Adjust filters or submit the first report for this region.',
+      resetFilters: 'Reset filters',
+      collectiveSupport: (n) => (n === 0 ? 'No endorsements yet' : `${n} citizens endorsed`),
+      loadMore: 'Load more',
+      allLoaded: 'All reports loaded.',
+      resultsCount: (n) => `${n} reports`,
+      offlineBanner: 'You are offline. Waiting to reconnect.',
+    },
+    status: {
+      baru: 'New',
+      terverifikasi: 'Verified',
+      ditangani: 'In Progress',
+      selesai: 'Resolved',
+      disembunyikan: 'Hidden',
+    },
+    statusHonestNote:
+      '"Resolved" is backed by community/moderator photo proof, not an official agency statement.',
+    categories: {
+      'jalan-trotoar': 'Roads & Sidewalks',
+      'lampu-jalan': 'Street Lighting',
+      'drainase-banjir': 'Drainage & Floods',
+      sampah: 'Waste',
+      'air-bersih': 'Clean Water',
+      transportasi: 'Transport',
+      'ruang-publik': 'Public Spaces',
+      'layanan-publik': 'Schools & Clinics',
+      lainnya: 'Other',
+    },
+    reportForm: {
+      pageTitle: 'New Report',
+      pageSubtitle: 'Report public facility issues across West Java’s 27 regions.',
+      privacyTitle: 'Privacy',
+      privacyBody:
+        'Avoid exact addresses, phone numbers, or personal data. Photo location metadata (EXIF) is stripped automatically.',
+      draftRecovered: 'Previous draft restored.',
+      draftSaved: 'Draft saved',
+      discardDraft: 'Discard',
+      duplicateTitle: 'Similar reports found',
+      duplicateHint: 'Endorse an existing report if it is the same issue:',
+      duplicateAction: 'View',
+      fieldTitle: 'Title',
+      fieldTitlePlaceholder: 'Example: Deep pothole at the main intersection slow lane',
+      fieldRegion: 'Regency / City',
+      fieldCategory: 'Category',
+      fieldDistrict: 'District (optional)',
+      fieldDistrictPlaceholder: 'Example: Buahbatu',
+      fieldLocation: 'Landmark (optional)',
+      fieldLocationPlaceholder: 'Example: Near south arterial bus stop',
+      fieldLocationHint: 'Use a public landmark, not a private address.',
+      fieldBody: 'Description',
+      fieldBodyPlaceholder: 'Describe the issue and how it affects nearby residents...',
+      fieldPhotos: 'Photos (optional, max 3)',
+      fieldPhotosHint: 'JPEG/PNG/WebP up to 5 MB. EXIF/GPS stripped automatically.',
+      uploadingPhoto: 'Uploading...',
+      removePhoto: 'Remove',
+      submitButton: 'Publish Report',
+      submittingButton: 'Publishing...',
+      mustSignInHint: 'Sign in first to publish a report.',
+    },
+    detail: {
+      backToFeed: 'Home',
+      statusTimeline: 'Status History',
+      beforeAfterTitle: 'Before & After Proof',
+      beforePhoto: 'Before',
+      afterPhoto: 'After',
+      additionalPhotos: 'More Photos',
+      commentsTitle: 'Discussion',
+      commentPlaceholder: 'Share an on-site update...',
+      replyPlaceholder: 'Write a reply...',
+      replyButton: 'Reply',
+      sendComment: 'Post',
+      collapseThread: 'Collapse',
+      expandThread: 'Expand',
+      noComments: 'No comments yet.',
+      flagTitle: 'Flag Content',
+      flagPlaceholder: 'Reason (spam, personal data, off-topic)...',
+      flagSubmit: 'Submit',
+      modQuickBox: 'Moderator Actions',
+    },
+    map: {
+      pageTitle: 'West Java 3D Map',
+      pageSubtitle:
+        'Height shows active reports, color shows urgency, and empty regions stay neutral.',
+      miniTitle: 'West Java 3D Map',
+      viewFullMap: 'Open',
+      noDataLabel: 'No data yet',
+      activeReports: 'Active',
+      totalReports: 'Total',
+      resolutionLabel: 'Resolved',
+      dominantCategory: 'Top issue',
+      clickToFilter: 'Click a region to filter feed',
+      rankingTitle: '27 Regions Ranking',
+      rankingHint: 'Select a region to filter reports.',
+      legendLow: 'Low',
+      legendHigh: 'High',
+      legendEmpty: 'No data',
+      includeSeedToggle: 'Include examples',
+    },
+    search: {
+      recentTitle: 'Recent Searches',
+      popularTitle: 'Popular Searches',
+      regionsGroup: 'Regencies & Cities',
+      categoriesGroup: 'Categories',
+      reportsGroup: 'Reports',
+      noResults: 'No matching results found.',
+      searchInRegion: 'Search in this region',
+      clearHistory: 'Clear history',
+      viewAllResults: 'View all results',
+    },
+    rating: {
+      title: 'Citizen Facility Rating',
+      subtitle: 'Citizen ratings of public facility quality in this region.',
+      yourRating: 'Your Rating',
+      submitHint: 'Select 1–5 stars to rate this region.',
+      savedToast: 'Region rating saved.',
+      loginRequired: 'Sign in first to rate this region.',
+      noRatingsYet: 'No citizen ratings yet.',
+      smallSample: 'Small sample (< 5 ratings).',
+      includesSeedNote: 'Includes example data for preview.',
+      votesCount: (n) => `${n} ${n === 1 ? 'rating' : 'ratings'}`,
+      starLabel: (n) => `${n} ${n === 1 ? 'star' : 'stars'}`,
+    },
+    stats: {
+      pageTitle: 'West Java Statistics',
+      pageSubtitle:
+        'Computed live from real citizen reports. Examples and hidden posts are excluded.',
+      biasNoticeTitle: 'Data note',
+      biasNoticeBody:
+        'Figures reflect submitted reports, not a full provincial census. Zero reports does not mean zero issues.',
+      realDataOnlyNote: 'Real citizen data',
+      kpiTotal: 'Total reports',
+      kpiActive: 'Active',
+      kpiResolved: 'Resolved',
+      kpiRate: 'Resolution rate',
+      rankingRegions: '27 Regencies & Cities',
+      categoryDistribution: 'Facility Categories',
+      trend30d: '30-Day Trend',
+      trendHint: 'Real citizen reports over the last 30 days.',
+      medianDays: 'Median resolution',
+      notEnoughData: 'Not enough data',
+      smallSampleNote: 'Samples < 5 are shown as raw ratios.',
+      noRealReportsYet: 'No real citizen reports yet.',
+      noRealReportsCta: 'New Report',
+      previewSeedToggle: 'Preview with example data',
+      previewSeedActive: 'Showing example data (not official stats)',
+      statusBreakdown: 'Status Breakdown',
+      ratingCol: 'Rating',
+      avgRatingKpi: 'Avg rating',
+    },
+    moderation: {
+      pageTitle: 'Moderation',
+      pageSubtitle: 'Update statuses, verify resolution photos, and review flags.',
+      accessDeniedTitle: 'Moderator Only',
+      accessDeniedBody: 'Switch to a Moderator account to access this panel.',
+      tabQueue: 'Reports',
+      tabFlags: 'Flags',
+      tabHidden: 'Hidden',
+      changeStatus: 'Change status',
+      proofPhotoRequired: 'After-photo proof is required for Resolved status.',
+      noteLabel: 'Note',
+      saveStatus: 'Save',
+      hideReasonPrompt: 'Reason for hiding',
+      dismissFlag: 'Dismiss',
+      markReviewed: 'Mark reviewed',
+    },
+    settings: {
+      pageTitle: 'Settings',
+      pageSubtitle: 'Manage your account, appearance, language, and pinned regions.',
+      accountSection: 'Account',
+      googleSectionTitle: 'Sign in with Google',
+      googleSectionDesc: 'Fast, passwordless sign-in with your Google account.',
+      googleStatusReady: 'Coming soon',
+      dummySectionTitle: 'Demo accounts',
+      dummySectionDesc: 'Switch between citizen and moderator roles to try features.',
+      appearanceSection: 'Appearance & Language',
+      languageLabel: 'Language',
+      themeLabel: 'Theme',
+      densityLabel: 'Feed Density',
+      seedVisibilityLabel: 'Show example reports in feed',
+      homeRegionLabel: 'Home region',
+      pinnedRegionsTitle: 'Pinned Regions',
+      savedToast: 'Settings saved.',
+    },
+    rules: {
+      pageTitle: 'Rules & Privacy',
+      pageSubtitle: 'Simple guidelines keeping the forum honest, safe, and useful.',
+      sidebarTitle: 'Rules',
+      items: [
+        {
+          title: '1. West Java Public Facilities Only',
+          body: 'Report public infrastructure across West Java’s 27 regencies and cities.',
+        },
+        {
+          title: '2. Zero Personal Data',
+          body: 'Never share ID numbers, phone numbers, exact home addresses, or unblurred faces/plates.',
+        },
+        {
+          title: '3. Automatic EXIF Removal',
+          body: 'Photo EXIF/GPS metadata is automatically stripped on the server.',
+        },
+        {
+          title: '4. Proof-Backed Resolved Status',
+          body: 'Resolved requires after-photo proof and reflects a community/moderator claim, not an official agency statement.',
+        },
+        {
+          title: '5. Endorse Instead of Duplicating',
+          body: 'Endorse an existing report when neighbors have already reported the same issue.',
+        },
+      ],
+    },
+    errors: {
+      genericTitle: 'Something went wrong',
+      genericBody: 'Other parts of the page still work. Try reloading this section.',
+      retry: 'Retry',
+    },
+  },
+};
+
+export function getDictionary(locale: Locale): Dictionary {
+  return DICTIONARIES[locale];
+}

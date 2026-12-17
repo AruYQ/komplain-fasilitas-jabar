@@ -1,0 +1,89 @@
+import { cookies } from 'next/headers';
+import { getWebsiteUserById } from './auth-users-store';
+import { DUMMY_AUTH_COOKIE_NAME, findDummyPersonaById } from './dummy-personas-utils';
+import { AUTH_SESSION_COOKIE_NAME, verifySessionToken } from './security/auth-crypto';
+import { isSupabaseConfigured } from './supabase/config';
+import { createSupabaseServerClient } from './supabase/server';
+import type { UserRole } from './supabase/types';
+
+export interface ActiveSession {
+  userId: string;
+  username: string;
+  displayName: string;
+  role: UserRole;
+  mode: 'supabase' | 'website' | 'google' | 'dummy';
+}
+
+export function isDemoAuthDisabled(): boolean {
+  return (
+    process.env.DISABLE_DEMO_AUTH === 'true' ||
+    process.env.NEXT_PUBLIC_DISABLE_DEMO_PERSONAS === 'true'
+  );
+}
+
+/**
+ * Resolves and verifies the current session on the server for EVERY page & API call.
+ * 1. Supabase Auth JWT + live `profiles.role` (when Supabase is configured)
+ * 2. HMAC-SHA256 `kfj-auth-session` cookie + live role lookup from user store (demotions/locks take effect immediately)
+ * 3. Optional demo switcher cookie (`kfj-dummy-user-id`) unless disabled via env
+ */
+export async function getServerSession(): Promise<ActiveSession | null> {
+  if (isSupabaseConfigured()) {
+    const supabase = await createSupabaseServerClient();
+    if (supabase) {
+      const {
+        data: { user },
+        error,
+      } = await supabase.auth.getUser();
+      if (!error && user) {
+        const { data: profile } = await supabase
+          .from('profiles')
+          .select('username, display_name, role')
+          .eq('id', user.id)
+          .maybeSingle();
+
+        return {
+          userId: user.id,
+          username: profile?.username ?? user.email ?? 'warga',
+          displayName: profile?.display_name ?? 'Warga Jabar',
+          role: (profile?.role as UserRole | undefined) ?? 'user',
+          mode: 'supabase',
+        };
+      }
+    }
+  }
+
+  const cookieStore = await cookies();
+  const signedToken = cookieStore.get(AUTH_SESSION_COOKIE_NAME)?.value;
+  const verified = await verifySessionToken(signedToken);
+  if (verified) {
+    // Re-check live user store so role promotions/demotions take effect immediately per page/request
+    const liveUser = await getWebsiteUserById(verified.userId);
+    if (!liveUser) {
+      return null;
+    }
+    return {
+      userId: liveUser.id,
+      username: liveUser.username,
+      displayName: liveUser.displayName,
+      role: liveUser.role,
+      mode: verified.provider,
+    };
+  }
+
+  if (isDemoAuthDisabled()) {
+    return null;
+  }
+
+  const dummyId = cookieStore.get(DUMMY_AUTH_COOKIE_NAME)?.value;
+  const persona = findDummyPersonaById(dummyId);
+  if (!persona) return null;
+
+  return {
+    userId: persona.id,
+    username: persona.username,
+    displayName: persona.displayName,
+    role: persona.role,
+    mode: 'dummy',
+  };
+}

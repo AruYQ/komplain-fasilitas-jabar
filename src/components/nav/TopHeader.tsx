@@ -1,0 +1,1182 @@
+'use client';
+
+import Link from 'next/link';
+import { usePathname, useRouter } from 'next/navigation';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import type { SearchResultsPayload } from '@/features/reports/types';
+import { WEST_JAVA_REGIONS, type RegionOption } from '@/lib/constants';
+import { signOutEverywhere, useDummyUser } from '@/lib/dummy-auth';
+import { isModeratorRole } from '@/lib/dummy-personas-utils';
+import { useI18n } from '@/lib/preferences-store';
+import { applyTheme, useTheme } from '@/lib/theme-store';
+import { pushToast } from '@/lib/toast-store';
+import { BrandLogo } from './BrandLogo';
+import styles from './TopHeader.module.css';
+
+interface TopHeaderProps {
+  onOpenAuth: () => void;
+  onOpenMobileMenu: () => void;
+}
+
+const RECENT_SEARCH_KEY = 'kfj-recent-searches-v1';
+const MAX_RECENT_SEARCHES = 6;
+const EMPTY_RECENT: string[] = [];
+
+const POPULAR_SEARCHES: readonly string[] = [
+  'jalan berlubang',
+  'lampu mati',
+  'banjir',
+  'sampah',
+  'trotoar',
+  'Bandung',
+  'Bekasi',
+  'Bogor',
+];
+
+const recentSearchListeners = new Set<() => void>();
+let cachedRecentRaw: string | null | undefined;
+let cachedRecentList: string[] = EMPTY_RECENT;
+
+function emitRecentSearchChange() {
+  for (const listener of recentSearchListeners) {
+    listener();
+  }
+}
+
+function readRecentSearches(): string[] {
+  if (typeof window === 'undefined') return EMPTY_RECENT;
+  try {
+    const raw = window.localStorage.getItem(RECENT_SEARCH_KEY);
+    if (raw === cachedRecentRaw) return cachedRecentList;
+    cachedRecentRaw = raw;
+    if (!raw) {
+      cachedRecentList = EMPTY_RECENT;
+      return cachedRecentList;
+    }
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) {
+      cachedRecentList = EMPTY_RECENT;
+      return cachedRecentList;
+    }
+    cachedRecentList = parsed
+      .filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+      .slice(0, MAX_RECENT_SEARCHES);
+    return cachedRecentList;
+  } catch {
+    cachedRecentList = EMPTY_RECENT;
+    return EMPTY_RECENT;
+  }
+}
+
+function writeRecentSearches(entries: string[]) {
+  if (typeof window === 'undefined') return;
+  try {
+    const trimmed = entries.slice(0, MAX_RECENT_SEARCHES);
+    const serialized = JSON.stringify(trimmed);
+    window.localStorage.setItem(RECENT_SEARCH_KEY, serialized);
+    cachedRecentRaw = serialized;
+    cachedRecentList = trimmed;
+    emitRecentSearchChange();
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function saveRecentSearch(query: string) {
+  const clean = query.trim();
+  if (!clean) return;
+  const current = readRecentSearches();
+  const next = [
+    clean,
+    ...current.filter((item) => item.toLowerCase() !== clean.toLowerCase()),
+  ].slice(0, MAX_RECENT_SEARCHES);
+  writeRecentSearches(next);
+}
+
+function removeRecentSearch(query: string) {
+  const current = readRecentSearches();
+  writeRecentSearches(current.filter((item) => item !== query));
+}
+
+function clearRecentSearches() {
+  writeRecentSearches([]);
+}
+
+function subscribeRecentSearches(listener: () => void): () => void {
+  recentSearchListeners.add(listener);
+  const handleStorage = (event: StorageEvent) => {
+    if (event.key === RECENT_SEARCH_KEY) {
+      cachedRecentRaw = undefined;
+      listener();
+    }
+  };
+  if (typeof window !== 'undefined') {
+    window.addEventListener('storage', handleStorage);
+  }
+  return () => {
+    recentSearchListeners.delete(listener);
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('storage', handleStorage);
+    }
+  };
+}
+
+function useRecentSearches(): string[] {
+  return useSyncExternalStore(subscribeRecentSearches, readRecentSearches, () => EMPTY_RECENT);
+}
+
+function getRegionMonogram(name: string): string {
+  const cleaned = name.replace(/^(kab\.|kota)\s+/i, '').trim();
+  const [first, second] = cleaned.split(/\s+/).filter(Boolean);
+  if (first && second) {
+    return `${first.charAt(0)}${second.charAt(0)}`.toUpperCase();
+  }
+  return cleaned.slice(0, 2).toUpperCase();
+}
+
+function findRouteRegion(pathname: string): RegionOption | null {
+  if (!pathname.startsWith('/daerah/')) return null;
+  const slug = pathname.slice('/daerah/'.length).split('/')[0];
+  if (!slug) return null;
+  return WEST_JAVA_REGIONS.find((r) => r.slug === slug) ?? null;
+}
+
+interface DropdownNavItem {
+  id: string;
+  action: () => void;
+}
+
+export function TopHeader({ onOpenAuth, onOpenMobileMenu }: TopHeaderProps) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const user = useDummyUser();
+  const theme = useTheme();
+  const { locale, t, setLocale } = useI18n();
+  const recentSearches = useRecentSearches();
+
+  const [searchValue, setSearchValue] = useState('');
+  const [dropdownOpen, setDropdownOpen] = useState(false);
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [dismissedScopePath, setDismissedScopePath] = useState<string | null>(null);
+  const [activeIndex, setActiveIndex] = useState(-1);
+  const [fetchedResult, setFetchedResult] = useState<{
+    key: string;
+    payload: SearchResultsPayload | null;
+    error: boolean;
+  } | null>(null);
+
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const mobileSearchInputRef = useRef<HTMLInputElement>(null);
+  const desktopSearchContainerRef = useRef<HTMLDivElement>(null);
+  const mobileSearchContainerRef = useRef<HTMLDivElement>(null);
+  const menuContainerRef = useRef<HTMLDivElement>(null);
+
+  const isMod = isModeratorRole(user?.role);
+
+  const routeRegion = useMemo(() => findRouteRegion(pathname), [pathname]);
+  const scopedRegion = routeRegion && dismissedScopePath !== pathname ? routeRegion : null;
+  const trimmedQuery = searchValue.trim();
+  const requestKey = `${trimmedQuery}::${scopedRegion?.slug ?? ''}`;
+  const isFetching = trimmedQuery.length >= 1 && fetchedResult?.key !== requestKey;
+  const livePayload =
+    trimmedQuery.length >= 1 && fetchedResult?.key === requestKey ? fetchedResult.payload : null;
+
+  const searchPlaceholder = scopedRegion
+    ? locale === 'en'
+      ? `Search in ${scopedRegion.displayName}...`
+      : `Cari di ${scopedRegion.displayName}...`
+    : t.nav.searchPlaceholder;
+
+  const buildSearchUrl = useCallback(
+    (q: string) => {
+      const clean = q.trim();
+      if (scopedRegion) {
+        return clean
+          ? `/daerah/${scopedRegion.slug}?q=${encodeURIComponent(clean)}`
+          : `/daerah/${scopedRegion.slug}`;
+      }
+      return clean ? `/?q=${encodeURIComponent(clean)}` : '/';
+    },
+    [scopedRegion],
+  );
+
+  const executeSearch = useCallback(
+    (q: string) => {
+      const clean = q.trim();
+      if (clean) {
+        saveRecentSearch(clean);
+      }
+      setSearchValue(clean);
+      setDropdownOpen(false);
+      setMobileSearchOpen(false);
+      setActiveIndex(-1);
+      router.push(buildSearchUrl(clean));
+    },
+    [buildSearchUrl, router],
+  );
+
+  const navigateToResult = useCallback(
+    (href: string, recordQuery?: string) => {
+      if (recordQuery?.trim()) {
+        saveRecentSearch(recordQuery.trim());
+      }
+      setDropdownOpen(false);
+      setMobileSearchOpen(false);
+      setActiveIndex(-1);
+      router.push(href);
+    },
+    [router],
+  );
+
+  // Debounced live search fetch with AbortController
+  useEffect(() => {
+    if (trimmedQuery.length < 1) return;
+
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      const params = new URLSearchParams({ q: trimmedQuery });
+      if (scopedRegion) {
+        params.set('region', scopedRegion.slug);
+      }
+      fetch(`/api/search?${params.toString()}`, { signal: controller.signal })
+        .then((res) => {
+          if (!res.ok) throw new Error('Search failed');
+          return res.json() as Promise<SearchResultsPayload>;
+        })
+        .then((payload) => {
+          setFetchedResult({ key: requestKey, payload, error: false });
+        })
+        .catch((err: unknown) => {
+          if (err instanceof DOMException && err.name === 'AbortError') return;
+          setFetchedResult({ key: requestKey, payload: null, error: true });
+        });
+    }, 180);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [trimmedQuery, scopedRegion, requestKey]);
+
+  // Global keyboard shortcuts ('/' to focus search, 'Escape' to close popovers)
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setMenuOpen(false);
+        setDropdownOpen(false);
+        setMobileSearchOpen(false);
+        setActiveIndex(-1);
+        return;
+      }
+      if (event.key !== '/') return;
+      const tag = (event.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      event.preventDefault();
+      searchInputRef.current?.focus();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
+
+  // Outside click for user menu
+  useEffect(() => {
+    if (!menuOpen) return;
+    const handlePointerDown = (event: MouseEvent) => {
+      if (menuContainerRef.current && !menuContainerRef.current.contains(event.target as Node)) {
+        setMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    return () => document.removeEventListener('mousedown', handlePointerDown);
+  }, [menuOpen]);
+
+  // Outside click for search dropdown
+  useEffect(() => {
+    if (!dropdownOpen) return;
+    const handlePointerDown = (event: MouseEvent) => {
+      const target = event.target as Node;
+      const inDesktop = desktopSearchContainerRef.current?.contains(target) ?? false;
+      const inMobile = mobileSearchContainerRef.current?.contains(target) ?? false;
+      if (!inDesktop && !inMobile) {
+        setDropdownOpen(false);
+        setActiveIndex(-1);
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    return () => document.removeEventListener('mousedown', handlePointerDown);
+  }, [dropdownOpen]);
+
+  // Build flat keyboard navigation list for the active dropdown state
+  const navItems = useMemo<DropdownNavItem[]>(() => {
+    if (!dropdownOpen) return [];
+    const items: DropdownNavItem[] = [];
+    if (trimmedQuery.length === 0) {
+      for (const term of recentSearches) {
+        items.push({
+          id: `recent:${term}`,
+          action: () => executeSearch(term),
+        });
+      }
+      for (const chip of POPULAR_SEARCHES) {
+        items.push({
+          id: `popular:${chip}`,
+          action: () => executeSearch(chip),
+        });
+      }
+      return items;
+    }
+
+    if (livePayload) {
+      for (const region of livePayload.regions) {
+        items.push({
+          id: `region:${region.slug}`,
+          action: () => navigateToResult(`/daerah/${region.slug}`, trimmedQuery),
+        });
+      }
+      for (const category of livePayload.categories) {
+        items.push({
+          id: `category:${category.slug}`,
+          action: () => navigateToResult(`/?kategori=${category.slug}`, trimmedQuery),
+        });
+      }
+      for (const report of livePayload.reports) {
+        items.push({
+          id: `report:${report.id}`,
+          action: () => navigateToResult(`/laporan/${report.id}`, trimmedQuery),
+        });
+      }
+    }
+    items.push({
+      id: 'view-all',
+      action: () => executeSearch(trimmedQuery),
+    });
+    return items;
+  }, [dropdownOpen, trimmedQuery, recentSearches, livePayload, executeSearch, navigateToResult]);
+
+  const activeItemId =
+    activeIndex >= 0 && activeIndex < navItems.length ? navItems[activeIndex]?.id : undefined;
+
+  const handleSearchKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      setDropdownOpen(false);
+      setMobileSearchOpen(false);
+      setActiveIndex(-1);
+      event.currentTarget.blur();
+      return;
+    }
+
+    if (event.key === 'Backspace' && searchValue === '' && scopedRegion) {
+      setDismissedScopePath(pathname);
+      setActiveIndex(-1);
+      return;
+    }
+
+    if (!dropdownOpen) {
+      if (event.key === 'ArrowDown') {
+        setDropdownOpen(true);
+      }
+      return;
+    }
+
+    if (event.key === 'ArrowDown') {
+      if (navItems.length === 0) return;
+      event.preventDefault();
+      setActiveIndex((prev) => (prev + 1) % navItems.length);
+      return;
+    }
+
+    if (event.key === 'ArrowUp') {
+      if (navItems.length === 0) return;
+      event.preventDefault();
+      setActiveIndex((prev) => (prev <= 0 ? navItems.length - 1 : prev - 1));
+      return;
+    }
+
+    if (event.key === 'Enter' && activeIndex >= 0 && activeIndex < navItems.length) {
+      event.preventDefault();
+      navItems[activeIndex]?.action();
+    }
+  };
+
+  const handleSearchSubmit = (event: React.FormEvent) => {
+    event.preventDefault();
+    executeSearch(searchValue);
+  };
+
+  const handleSearchChange = (value: string) => {
+    setSearchValue(value);
+    setDropdownOpen(true);
+    setActiveIndex(-1);
+  };
+
+  const clearRegionScope = (inputRef: React.RefObject<HTMLInputElement | null>) => {
+    setDismissedScopePath(pathname);
+    setActiveIndex(-1);
+    requestAnimationFrame(() => {
+      inputRef.current?.focus();
+    });
+  };
+
+  const openMobileSearch = () => {
+    setMenuOpen(false);
+    setMobileSearchOpen(true);
+    setDropdownOpen(true);
+    setActiveIndex(-1);
+    requestAnimationFrame(() => {
+      mobileSearchInputRef.current?.focus();
+    });
+  };
+
+  const roleLabel =
+    user?.role === 'admin'
+      ? 'Admin'
+      : user?.role === 'moderator'
+        ? 'Moderator'
+        : locale === 'en'
+          ? 'Citizen'
+          : 'Warga';
+
+  const hasAnyLiveResults =
+    livePayload !== null &&
+    (livePayload.regions.length > 0 ||
+      livePayload.categories.length > 0 ||
+      livePayload.reports.length > 0);
+
+  const renderDropdownContent = () => {
+    if (trimmedQuery.length === 0) {
+      return (
+        <>
+          {recentSearches.length > 0 ? (
+            <div className={styles.dropdownSection}>
+              <div className={styles.dropdownSectionHead}>
+                <span className={styles.dropdownSectionTitle}>{t.search.recentTitle}</span>
+                <button
+                  type="button"
+                  className={styles.clearHistoryBtn}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => {
+                    clearRecentSearches();
+                    setActiveIndex(-1);
+                  }}
+                >
+                  {t.search.clearHistory}
+                </button>
+              </div>
+              <ul className={styles.dropdownList} role="listbox">
+                {recentSearches.map((term) => {
+                  const itemId = `recent:${term}`;
+                  const isActive = activeItemId === itemId;
+                  return (
+                    <li key={term} className={styles.recentRow}>
+                      <button
+                        type="button"
+                        id={itemId}
+                        role="option"
+                        aria-selected={isActive}
+                        className={`${styles.dropdownItem} ${isActive ? styles.dropdownItemActive : ''}`}
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => executeSearch(term)}
+                      >
+                        <svg
+                          viewBox="0 0 24 24"
+                          width="15"
+                          height="15"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          className={styles.itemIconMuted}
+                          aria-hidden="true"
+                        >
+                          <circle cx="12" cy="12" r="9" />
+                          <path d="M12 7v5l3 2" />
+                        </svg>
+                        <span className={styles.itemText}>{term}</span>
+                      </button>
+                      <button
+                        type="button"
+                        className={styles.recentRemoveBtn}
+                        aria-label={`${locale === 'en' ? 'Remove' : 'Hapus'} ${term}`}
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => {
+                          removeRecentSearch(term);
+                          setActiveIndex(-1);
+                        }}
+                      >
+                        ×
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ) : null}
+
+          <div className={styles.dropdownSection}>
+            <div className={styles.dropdownSectionHead}>
+              <span className={styles.dropdownSectionTitle}>{t.search.popularTitle}</span>
+            </div>
+            <div className={styles.popularWrap}>
+              {POPULAR_SEARCHES.map((chip) => {
+                const itemId = `popular:${chip}`;
+                const isActive = activeItemId === itemId;
+                return (
+                  <button
+                    key={chip}
+                    type="button"
+                    id={itemId}
+                    className={`${styles.popularChip} ${isActive ? styles.popularChipActive : ''}`}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => executeSearch(chip)}
+                  >
+                    {chip}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </>
+      );
+    }
+
+    if (isFetching) {
+      return (
+        <div className={styles.shimmerList} aria-busy="true" aria-live="polite">
+          <div className={styles.shimmerRow} />
+          <div className={styles.shimmerRow} />
+          <div className={styles.shimmerRowShort} />
+        </div>
+      );
+    }
+
+    return (
+      <>
+        {livePayload && livePayload.regions.length > 0 ? (
+          <div className={styles.dropdownSection}>
+            <div className={styles.dropdownSectionHead}>
+              <span className={styles.dropdownSectionTitle}>{t.search.regionsGroup}</span>
+            </div>
+            <ul className={styles.dropdownList} role="listbox">
+              {livePayload.regions.map((region) => {
+                const itemId = `region:${region.slug}`;
+                const isActive = activeItemId === itemId;
+                return (
+                  <li key={region.slug}>
+                    <button
+                      type="button"
+                      id={itemId}
+                      role="option"
+                      aria-selected={isActive}
+                      className={`${styles.dropdownItem} ${isActive ? styles.dropdownItemActive : ''}`}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => navigateToResult(`/daerah/${region.slug}`, trimmedQuery)}
+                    >
+                      <span className={`${styles.regionMono} mono`} aria-hidden="true">
+                        {getRegionMonogram(region.displayName)}
+                      </span>
+                      <span className={styles.itemBody}>
+                        <span className={styles.itemText}>{region.displayName}</span>
+                        <span className={`${styles.itemSub} mono`}>
+                          {region.activeReports} {locale === 'en' ? 'active' : 'aktif'}
+                        </span>
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ) : null}
+
+        {livePayload && livePayload.categories.length > 0 ? (
+          <div className={styles.dropdownSection}>
+            <div className={styles.dropdownSectionHead}>
+              <span className={styles.dropdownSectionTitle}>{t.search.categoriesGroup}</span>
+            </div>
+            <ul className={styles.dropdownList} role="listbox">
+              {livePayload.categories.map((cat) => {
+                const itemId = `category:${cat.slug}`;
+                const isActive = activeItemId === itemId;
+                return (
+                  <li key={cat.slug}>
+                    <button
+                      type="button"
+                      id={itemId}
+                      role="option"
+                      aria-selected={isActive}
+                      className={`${styles.dropdownItem} ${isActive ? styles.dropdownItemActive : ''}`}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => navigateToResult(`/?kategori=${cat.slug}`, trimmedQuery)}
+                    >
+                      <span className={styles.catBadge} aria-hidden="true">
+                        #
+                      </span>
+                      <span className={styles.itemBody}>
+                        <span className={styles.itemText}>
+                          {t.categories[cat.slug] ?? cat.name}
+                        </span>
+                        <span className={`${styles.itemSub} mono`}>
+                          {t.feed.resultsCount(cat.count)}
+                        </span>
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ) : null}
+
+        {livePayload && livePayload.reports.length > 0 ? (
+          <div className={styles.dropdownSection}>
+            <div className={styles.dropdownSectionHead}>
+              <span className={styles.dropdownSectionTitle}>{t.search.reportsGroup}</span>
+            </div>
+            <ul className={styles.dropdownList} role="listbox">
+              {livePayload.reports.map((report) => {
+                const itemId = `report:${report.id}`;
+                const isActive = activeItemId === itemId;
+                return (
+                  <li key={report.id}>
+                    <button
+                      type="button"
+                      id={itemId}
+                      role="option"
+                      aria-selected={isActive}
+                      className={`${styles.dropdownItem} ${isActive ? styles.dropdownItemActive : ''}`}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => navigateToResult(`/laporan/${report.id}`, trimmedQuery)}
+                    >
+                      {report.thumbPath ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={report.thumbPath}
+                          alt=""
+                          className={styles.reportThumb}
+                          loading="lazy"
+                          decoding="async"
+                        />
+                      ) : (
+                        <span className={styles.reportThumbFallback} aria-hidden="true">
+                          <svg
+                            viewBox="0 0 24 24"
+                            width="14"
+                            height="14"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2"
+                            strokeLinecap="round"
+                          >
+                            <path d="M5 7h14M5 12h14M5 17h9" />
+                          </svg>
+                        </span>
+                      )}
+                      <span className={styles.itemBody}>
+                        <span className={styles.reportTitle}>{report.title}</span>
+                        <span className={styles.itemSub}>
+                          <span>{report.regionDisplayName}</span>
+                          <span aria-hidden="true">·</span>
+                          <span className="mono">▲ {report.voteCount}</span>
+                        </span>
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ) : null}
+
+        {!hasAnyLiveResults ? <p className={styles.emptyResults}>{t.search.noResults}</p> : null}
+
+        <div className={styles.viewAllRow}>
+          <button
+            type="button"
+            id="view-all"
+            className={`${styles.viewAllBtn} ${activeItemId === 'view-all' ? styles.dropdownItemActive : ''}`}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => executeSearch(trimmedQuery)}
+          >
+            <svg
+              viewBox="0 0 24 24"
+              width="15"
+              height="15"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              aria-hidden="true"
+            >
+              <circle cx="11" cy="11" r="7" />
+              <path d="m20 20-3.5-3.5" />
+            </svg>
+            <span>
+              {t.search.viewAllResults} &ldquo;<strong>{trimmedQuery}</strong>&rdquo;
+              {scopedRegion ? ` (${scopedRegion.displayName})` : ''}
+            </span>
+          </button>
+        </div>
+      </>
+    );
+  };
+
+  return (
+    <header className={styles.header}>
+      <div className={styles.inner}>
+        <div className={styles.leftCluster}>
+          <button
+            type="button"
+            className={styles.iconBtn}
+            onClick={onOpenMobileMenu}
+            aria-label={t.nav.openMenu}
+          >
+            <svg
+              viewBox="0 0 24 24"
+              width="20"
+              height="20"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              aria-hidden="true"
+            >
+              <path d="M4 7h16M4 12h16M4 17h12" />
+            </svg>
+          </button>
+
+          <Link href="/" className={styles.brand}>
+            <BrandLogo size={30} />
+            <span className={styles.brandTitle}>{t.appName}</span>
+          </Link>
+        </div>
+
+        <div className={styles.searchAnchor} ref={desktopSearchContainerRef}>
+          <form
+            className={`${styles.searchForm} ${dropdownOpen ? styles.searchFormFocused : ''}`}
+            onSubmit={handleSearchSubmit}
+            role="search"
+          >
+            <svg
+              className={styles.searchIcon}
+              viewBox="0 0 24 24"
+              width="16"
+              height="16"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              aria-hidden="true"
+            >
+              <circle cx="11" cy="11" r="7" />
+              <path d="m20 20-3.5-3.5" />
+            </svg>
+
+            {scopedRegion ? (
+              <span className={styles.regionChip}>
+                <span className={styles.regionChipText}>{scopedRegion.displayName}</span>
+                <button
+                  type="button"
+                  className={styles.regionChipRemove}
+                  aria-label={
+                    locale === 'en'
+                      ? `Clear ${scopedRegion.displayName} filter`
+                      : `Hapus filter ${scopedRegion.displayName}`
+                  }
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => clearRegionScope(searchInputRef)}
+                >
+                  ×
+                </button>
+              </span>
+            ) : null}
+
+            <input
+              ref={searchInputRef}
+              type="text"
+              inputMode="search"
+              autoComplete="off"
+              className={styles.searchInput}
+              placeholder={searchPlaceholder}
+              value={searchValue}
+              onChange={(event) => handleSearchChange(event.target.value)}
+              onFocus={() => {
+                setDropdownOpen(true);
+                setActiveIndex(-1);
+              }}
+              onKeyDown={handleSearchKeyDown}
+              aria-label={searchPlaceholder}
+              role="combobox"
+              aria-expanded={dropdownOpen}
+              aria-controls="desktop-search-dropdown"
+              aria-activedescendant={activeItemId}
+              aria-autocomplete="list"
+            />
+
+            {searchValue.length > 0 ? (
+              <button
+                type="button"
+                className={styles.clearInputBtn}
+                aria-label={locale === 'en' ? 'Clear search' : 'Hapus pencarian'}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => {
+                  setSearchValue('');
+                  setActiveIndex(-1);
+                  searchInputRef.current?.focus();
+                }}
+              >
+                ×
+              </button>
+            ) : !dropdownOpen ? (
+              <kbd className={`${styles.kbdHint} mono`} aria-hidden="true">
+                /
+              </kbd>
+            ) : null}
+          </form>
+
+          {dropdownOpen && !mobileSearchOpen ? (
+            <div id="desktop-search-dropdown" className={styles.searchDropdown}>
+              {renderDropdownContent()}
+            </div>
+          ) : null}
+        </div>
+
+        <div className={styles.rightCluster}>
+          <button
+            type="button"
+            className={`${styles.iconBtn} ${styles.mobileSearchBtn}`}
+            onClick={openMobileSearch}
+            aria-label={searchPlaceholder}
+          >
+            <svg
+              viewBox="0 0 24 24"
+              width="19"
+              height="19"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              aria-hidden="true"
+            >
+              <circle cx="11" cy="11" r="7" />
+              <path d="m20 20-3.5-3.5" />
+            </svg>
+          </button>
+
+          <Link href="/lapor" className={styles.createBtn}>
+            <svg
+              viewBox="0 0 24 24"
+              width="16"
+              height="16"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.4"
+              strokeLinecap="round"
+              aria-hidden="true"
+            >
+              <path d="M12 5v14M5 12h14" />
+            </svg>
+            <span className={styles.createLabel}>{t.nav.createReportCta}</span>
+          </Link>
+
+          <div className={styles.menuAnchor} ref={menuContainerRef}>
+            <button
+              type="button"
+              className={user ? styles.avatarTrigger : styles.guestTrigger}
+              onClick={() => setMenuOpen((prev) => !prev)}
+              aria-expanded={menuOpen}
+              aria-haspopup="menu"
+              aria-label={user ? `${user.displayName} (${roleLabel})` : t.auth.signIn}
+            >
+              {user ? (
+                <span className={`${styles.avatar} mono`}>{user.initials}</span>
+              ) : (
+                <>
+                  <svg
+                    viewBox="0 0 24 24"
+                    width="18"
+                    height="18"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.9"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <circle cx="12" cy="8.5" r="3.5" />
+                    <path d="M5.5 19.5c1.3-3 3.7-4.5 6.5-4.5s5.2 1.5 6.5 4.5" />
+                  </svg>
+                  <span className={styles.guestLabel}>{t.auth.signIn}</span>
+                </>
+              )}
+            </button>
+
+            {menuOpen ? (
+              <div className={styles.popover} role="menu">
+                <div className={styles.popoverHeader}>
+                  {user ? (
+                    <div className={styles.userRow}>
+                      <span className={`${styles.avatarLg} mono`}>{user.initials}</span>
+                      <div className={styles.userMeta}>
+                        <span className={styles.userName}>{user.displayName}</span>
+                        <span className={styles.roleChip}>{roleLabel}</span>
+                      </div>
+                    </div>
+                  ) : (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+                      <Link
+                        href="/masuk"
+                        className={styles.popoverSignInBtn}
+                        style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                        onClick={() => setMenuOpen(false)}
+                      >
+                        {t.auth.signIn}
+                      </Link>
+                      <Link
+                        href="/daftar"
+                        className={styles.menuItem}
+                        role="menuitem"
+                        onClick={() => setMenuOpen(false)}
+                      >
+                        {locale === 'en' ? 'Create account' : 'Daftar akun'}
+                      </Link>
+                      <button
+                        type="button"
+                        className={styles.menuItem}
+                        role="menuitem"
+                        onClick={() => {
+                          setMenuOpen(false);
+                          onOpenAuth();
+                        }}
+                      >
+                        {locale === 'en' ? 'Quick demo account' : 'Pratinjau akun demo'}
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                <div className={styles.popoverDivider} />
+
+                <div className={styles.controlRow}>
+                  <span className={styles.controlLabel}>{t.settings.themeLabel}</span>
+                  <div className={styles.segmented} role="group" aria-label={t.settings.themeLabel}>
+                    <button
+                      type="button"
+                      className={`${styles.segBtn} ${theme === 'light' ? styles.segBtnActive : ''}`}
+                      onClick={() => applyTheme('light')}
+                      aria-pressed={theme === 'light'}
+                    >
+                      {t.theme.light}
+                    </button>
+                    <button
+                      type="button"
+                      className={`${styles.segBtn} ${theme === 'dark' ? styles.segBtnActive : ''}`}
+                      onClick={() => applyTheme('dark')}
+                      aria-pressed={theme === 'dark'}
+                    >
+                      {t.theme.dark}
+                    </button>
+                  </div>
+                </div>
+
+                <div className={styles.controlRow}>
+                  <span className={styles.controlLabel}>{t.settings.languageLabel}</span>
+                  <div
+                    className={styles.segmented}
+                    role="group"
+                    aria-label={t.settings.languageLabel}
+                  >
+                    <button
+                      type="button"
+                      className={`${styles.segBtn} mono ${locale === 'id' ? styles.segBtnActive : ''}`}
+                      onClick={() => setLocale('id')}
+                      aria-pressed={locale === 'id'}
+                    >
+                      ID
+                    </button>
+                    <button
+                      type="button"
+                      className={`${styles.segBtn} mono ${locale === 'en' ? styles.segBtnActive : ''}`}
+                      onClick={() => setLocale('en')}
+                      aria-pressed={locale === 'en'}
+                    >
+                      EN
+                    </button>
+                  </div>
+                </div>
+
+                <div className={styles.popoverDivider} />
+
+                <div className={styles.menuList}>
+                  {user ? (
+                    <Link
+                      href={`/u/${encodeURIComponent(user.username)}`}
+                      className={styles.menuItem}
+                      role="menuitem"
+                      onClick={() => setMenuOpen(false)}
+                    >
+                      {locale === 'en'
+                        ? `View Profile (u/${user.username})`
+                        : `Lihat Profil (u/${user.username})`}
+                    </Link>
+                  ) : null}
+                  <Link
+                    href="/pengaturan"
+                    className={styles.menuItem}
+                    role="menuitem"
+                    onClick={() => setMenuOpen(false)}
+                  >
+                    {t.nav.settings}
+                  </Link>
+                  {isMod ? (
+                    <Link
+                      href="/admin"
+                      className={styles.menuItem}
+                      role="menuitem"
+                      onClick={() => setMenuOpen(false)}
+                    >
+                      {t.nav.moderation}
+                    </Link>
+                  ) : null}
+                  <Link
+                    href="/aturan"
+                    className={styles.menuItem}
+                    role="menuitem"
+                    onClick={() => setMenuOpen(false)}
+                  >
+                    {t.nav.rules}
+                  </Link>
+                </div>
+
+                {user ? (
+                  <>
+                    <div className={styles.popoverDivider} />
+                    <div className={styles.menuList}>
+                      <button
+                        type="button"
+                        className={styles.menuItem}
+                        role="menuitem"
+                        onClick={() => {
+                          setMenuOpen(false);
+                          onOpenAuth();
+                        }}
+                      >
+                        {locale === 'en' ? 'Switch account' : 'Ganti akun'}
+                      </button>
+                      <button
+                        type="button"
+                        className={`${styles.menuItem} ${styles.menuItemDanger}`}
+                        role="menuitem"
+                        onClick={() => {
+                          void signOutEverywhere();
+                          setMenuOpen(false);
+                          pushToast(locale === 'en' ? 'Signed out.' : 'Berhasil keluar.');
+                        }}
+                      >
+                        {t.auth.signOut}
+                      </button>
+                    </div>
+                  </>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+        </div>
+      </div>
+
+      {/* Sleek Inline Mobile Search Overlay + Live Dropdown */}
+      {mobileSearchOpen ? (
+        <div className={styles.mobileSearchOverlay} ref={mobileSearchContainerRef}>
+          <form className={styles.mobileSearchForm} onSubmit={handleSearchSubmit} role="search">
+            <button
+              type="button"
+              className={styles.mobileBackBtn}
+              onClick={() => {
+                setMobileSearchOpen(false);
+                setDropdownOpen(false);
+                setActiveIndex(-1);
+              }}
+              aria-label={t.nav.closeMenu}
+            >
+              <svg
+                viewBox="0 0 24 24"
+                width="20"
+                height="20"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M19 12H5M12 19l-7-7 7-7" />
+              </svg>
+            </button>
+
+            <div className={styles.mobileInputShell}>
+              {scopedRegion ? (
+                <span className={styles.regionChip}>
+                  <span className={styles.regionChipText}>{scopedRegion.displayName}</span>
+                  <button
+                    type="button"
+                    className={styles.regionChipRemove}
+                    aria-label={
+                      locale === 'en'
+                        ? `Clear ${scopedRegion.displayName} filter`
+                        : `Hapus filter ${scopedRegion.displayName}`
+                    }
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => clearRegionScope(mobileSearchInputRef)}
+                  >
+                    ×
+                  </button>
+                </span>
+              ) : null}
+              <input
+                ref={mobileSearchInputRef}
+                type="text"
+                inputMode="search"
+                autoComplete="off"
+                className={styles.mobileSearchInput}
+                placeholder={searchPlaceholder}
+                value={searchValue}
+                onChange={(event) => handleSearchChange(event.target.value)}
+                onFocus={() => setDropdownOpen(true)}
+                onKeyDown={handleSearchKeyDown}
+                aria-label={searchPlaceholder}
+                role="combobox"
+                aria-expanded={dropdownOpen}
+                aria-controls="mobile-search-dropdown"
+                aria-activedescendant={activeItemId}
+                aria-autocomplete="list"
+              />
+              {searchValue ? (
+                <button
+                  type="button"
+                  className={styles.clearInputBtn}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => {
+                    setSearchValue('');
+                    setActiveIndex(-1);
+                    mobileSearchInputRef.current?.focus();
+                  }}
+                  aria-label={locale === 'en' ? 'Clear' : 'Hapus'}
+                >
+                  ×
+                </button>
+              ) : null}
+            </div>
+          </form>
+
+          {dropdownOpen ? (
+            <div id="mobile-search-dropdown" className={styles.mobileSearchDropdown}>
+              {renderDropdownContent()}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+    </header>
+  );
+}

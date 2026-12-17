@@ -1,105 +1,46 @@
-# 02 — Design System (Adaptasi Gaya iciclee.cv)
+# 02 — Design System (Reddit-Civic Modern Jawa Barat)
 
-Gaya visual proyek ini adalah adaptasi identitas portofolio pemilik,
-https://iciclee.cv. Ini bukan tema generik yang boleh diganti: morphism
-hangat adalah temanya, tugas implementasi adalah menjaga esensinya sambil
-menyesuaikan komponen untuk produk komplain.
+> Diperbarui `2026-12-16` atas keputusan pemilik (`docs/07-DECISIONS-OPEN-QUESTIONS.md`):
+> beralih dari gaya morphism `iciclee.cv` + bottom notch ke arsitektur **Reddit-Civic Modern**
+> (layout 3 kolom ala Reddit Shreddit, loading nyata ala YouTube/Instagram/TikTok,
+> dan kejujuran data civic FixMyStreet/SeeClickFix/JAKI/Sapawarga).
 
-Token siap pakai: `design/tokens.css` (Obsidian + Braun). Mulai dari sana;
-jangan mengarang palet baru.
+Token siap pakai: `design/tokens.css` (disalin ke `src/styles/tokens.css`).
 
-## Identitas dalam satu kalimat
+## 1. Identitas Visual
 
-Morphism taktil di atas arang hangat (Obsidian) / abu hangat (Braun), teks
-krem, satu aksen merah bata yang hemat, permukaan terasa ditekan atau
-terangkat seperti material fisik, gerakan hidup tapi tidak pernah berat.
+Antarmuka forum publik yang tajam, bersih, cepat dipindai, dan nyaman dipakai lama di siang maupun malam hari:
+- **Dua tema setara:** **Light** (default, latar `#f4f5f7`, kartu `#ffffff`) dan **Dark** (latar `#0b1014`, kartu `#131a20`), dengan skrip anti-FOUC sebelum *first paint* dan lantai `html`/`body` terkunci.
+- **Struktur lewat garis hairline & kontras bersih:** Pemisah kartu, sidebar, dan garis ulir komentar memakai `1px solid var(--border)` (bukan neumorphic heavy shadows).
+- **Aksen bermakna, bukan dekorasi:**
+  - `--brand` (Civic Teal `#0b6656` / `#38c9a8`) untuk aksi civic utama (`+ Lapor`, status terverifikasi, indikator aktif).
+  - `--accent` (Signal Orange-Red `#c23514` / `#ff704f`) khusus untuk **Vote aktif ("Saya juga mengalami")**, tingkat urgensi tinggi, dan intensitas panas pada Peta 3D.
+  - `--status-resolved` hanya untuk status `selesai` berbukti foto — **tidak pernah** untuk daerah kosong (`"Belum ada data"` tetap netral).
 
-## Aturan terkunci
+## 2. Tipografi & Bahasa (Multi-Bahasa)
 
-- **Morphism adalah tema itu sendiri.** Jangan pivot ke genre lain
-  (SaaS generik, brutalist, glassmorphism template).
-- **Tanpa elemen LED. Tanpa dekorasi garis/stroke.** Kedalaman dari shadow
-  dan sheen, bukan outline.
-- **Tanpa progress bar** sebagai dekorasi chrome.
-- **Tanpa centang dan tanpa nomor section** di navbar/drawer/bar mobile.
-  State dibaca dari tone dan ketebalan label.
-- **Aksen adalah bumbu, bukan siraman.** Merah bata hanya di tempat kecil
-  yang disengaja (state aktif, penanda urgensi). Cahaya kartu netral krem
-  (`--spot`); jangan biarkan aksen membanjiri kartu di sudut kursor mana pun.
-- **Efek kursor membuat konten bereaksi; tidak mengganti kursor** dan tidak
-  menjadi lingkaran warna besar yang mengikuti pointer.
-- **Scroll native selalu.** Dilarang membajak wheel/touch, inertia custom,
-  skew/blur kontainer besar.
-- **Fake glass** untuk panel besar (gradien sheen + fill translusen),
-  bukan `backdrop-filter` area luas.
+- **Plus Jakarta Sans** untuk seluruh teks UI, judul laporan, dan diskusi warga.
+- **IBM Plex Mono** (`font-variant-numeric: tabular-nums`) untuk angka vote, jumlah komentar, metrik statistik, dan timestamp.
+- **Multi-Bahasa (`id` default & `en`):** Seluruh teks UI (navigasi, filter, form, peta, statistik, pengaturan, aturan) mendukung pergantian bahasa instan tanpa reload dari header atau `/pengaturan`.
 
-## Warna & tipografi
+## 3. Tata Letak 3-Kolom Responsif (Reddit Shreddit Pattern)
 
-- Obsidian: bg `#16171a`, surface `#1d1e23`, well `#141519`, teks krem
-  `#ece9e4`, aksen `#e87385` / kuat `#d95768`.
-- Braun: bg `#d7d4cd`, surface `#dedbd4`, well `#cfccc4`, teks `#24221f`,
-  aksen `#a62b3a`. Kedua tema selalu berpasangan; toggle crossfade tanpa
-  kedip; lantai background terkunci agar overscroll tidak menampilkan
-  putih di tema gelap (atau sebaliknya).
-- Tipografi: **Archivo** untuk semua teks manusia; **IBM Plex Mono** hanya
-  untuk label kecil dan data/angka statistik. Tanpa eyebrow ALL-CAPS
-  ber-tracking di atas setiap heading.
-- Kontras diukur, bukan dikira: teks aksen kecil dan teks muted lolos
-  WCAG AA di kedua tema.
+- **Sticky Top Header (`56px`):** Brand di kiri, **Global Search Bar** di tengah (pintasan keyboard `/`), tombol `+ Lapor`, pemilih bahasa (`ID`/`EN`), toggle tema Light/Dark, dan menu Akun (`/pengaturan` + Dummy Switcher).
+- **Desktop (`>= 1200px`):**
+  - **Left Sidebar (`256px`):** Navigasi utama (`Beranda`, `Peta 3D`, `Statistik`, `Moderasi`, `Aturan`, `Pengaturan`), daftar **Wilayah Saya (Pin)**, direktori **27 Kab/Kota Jawa Barat** layaknya komunitas, dan filter cepat **9 Kategori**.
+  - **Center Feed (`minmax(0, 760px)`):** Sortir (`Trending`, `Terbaru`, `Paling didukung`), filter status, toggle kepadatan (**Kartu** vs **Ringkas**), dan kartu laporan modular dengan **Vote Pill**, tombol komentar, bagikan, dan laporkan konten.
+  - **Right Contextual Sidebar (`312px`):** **Mini Peta 3D Jawa Barat interaktif**, ringkasan statistik jujur Jawa Barat (terpisah jelas dari data contoh), dan kartu aturan komunitas ringkas.
+- **Mobile (`< 768px`):** Top header ringkas + drawer wilayah/menu + **Bottom Navigation Bar 4-tab bersih** (`Beranda`, `Peta`, `Statistik`, `Lapor`) dengan padding aman `env(safe-area-inset-bottom)`.
 
-## Permukaan & komponen
+## 4. Sistem Loading Nyata & Safety Nets
 
-- **Raised** = shadow ganda `--raised`. **Inset/well** = `--inset`.
-  **Pressed** = `--pressed`, terasa lebih dalam. Hover mengangkat sedikit,
-  tekan menenggelamkan. Setiap permukaan interaktif punya state
-  rest/hover/press/focus yang terasa fisik.
-- **Ikon duduk di well cekung** (`--icon-well`): tenggelam ke permukaan,
-  terangkat saat hover, lebih dalam saat diklik (`--icon-well-deep`).
-  Ikon SVG inline, ukuran pas dengan well-nya.
-- **Hierarki lewat material:** hanya 1–2 elemen terpenting yang semi-3D —
-  di produk ini: **peta tile 3D** dan **laporan teratas**. Feed laporan
-  adalah baris/kartu morphism tenang, bukan grid kartu seragam.
-- Tombol vote adalah disc morphism cekung: vote aktif berbeda tone,
-  bukan berbeda geometri.
-- Chip kategori/status: kapsul morphism kecil; status dibedakan tone +
-  label teks (jangan hanya mengandalkan warna).
+- **Zero fake loading:** Tidak ada delay buatan. Semua `loading.tsx` dan `<Suspense>` menampilkan **Skeleton Shimmer geometris** persis ukuran kartu/peta/tabel (**CLS = 0**).
+- **Blur-Up Image (LQIP):** Foto yang diunggah lewat `/api/upload` menghasilkan `blurDataUrl` kecil di server (`sharp`) sehingga gambar tampil mulus tanpa *pop-in*.
+- **Optimistic UI (`0ms` lag) + Rollback Jujur:** Vote Pill, komentar baru, dan pin wilayah merespons instan; bila server gagal, state kembali otomatis + toast error.
+- **Resilience:** `error.tsx` per rute, `SectionErrorBoundary` per widget, offline banner, dan **Form Draft Autosave** di `/lapor`.
 
-## Navbar (tanda tangan)
+## 5. Peta Tile 3D Jawa Barat (Khusus 27 Kab/Kota)
 
-- Bar bawah melayang membulat, morphism glass, **notch cekung** di tepi
-  atas, **lingkaran besar berisi ikon section aktif** duduk melayang di notch.
-- Section produk ini: **Beranda / Peta / Statistik / Lapor**.
-- **Simetris sempurna, diukur bukan dikira:** slot label sama lebar,
-  notch/lingkaran berhenti tepat di tengah label aktif, toggle tema (dan
-  suara bila ada) di **socket lingkaran identik** di kedua ujung — ukuran,
-  radius, padding, ring, shadow sama di semua state dan tema.
-  (Socket kapsul mengelilingi disc bulat adalah bug persis yang pernah
-  ditolak pemilik.)
-- Satu spring terpadu (~0,5 dtk, keluarga `--ease-out`) menggerakkan notch,
-  lingkaran, ikon, label sebagai satu kesatuan; squash hanya saat mendarat;
-  ikon crossfade di tengah jalan; spam-klik mengarah ulang dari posisi saat ini.
-- Mobile: top bar gaya Apple + drawer sidebar, **plus** bahasa notch bottom
-  bar yang sama (slot sama lebar, simetris).
-
-## Peta tile 3D
-
-- Balok isometrik per kab/kota adalah elemen semi-3D utama: material sama
-  dengan kartu (sheen netral, shadow lembut), bukan gaya 3D game yang asing.
-- Tinggi = laporan aktif; intensitas merah bata = urgensi (lihat rumus di
-  `docs/04`). Daerah tanpa data: balok rendah netral, label "belum ada data".
-- Hover/tap mengangkat balok sedikit + tooltip indikator; klik memfilter feed.
-- Animasi masuk: balok tumbuh bergiliran halus, sekali saja, hormati
-  `prefers-reduced-motion`. Tidak ada rotasi kamera otomatis yang mengganggu.
-- Alternatif aksesibel: daftar peringkat daerah dalam teks selalu tersedia
-  di samping/bawah peta (peta bukan satu-satunya jalan ke data).
-
-## Gerakan & anggaran performa
-
-- Hidup saat diam, bukan hanya hover: gerak ambient terkendali atau detail
-  reaktif-scroll, masing-masing dianggarkan biaya repaint/blur/main-thread.
-- Hanya transform/opacity untuk bagian bergerak. Efek berhenti di luar
-  viewport dan saat scroll cepat; lanjut tanpa lompatan.
-- `prefers-reduced-motion` dan perangkat hover-none mendapat versi tenang
-  yang lengkap. Fokus keyboard terlihat.
-- Klaim "ringan/halus" hanya setelah diuji di perangkat nyata pemilik
-  (scroll trackpad + spam-klik toggle), bukan dari audit internal saja.
+- Peta isometrik custom ringan (SVG/Canvas tanpa library 3D berat) yang mencakup tepat **18 kabupaten + 9 kota Jawa Barat**.
+- Tinggi balok = jumlah laporan aktif; warna = urgensi ternormalisasi (netral `"Belum ada data"` untuk 0 laporan); hover/tap menampilkan tooltip indikator; klik langsung membuka/memfilter wilayah; daftar peringkat teks aksesibel selalu berdampingan.
+- Hormati `prefers-reduced-motion: reduce`, scroll native selalu, dan fokus `:focus-visible` kontras tinggi di kedua tema.

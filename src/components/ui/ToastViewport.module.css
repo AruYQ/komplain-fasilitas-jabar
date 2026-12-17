@@ -1,0 +1,56 @@
+.viewport {
+  position: fixed;
+  right: 1rem;
+  bottom: 1.25rem;
+  z-index: 90;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  max-width: min(360px, calc(100vw - 2rem));
+  pointer-events: none;
+}
+
+.toast {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.72rem 0.9rem;
+  border-radius: var(--radius-md);
+  background-color: var(--surface-elevated);
+  border: 1px solid var(--border-strong);
+  color: var(--text);
+  box-shadow: var(--shadow-md);
+  font-size: 0.85rem;
+  line-height: 1.4;
+}
+
+.toastAccent {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.message {
+  flex: 1;
+}
+
+.closeBtn {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: var(--secondary);
+  background-color: var(--surface-subtle);
+  flex-shrink: 0;
+}
+
+@media (max-width: 768px) {
+  .viewport {
+    right: 0.75rem;
+    left: 0.75rem;
+    max-width: none;
+    bottom: 4.8rem;
+  }
+}

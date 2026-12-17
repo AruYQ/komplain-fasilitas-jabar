@@ -1,0 +1,159 @@
+.pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  border-radius: var(--radius-pill);
+  background-color: var(--surface-subtle);
+  color: var(--text);
+  font-size: 0.8rem;
+  font-weight: 700;
+  line-height: 1;
+  transition:
+    background-color 140ms var(--ease-out),
+    color 140ms var(--ease-out);
+}
+
+.pillCompact {
+  height: 28px;
+}
+
+.pillUpvoted {
+  background-color: var(--accent);
+  color: var(--on-accent);
+}
+
+.pillDownvoted {
+  background-color: #4355b9;
+  color: #ffffff;
+}
+
+:global([data-theme='dark']) .pillDownvoted {
+  background-color: #4c5fd5;
+  color: #ffffff;
+}
+
+.voteBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 100%;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  transition:
+    background-color 140ms var(--ease-out),
+    color 140ms var(--ease-out),
+    transform 120ms var(--ease-out);
+}
+
+.pillCompact .voteBtn {
+  width: 26px;
+}
+
+.voteBtn:active {
+  transform: scale(0.9);
+}
+
+.voteBtn:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: -2px;
+}
+
+.pillUpvoted .voteBtn:focus-visible,
+.pillDownvoted .voteBtn:focus-visible {
+  outline-color: currentColor;
+}
+
+/* Neutral state hover colors */
+.pill:not(.pillUpvoted):not(.pillDownvoted) .upBtn:hover {
+  background-color: var(--accent-soft);
+  color: var(--accent);
+}
+
+.pill:not(.pillUpvoted):not(.pillDownvoted) .downBtn:hover {
+  background-color: rgba(67, 85, 185, 0.12);
+  color: #4355b9;
+}
+
+:global([data-theme='dark']) .pill:not(.pillUpvoted):not(.pillDownvoted) .downBtn:hover {
+  background-color: rgba(140, 158, 255, 0.16);
+  color: #8c9eff;
+}
+
+/* Active state hover feedback */
+.pillUpvoted .voteBtn:hover,
+.pillDownvoted .voteBtn:hover {
+  background-color: rgba(255, 255, 255, 0.18);
+}
+
+:global([data-theme='dark']) .pillUpvoted .voteBtn:hover {
+  background-color: rgba(0, 0, 0, 0.14);
+}
+
+.arrow {
+  flex-shrink: 0;
+}
+
+.arrowPopUp {
+  animation: votePopUp 240ms var(--ease-out);
+}
+
+.arrowPopDown {
+  animation: votePopDown 240ms var(--ease-out);
+}
+
+.count {
+  min-width: 1.4ch;
+  padding: 0 0.14rem;
+  text-align: center;
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+}
+
+.pillCompact .count {
+  font-size: 0.76rem;
+}
+
+@keyframes votePopUp {
+  0% {
+    transform: scale(1);
+  }
+  45% {
+    transform: scale(1.24) translateY(-1.5px);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes votePopDown {
+  0% {
+    transform: scale(1);
+  }
+  45% {
+    transform: scale(1.24) translateY(1.5px);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pill,
+  .voteBtn,
+  .voteBtn:active {
+    transition: none;
+    transform: none;
+  }
+
+  .arrowPopUp,
+  .arrowPopDown {
+    animation: none;
+  }
+}

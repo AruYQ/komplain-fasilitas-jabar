@@ -1,0 +1,119 @@
+import type { ActiveSession } from '@/lib/auth-session';
+import { hasSupabaseServerWriteAccess } from '@/lib/supabase/config';
+import * as localStore from './local-store';
+import * as supabaseStore from './supabase-store';
+import {
+  AUTO_VERIFY_PHOTO_VOTES,
+  AUTO_VERIFY_TEXT_VOTES,
+  MAX_COMMENTS_PER_HOUR,
+  MAX_REPORTS_PER_HOUR,
+  RepositoryError,
+  detectSensitiveOrSpamReason,
+} from './shared';
+import type { FeedQueryParams } from './types';
+
+export {
+  AUTO_VERIFY_PHOTO_VOTES,
+  AUTO_VERIFY_TEXT_VOTES,
+  MAX_COMMENTS_PER_HOUR,
+  MAX_REPORTS_PER_HOUR,
+  RepositoryError,
+  detectSensitiveOrSpamReason,
+};
+
+function shouldUseSupabaseBackend(): boolean {
+  // Dedicated file override (`KFJ_LOCAL_STORE_PATH`) keeps unit tests strictly isolated on disk
+  if (process.env.KFJ_LOCAL_STORE_PATH?.trim()) {
+    return false;
+  }
+  return hasSupabaseServerWriteAccess();
+}
+
+function backend() {
+  return shouldUseSupabaseBackend() ? supabaseStore : localStore;
+}
+
+export function queryFeedReports(params: FeedQueryParams = {}) {
+  return backend().queryFeedReports(params);
+}
+
+export function findDuplicateCandidates(params: {
+  regionSlug: string;
+  categorySlug: string;
+  title?: string;
+}) {
+  return backend().findDuplicateCandidates(params);
+}
+
+export function getReportDetail(
+  id: string,
+  viewerUserId?: string | null,
+  includeHiddenForMod = false,
+) {
+  return backend().getReportDetail(id, viewerUserId, includeHiddenForMod);
+}
+
+export function createReport(input: Parameters<typeof localStore.createReport>[0]) {
+  return backend().createReport(input);
+}
+
+export function toggleVote(reportId: string, userId: string, direction: 1 | -1 = 1) {
+  return backend().toggleVote(reportId, userId, direction);
+}
+
+export function runAutoVerificationSweep(actor: ActiveSession) {
+  return backend().runAutoVerificationSweep(actor);
+}
+
+export function addComment(input: Parameters<typeof localStore.addComment>[0]) {
+  return backend().addComment(input);
+}
+
+export function updateReportStatus(input: Parameters<typeof localStore.updateReportStatus>[0]) {
+  return backend().updateReportStatus(input);
+}
+
+export function hideComment(input: Parameters<typeof localStore.hideComment>[0]) {
+  return backend().hideComment(input);
+}
+
+export function createContentFlag(input: Parameters<typeof localStore.createContentFlag>[0]) {
+  return backend().createContentFlag(input);
+}
+
+export function listModerationData(actor: ActiveSession) {
+  return backend().listModerationData(actor);
+}
+
+export function reviewContentFlag(input: Parameters<typeof localStore.reviewContentFlag>[0]) {
+  return backend().reviewContentFlag(input);
+}
+
+export function getRegionRating(
+  regionSlug: string,
+  viewerUserId?: string | null,
+  includeSeed = true,
+) {
+  return backend().getRegionRating(regionSlug, viewerUserId, includeSeed);
+}
+
+export function submitRegionRating(
+  regionSlug: string,
+  userId: string,
+  score: number,
+  note?: string | null,
+) {
+  return backend().submitRegionRating(regionSlug, userId, score, note);
+}
+
+export function searchPlatform(query: string, regionSlug?: string | null) {
+  return backend().searchPlatform(query, regionSlug);
+}
+
+export function getStatistics(options?: { includeSeed?: boolean } | boolean) {
+  return backend().getStatistics(options);
+}
+
+export function getPublicUserProfile(username: string, viewerUserId?: string | null) {
+  return backend().getPublicUserProfile(username, viewerUserId);
+}
