@@ -399,6 +399,109 @@
   line-height: 1.5;
 }
 
+.roleHowCard {
+  padding: 0.85rem 1.05rem;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border);
+  background-color: var(--surface-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.roleHowTitle {
+  margin: 0;
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.roleHowList {
+  margin: 0;
+  padding-left: 1.1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.8rem;
+  line-height: 1.5;
+  color: var(--secondary);
+}
+
+.roleSearchBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.55rem 0.75rem;
+}
+
+.roleSearchField {
+  flex: 1 1 240px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.roleSearchLabel {
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.roleSearchInput {
+  width: 100%;
+  height: 36px;
+  padding: 0 0.75rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background-color: var(--surface);
+  color: var(--text);
+  font-size: 0.84rem;
+}
+
+.roleSearchInput::placeholder {
+  color: var(--muted);
+}
+
+.roleSearchInput:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+.roleSearchClear {
+  height: 36px;
+  padding: 0 0.8rem;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  background-color: var(--surface);
+  color: var(--secondary);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color 140ms var(--ease-out),
+    border-color 140ms var(--ease-out),
+    color 140ms var(--ease-out);
+}
+
+.roleSearchClear:hover {
+  border-color: var(--border-strong);
+  background-color: var(--surface-subtle);
+  color: var(--text);
+}
+
+.roleSearchClear:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+.roleSearchCount {
+  margin: 0;
+  padding-bottom: 0.5rem;
+  font-size: 0.78rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
 .userRow {
   padding: 0.85rem 1.05rem;
   display: flex;
@@ -555,7 +658,8 @@
   .tabBtn,
   .row,
   .userRow,
-  .actionChip {
+  .actionChip,
+  .roleSearchClear {
     transition: none;
   }
 }

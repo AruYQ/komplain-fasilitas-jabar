@@ -104,6 +104,13 @@ export interface PublicAuthUser {
 interface UsersDbSchema {
   version: number;
   users: StoredWebsiteUser[];
+  roleAudit?: Array<{
+    actorId: string;
+    targetUserId: string;
+    fromRole: UserRole;
+    toRole: UserRole;
+    createdAt: string;
+  }>;
 }
 
 const USERS_STORE_VERSION = 1;
@@ -373,18 +380,20 @@ function maskEmail(email: string): string {
 
 export async function listWebsiteUsersForAdmin(): Promise<AdminUserSummary[]> {
   const db = await readUsersDb();
-  const list: AdminUserSummary[] = db.users.map((u) => ({
-    id: u.id,
-    username: u.username,
-    displayName: sanitizeDisplayName(u.displayName) || 'Warga Jabar',
-    initials: u.initials,
-    maskedEmail: maskEmail(u.email),
-    role: u.role,
-    provider: u.provider,
-    emailVerified: u.emailVerified,
-    regionHint: resolveRegionDisplayName(u.regionHint, u.regionSlug),
-    createdAt: u.createdAt,
-  }));
+  const list: AdminUserSummary[] = db.users
+    .filter((u) => u.emailVerified && !isReservedUsername(u.username))
+    .map((u) => ({
+      id: u.id,
+      username: u.username,
+      displayName: sanitizeDisplayName(u.displayName) || 'Warga Jabar',
+      initials: u.initials,
+      maskedEmail: maskEmail(u.email),
+      role: u.role,
+      provider: u.provider,
+      emailVerified: u.emailVerified,
+      regionHint: resolveRegionDisplayName(u.regionHint, u.regionSlug),
+      createdAt: u.createdAt,
+    }));
 
   if (shouldUseSupabaseUsersBackend()) {
     const ctx = getSupabaseWriteContext();
@@ -397,6 +406,10 @@ export async function listWebsiteUsersForAdmin(): Promise<AdminUserSummary[]> {
       for (const p of profiles) {
         const pid = String(p.id);
         if (seenIds.has(pid)) continue;
+        // Belt and braces with migration 0015: never surface demo, seed,
+        // or shadow profiles as promotable real accounts.
+        if (p.is_dummy === true || isReservedUsername(String(p.username ?? ''))) continue;
+        if (p.provider !== 'google' && p.provider !== 'website') continue;
         seenIds.add(pid);
         list.push({
           id: pid,
@@ -404,7 +417,7 @@ export async function listWebsiteUsersForAdmin(): Promise<AdminUserSummary[]> {
           displayName:
             sanitizeDisplayName(String(p.display_name ?? 'Warga Jabar')) || 'Warga Jabar',
           initials: String(p.initials ?? 'WJ'),
-          maskedEmail: 'Google OAuth (Supabase)',
+          maskedEmail: p.provider === 'google' ? 'Google OAuth' : 'Akun website',
           role: (p.role as UserRole) ?? 'user',
           provider: p.provider === 'google' ? 'google' : 'website',
           emailVerified: true,
@@ -430,7 +443,10 @@ export async function updateWebsiteUserRole(input: {
   if (input.actorRole !== 'admin') {
     throw new AuthStoreError('Hanya Admin Provinsi yang berhak mengubah role pengguna.', 403);
   }
-  if (input.targetUserId === input.actorId) {
+  if (
+    input.targetUserId === input.actorId ||
+    toSupabaseUserUuid(input.targetUserId) === toSupabaseUserUuid(input.actorId)
+  ) {
     throw new AuthStoreError(
       'Admin tidak dapat mengubah role akun miliknya sendiri demi mencegah terkunci.',
       400,
@@ -440,13 +456,90 @@ export async function updateWebsiteUserRole(input: {
     throw new AuthStoreError('Role tujuan tidak valid.', 400);
   }
 
+  // Supabase first through the dedicated role RPC: it updates profiles +
+  // website_accounts together and writes the audit row atomically. The
+  // generic account upsert intentionally refuses stale downgrades, so a
+  // demotion done only through mutateUsersDb would silently not stick.
+  if (shouldUseSupabaseUsersBackend()) {
+    const ctx = getSupabaseWriteContext();
+    if (ctx) {
+      const { data, error } = await ctx.client.rpc('kfj_admin_set_profile_role', {
+        p_secret: ctx.secret,
+        p_actor_id: toSupabaseUserUuid(input.actorId),
+        p_user_id: toSupabaseUserUuid(input.targetUserId),
+        p_role: input.nextRole,
+      });
+      if (!error && data) {
+        const p = data as Record<string, unknown>;
+        // Keep any website-account row in step for session lookups; the
+        // fresh read already carries the new role, so this cannot revert it.
+        await mutateUsersDb((db) => {
+          const target = db.users.find(
+            (u) => u.id === input.targetUserId || u.id === toSupabaseUserUuid(input.targetUserId),
+          );
+          if (target) {
+            target.role = input.nextRole;
+            target.updatedAt = new Date().toISOString();
+          }
+          return null;
+        }).catch(() => null);
+        const account = (await readUsersDb()).users.find(
+          (u) => u.id === String(p.id) || u.id === input.targetUserId,
+        );
+        return {
+          id: String(p.id),
+          username: String(p.username ?? account?.username ?? 'warga'),
+          displayName:
+            sanitizeDisplayName(String(p.display_name ?? account?.displayName ?? 'Warga Jabar')) ||
+            'Warga Jabar',
+          initials: String(p.initials ?? account?.initials ?? 'WJ'),
+          maskedEmail: account
+            ? maskEmail(account.email)
+            : p.provider === 'google'
+              ? 'Google OAuth'
+              : 'Akun website',
+          role: (p.role as UserRole) ?? input.nextRole,
+          provider: p.provider === 'google' ? 'google' : (account?.provider ?? 'website'),
+          emailVerified: true,
+          regionHint: resolveRegionDisplayName(
+            p.region_hint as string | null | undefined,
+            p.region_slug as string | null | undefined,
+          ),
+          createdAt: String(p.created_at ?? account?.createdAt ?? new Date().toISOString()),
+        };
+      }
+      const message = error?.message ?? '';
+      if (!/tidak ditemukan|not found/i.test(message)) {
+        logSafeError('auth-users-store:set-role', error, 500);
+        throw new AuthStoreError('Gagal memperbarui role pengguna.', 500);
+      }
+      // No profile row yet: fall through to the website-account path,
+      // whose upsert creates the profile with the new role.
+    }
+  }
+
   const fromWebsite = await mutateUsersDb((db) => {
-    const target = db.users.find((u) => u.id === input.targetUserId);
+    const target = db.users.find(
+      (u) => u.id === input.targetUserId || u.id === toSupabaseUserUuid(input.targetUserId),
+    );
     if (!target) {
       return null;
     }
+    const fromRole = target.role;
     target.role = input.nextRole;
     target.updatedAt = new Date().toISOString();
+    if (fromRole !== input.nextRole) {
+      db.roleAudit = [
+        ...(db.roleAudit ?? []),
+        {
+          actorId: input.actorId,
+          targetUserId: target.id,
+          fromRole,
+          toRole: input.nextRole,
+          createdAt: new Date().toISOString(),
+        },
+      ];
+    }
     return {
       id: target.id,
       username: target.username,
@@ -463,36 +556,6 @@ export async function updateWebsiteUserRole(input: {
 
   if (fromWebsite) {
     return fromWebsite;
-  }
-
-  if (shouldUseSupabaseUsersBackend()) {
-    const ctx = getSupabaseWriteContext();
-    if (ctx) {
-      const { data, error } = await ctx.client.rpc('kfj_admin_set_profile_role', {
-        p_secret: ctx.secret,
-        p_user_id: toSupabaseUserUuid(input.targetUserId),
-        p_role: input.nextRole,
-      });
-      if (!error && data) {
-        const p = data as Record<string, unknown>;
-        return {
-          id: String(p.id),
-          username: String(p.username ?? 'warga'),
-          displayName:
-            sanitizeDisplayName(String(p.display_name ?? 'Warga Jabar')) || 'Warga Jabar',
-          initials: String(p.initials ?? 'WJ'),
-          maskedEmail: 'Google OAuth (Supabase)',
-          role: (p.role as UserRole) ?? input.nextRole,
-          provider: p.provider === 'google' ? 'google' : 'website',
-          emailVerified: true,
-          regionHint: resolveRegionDisplayName(
-            p.region_hint as string | null | undefined,
-            p.region_slug as string | null | undefined,
-          ),
-          createdAt: String(p.created_at ?? new Date().toISOString()),
-        };
-      }
-    }
   }
 
   throw new AuthStoreError('Pengguna tidak ditemukan.', 404);
