@@ -48,7 +48,7 @@ repo ini (Antigravity, dll.). Baca dokumen ini **sebelum** menulis kode.
 Detail lengkap di `docs/02-DESIGN-SYSTEM.md` (diperbarui `2026-12-16` atas keputusan pemilik di `docs/07`):
 
 - Gaya **Reddit-Civic Modern**: layout 3 kolom responsif di desktop (Sticky Top Header + Left Sidebar 27 Kab/Kota Jabar + Center Feed + Right Context Panel) dan Bottom Navigation Bar bersih di mobile.
-- Dua tema setara (**Light** default & **Dark**), token dari `design/tokens.css`, 100% lolos kontras WCAG 2.1 AA, tipografi **Plus Jakarta Sans** + **IBM Plex Mono** (`tabular-nums`).
+- Dua tema setara (**Light** default & **Dark**), token dari `design/tokens.css`, 100% lolos kontras WCAG 2.1 AA, tipografi **Poppins** + **IBM Plex Mono** (`tabular-nums`).
 - Dukungan ganti bahasa (**Bahasa Indonesia** default + **English**) dan halaman Pengaturan Akun (`/pengaturan`, siap Google OAuth).
 - Loading nyata tanpa delay palsu (Suspense + geometry-matched skeleton shimmer, blur-up LQIP, optimistic UI 0ms + rollback aman, draft autosave, ErrorBoundary).
 - Scroll native — dilarang membajak wheel/touch; hormati `prefers-reduced-motion`.

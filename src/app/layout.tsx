@@ -1,15 +1,15 @@
 import type { Metadata, Viewport } from 'next';
-import { IBM_Plex_Mono, Plus_Jakarta_Sans } from 'next/font/google';
+import { IBM_Plex_Mono, Poppins } from 'next/font/google';
 import { AppShell } from '@/components/nav/AppShell';
 import { getStatisticsCached } from '@/features/reports/repository';
 import { DEFAULT_THEME, THEME_BG_COLORS, THEME_INIT_SCRIPT } from '@/lib/theme';
 import '@/styles/tokens.css';
 import '@/styles/base.css';
 
-const plusJakartaSans = Plus_Jakarta_Sans({
+const poppins = Poppins({
   subsets: ['latin'],
-  weight: ['400', '500', '600', '700', '800'],
-  variable: '--font-jakarta',
+  weight: ['400', '500', '600', '700'],
+  variable: '--font-poppins',
   display: 'swap',
 });
 
@@ -52,7 +52,7 @@ export default async function RootLayout({
     <html
       lang="id"
       data-theme={DEFAULT_THEME}
-      className={`${plusJakartaSans.variable} ${ibmPlexMono.variable}`}
+      className={`${poppins.variable} ${ibmPlexMono.variable}`}
       suppressHydrationWarning
     >
       <head>

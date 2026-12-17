@@ -189,26 +189,19 @@ export function ReportPostCard({
         <header className={styles.metaRow}>
           <div className={styles.metaMain}>
             <div className={styles.metaLine}>
-              {!hideRegionContext ? (
-                <Link
-                  ref={regionLinkRef}
-                  href={`/daerah/${report.regionSlug}`}
-                  className={styles.regionLink}
-                >
-                  <span className={`${styles.avatar} ${toneClass}`} aria-hidden="true">
-                    {monogram}
-                  </span>
-                  <span className={styles.regionName}>{report.regionDisplayName}</span>
-                </Link>
-              ) : (
-                <Link
-                  href={`/u/${encodeURIComponent(report.authorUsername)}`}
-                  className={styles.authorLink}
-                  data-author-id={report.authorId}
-                >
-                  <span className={styles.authorLinkText}>u/{report.authorUsername}</span>
-                </Link>
-              )}
+              {/* Region identity (monogram + name) shows on every feed,
+                  including inside /daerah/[slug] (j/) — author stays
+                  text-only u/username on the second line. */}
+              <Link
+                ref={regionLinkRef}
+                href={`/daerah/${report.regionSlug}`}
+                className={styles.regionLink}
+              >
+                <span className={`${styles.avatar} ${toneClass}`} aria-hidden="true">
+                  {monogram}
+                </span>
+                <span className={styles.regionName}>{report.regionDisplayName}</span>
+              </Link>
               <span className={styles.dot} aria-hidden="true">
                 ·
               </span>
@@ -233,20 +226,16 @@ export function ReportPostCard({
               ) : null}
             </div>
             <div className={styles.metaLine}>
-              {!hideRegionContext ? (
-                <>
-                  <Link
-                    href={`/u/${encodeURIComponent(report.authorUsername)}`}
-                    className={styles.authorLink}
-                    data-author-id={report.authorId}
-                  >
-                    <span className={styles.authorLinkText}>u/{report.authorUsername}</span>
-                  </Link>
-                  <span className={styles.dot} aria-hidden="true">
-                    ·
-                  </span>
-                </>
-              ) : null}
+              <Link
+                href={`/u/${encodeURIComponent(report.authorUsername)}`}
+                className={styles.authorLink}
+                data-author-id={report.authorId}
+              >
+                <span className={styles.authorLinkText}>u/{report.authorUsername}</span>
+              </Link>
+              <span className={styles.dot} aria-hidden="true">
+                ·
+              </span>
               <span className={styles.categoryPlain}>{t.categories[report.categorySlug]}</span>
               {report.districtName ? (
                 <>

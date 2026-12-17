@@ -41,6 +41,8 @@ tidak mengarang jawabannya.
 - RPC akun website kanonis (2026-12-17): definisi live hasil dump salah kontrak dan tidak dilestarikan; `kfj_list_website_accounts` mengembalikan array baris kredensial `private.website_accounts` hanya untuk pemegang bridge secret, `kfj_website_account_upsert(p_secret, p_payload)` memvalidasi payload, tidak menurunkan role moderator/admin, dan tidak mengubah provider akun yang sudah ada.
 - Migrasi `0011` percobaan kedua (2026-12-17) rollback penuh karena 42883 `name[] = text[]` pada pembersihan constraint `content_reports`; perbaikan cast eksplisit `attname::text` dan audit statis tipe katalog wajib sebelum rerun, tanpa mengubah perilaku aplikasi.
 
+- Desain tenang (2026-12-17, arahan pemilik): font UI **Poppins** menggantikan Plus Jakarta Sans; aksen brand dilembutkan dari teal neon ke hijau civic tenang; stroke/border kartu-panel dikurangi, pemisahan lewat permukaan+spacing; monogram+nama wilayah tampil di header kartu semua feed termasuk di dalam halaman wilayah (j/), penulis tetap `u/username` tanpa avatar. Titik rollback: branch `rollback/pre-design-refresh`.
+
 ## Pertanyaan terbuka (perlu keputusan pemilik sebelum rilis produksi)
 
 1. **Nama produk final** — saat ini memakai nama kerja **Komplain Jabar** (kandidat: LaporJabar, WargaJabar, Suara Jabar).

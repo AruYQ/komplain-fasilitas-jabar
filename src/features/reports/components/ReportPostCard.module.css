@@ -19,7 +19,7 @@
 
 .card:hover {
   background-color: var(--surface-hover);
-  border-color: color-mix(in srgb, var(--border-card) 72%, var(--muted));
+  border-color: color-mix(in srgb, var(--border-card) 60%, var(--muted));
 }
 
 .cardCompact {
@@ -354,28 +354,28 @@
 }
 
 :global([data-theme='dark']) .catJalan {
-  background-color: #ff784f;
+  background-color: #e08a6d;
 }
 :global([data-theme='dark']) .catLampu {
-  background-color: #facc15;
+  background-color: #d9b45c;
 }
 :global([data-theme='dark']) .catDrainase {
-  background-color: #38bdf8;
+  background-color: #6aa9c9;
 }
 :global([data-theme='dark']) .catSampah {
-  background-color: #a3e635;
+  background-color: #9dbb6a;
 }
 :global([data-theme='dark']) .catAir {
-  background-color: #22d3ee;
+  background-color: #63aeb8;
 }
 :global([data-theme='dark']) .catTransportasi {
-  background-color: #818cf8;
+  background-color: #8b93cc;
 }
 :global([data-theme='dark']) .catRuangPublik {
-  background-color: #34d399;
+  background-color: #5da892;
 }
 :global([data-theme='dark']) .catLayanan {
-  background-color: #a78bfa;
+  background-color: #a08fc4;
 }
 :global([data-theme='dark']) .catLainnya {
   background-color: #94a3b8;
@@ -510,7 +510,7 @@
 
 .photoBadgeResolved {
   background-color: rgba(12, 54, 34, 0.84);
-  border-color: rgba(74, 222, 128, 0.42);
+  border-color: rgba(93, 168, 146, 0.4);
   font-weight: 700;
 }
 
@@ -518,7 +518,7 @@
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background-color: #4ade80;
+  background-color: #7fb8a4;
   flex-shrink: 0;
 }
 

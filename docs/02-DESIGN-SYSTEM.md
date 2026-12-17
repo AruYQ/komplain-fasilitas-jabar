@@ -10,16 +10,16 @@ Token siap pakai: `design/tokens.css` (disalin ke `src/styles/tokens.css`).
 ## 1. Identitas Visual
 
 Antarmuka forum publik yang tajam, bersih, cepat dipindai, dan nyaman dipakai lama di siang maupun malam hari:
-- **Dua tema setara:** **Light** (default, latar `#f4f5f7`, kartu `#ffffff`) dan **Dark** (latar `#0b1014`, kartu `#131a20`), dengan skrip anti-FOUC sebelum *first paint* dan lantai `html`/`body` terkunci.
-- **Struktur lewat garis hairline & kontras bersih:** Pemisah kartu, sidebar, dan garis ulir komentar memakai `1px solid var(--border)` (bukan neumorphic heavy shadows).
+- **Dua tema setara:** **Light** (default, latar `#f5f6f7`, kartu `#ffffff`) dan **Dark** (latar `#0c1013`, kartu `#13191f`), dengan skrip anti-FOUC sebelum *first paint* dan lantai `html`/`body` terkunci.
+- **Struktur lewat permukaan & spacing, garis seperlunya:** kartu dipisahkan dari latar oleh perbedaan permukaan halus dan border sangat lembut (`--border-card`); stroke tegas hanya untuk input, fokus, dan pemisah fungsional — bukan dekorasi di setiap permukaan.
 - **Aksen bermakna, bukan dekorasi:**
-  - `--brand` (Civic Teal `#0b6656` / `#38c9a8`) untuk aksi civic utama (`+ Lapor`, indikator aktif) — bukan warna status laporan.
+  - `--brand` (Civic Teal tenang `#14665a` / `#57a892`, tanpa neon/glow) untuk aksi civic utama (`+ Lapor`, indikator aktif) — bukan warna status laporan.
   - `--accent` (Signal Orange-Red `#c23514` / `#ff704f`) khusus untuk **Vote aktif ("Saya juga mengalami")**, tingkat urgensi tinggi, dan intensitas panas pada Peta 3D.
   - Warna status laporan satu token per status di semua permukaan (badge `StatusBadge`, legenda, statistik, stepper): `--status-baru` merah, `--status-terverifikasi` amber, `--status-ditangani` biru, `--status-selesai` hijau, `--status-disembunyikan` netral/abu; badge Contoh/seed `--badge-seed` netral yang sama. Masing-masing punya pasangan `-soft` untuk latar badge, kontras teks WCAG AA di kedua tema. Hijau `selesai` **tidak pernah** untuk daerah kosong (`"Belum ada data"` tetap netral).
 
 ## 2. Tipografi & Bahasa (Multi-Bahasa)
 
-- **Plus Jakarta Sans** untuk seluruh teks UI, judul laporan, dan diskusi warga.
+- **Poppins** (Google Fonts via `next/font`, bobot 400–700, fallback system) untuk seluruh teks UI, judul laporan, dan diskusi warga.
 - **IBM Plex Mono** (`font-variant-numeric: tabular-nums`) untuk angka vote, jumlah komentar, metrik statistik, dan timestamp.
 - **Multi-Bahasa (`id` default & `en`):** Seluruh teks UI (navigasi, filter, form, peta, statistik, pengaturan, aturan) mendukung pergantian bahasa instan tanpa reload dari header atau `/pengaturan`.
 
