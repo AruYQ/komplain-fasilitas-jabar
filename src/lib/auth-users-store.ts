@@ -2,12 +2,12 @@ import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { getRegionBySlug } from '@/lib/format';
-import { normalizeMediaUrlOrNull } from '@/lib/media/media-url';
 import { isAdminBootstrapEmail } from '@/lib/security/admin-bootstrap';
 import {
   generateNumericOtp,
   hashOtpCode,
   hashPassword,
+  emailValidationError,
   isValidEmail,
   isValidUsername,
   normalizeEmail,
@@ -139,8 +139,8 @@ export function toPublicAuthUser(user: StoredWebsiteUser): PublicAuthUser {
     username: user.username,
     displayName: sanitizeDisplayName(user.displayName) || 'Warga Jabar',
     initials: sanitizeDisplayName(user.initials, 4) || 'WJ',
-    avatarUrl: normalizeMediaUrlOrNull(user.avatarUrl),
-    bannerUrl: normalizeMediaUrlOrNull(user.bannerUrl),
+    avatarUrl: user.avatarUrl ?? null,
+    bannerUrl: user.bannerUrl ?? null,
     role: user.role,
     regionHint: user.regionHint,
     provider: user.provider,
@@ -519,7 +519,7 @@ export async function listWebsiteUsersForSearch(): Promise<SearchableWebsiteUser
       username: user.username,
       displayName: sanitizeDisplayName(user.displayName) || 'Warga Jabar',
       initials: sanitizeDisplayName(user.initials, 4) || 'WJ',
-      avatarUrl: normalizeMediaUrlOrNull(user.avatarUrl),
+      avatarUrl: user.avatarUrl ?? null,
       role: user.role,
       regionHint: user.regionHint,
     }));
@@ -529,10 +529,9 @@ export async function getWebsiteUsersAvatarMap(): Promise<Map<string, string | n
   const db = await readUsersDb();
   const map = new Map<string, string | null>();
   for (const user of db.users) {
-    const avatarUrl = normalizeMediaUrlOrNull(user.avatarUrl);
-    map.set(user.id, avatarUrl);
-    map.set(toSupabaseUserUuid(user.id), avatarUrl);
-    map.set(user.username.toLowerCase(), avatarUrl);
+    map.set(user.id, user.avatarUrl ?? null);
+    map.set(toSupabaseUserUuid(user.id), user.avatarUrl ?? null);
+    map.set(user.username.toLowerCase(), user.avatarUrl ?? null);
   }
   return map;
 }
@@ -554,8 +553,8 @@ export async function listWebsiteUserProfileMedia(): Promise<WebsiteUserProfileM
     .filter((user) => user.emailVerified)
     .map((user) => ({
       userId: user.id,
-      avatarUrl: normalizeMediaUrlOrNull(user.avatarUrl),
-      bannerUrl: normalizeMediaUrlOrNull(user.bannerUrl),
+      avatarUrl: user.avatarUrl ?? null,
+      bannerUrl: user.bannerUrl ?? null,
     }));
 }
 
@@ -646,8 +645,8 @@ export async function updateWebsiteUserProfile(input: {
         username: input.username,
         displayName: String(row.displayName ?? displayName),
         initials: String(row.initials ?? initials),
-        avatarUrl: normalizeMediaUrlOrNull(row.avatarUrl as string | null | undefined),
-        bannerUrl: normalizeMediaUrlOrNull(row.bannerUrl as string | null | undefined),
+        avatarUrl: (row.avatarUrl as string | null | undefined) ?? null,
+        bannerUrl: (row.bannerUrl as string | null | undefined) ?? null,
         role: input.role,
         regionHint: String(row.regionHint ?? region?.displayName ?? 'Jawa Barat'),
         provider: 'google',
@@ -701,7 +700,11 @@ export async function registerWebsiteUser(input: {
 
   const email = normalizeEmail(input.email);
   if (!isValidEmail(email)) {
-    throw new AuthStoreError('Format alamat email tidak valid.', 400);
+    throw new AuthStoreError(
+      emailValidationError(email) ?? 'Format alamat email tidak valid.',
+      400,
+      'email_invalid',
+    );
   }
 
   const passwordErr = validatePasswordStrength(input.password);
@@ -857,7 +860,11 @@ export async function resendWebsiteOtp(input: {
 }): Promise<{ email: string; otpExpiresInSec: number; devOtpCode: string }> {
   const email = normalizeEmail(input.email);
   if (!isValidEmail(email)) {
-    throw new AuthStoreError('Format email tidak valid.', 400);
+    throw new AuthStoreError(
+      emailValidationError(email) ?? 'Format email tidak valid.',
+      400,
+      'email_invalid',
+    );
   }
 
   return mutateUsersDb((db) => {
@@ -970,7 +977,11 @@ export async function loginWithGoogleSandbox(input: {
   }
   const email = normalizeEmail(input.email);
   if (!isValidEmail(email)) {
-    throw new AuthStoreError('Alamat email Google tidak valid.', 400);
+    throw new AuthStoreError(
+      emailValidationError(email) ?? 'Alamat email Google tidak valid.',
+      400,
+      'email_invalid',
+    );
   }
   const displayName = sanitizeDisplayName(input.displayName, 60) || 'Warga Google Jabar';
   const region = input.regionSlug ? getRegionBySlug(input.regionSlug) : null;

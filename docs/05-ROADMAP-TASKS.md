@@ -92,17 +92,14 @@ laporan palsu, dan pengguna yang mencoba mengakses panel moderator."
 - [x] Dump bridge live (2026-12-17) masuk migrasi `0011`; percobaan pertama `0011` gagal 42P13 dan rollback penuh, file diperbaiki drop-by-signature agar aman rerun
 - [x] RPC akun website dikanonisasi di `0011`: dump live salah kontrak (`{items}` profil publik + upsert parameter individual tanpa kredensial) diganti list array baris `private.website_accounts` + upsert `(p_secret, p_payload)`; overload lama di-drop
 - [x] Percobaan kedua `0011` (2026-12-17) gagal 42883 `name[] = text[]` dan rollback penuh; cast `attname::text` ditambahkan dan audit statis katalog/tipe dilakukan sebelum rerun berikutnya
-- [x] Rilis hardening (2026-12-17): migrasi `0011` diterapkan ulang dan berhasil diverifikasi; bucket foto privat; follow wilayah persona Raka/Siti sudah ada
-- [x] PR #4 (adversarial QA full hardening) merged ke `main` pada `6dd7be6098a61e43eb3ff919b7ff841fc72efd29`; deployment produksi READY; demo produksi mati/opt-in
-- [x] Regresi foto legacy setelah bucket menjadi privat diperbaiki di PR #5, merged ke `main` pada `2e879ce03262804aff87fa01be914535a53ccb47`; deployment produksi READY; homepage kini mengeluarkan URL `/api/media/...`, bukan lagi `object/public`. QA PR #5: 132 test, typecheck, lint, format check, dan build hijau
-- [ ] Batasan nyata yang masih tersisa: screenshot visual HP belum diambil; GC objek storage yatim belum ada; store lokal masih single-host; masih ada orphan `claimed` kecil; API CI mengembalikan 403 sehingga status merge diverifikasi lewat `mergeable_state` + preview, bukan dari API CI
+- [ ] Rilis: terapkan ulang migrasi `0011`, backfill persona demo, PR/CI/preview/merge/deploy (menunggu tahap rilis)
 
 ## Fase 7 — Rilis MVP
 
 - [ ] Checklist `docs/06-QA-AND-RELEASE.md` hijau semua
 - [ ] Data seed dibersihkan/dilabeli; statistik publik hanya data nyata
 - [ ] Domain & nama final (keputusan di `docs/07`)
-- [ ] Uji di perangkat nyata pemilik sebelum diumumkan *(screenshot visual HP masih menjadi batasan terbuka dari Fase 6b)*
+- [ ] Uji di perangkat nyata pemilik sebelum diumumkan
 
 ---
 
@@ -110,3 +107,5 @@ laporan palsu, dan pengguna yang mencoba mengakses panel moderator."
 
 Kecamatan di peta, notifikasi, choropleth batas asli, provinsi lain,
 integrasi instansi, gamifikasi. Lihat "Di luar lingkup MVP" di PRD.
+
+- Auth email/OTP: picker domain terkunci (Gmail/Outlook/Microsoft/Organisasi), paste email penuh mengganti suffix, typo domain umum (gmail.coo dll.) ditolak dengan saran, OTP produksi fail-closed via Resend (RESEND_API_KEY + OTP_FROM_EMAIL terverifikasi) dan tidak pernah tampil di client; sandbox hanya ENABLE_OTP_SANDBOX=true non-produksi.

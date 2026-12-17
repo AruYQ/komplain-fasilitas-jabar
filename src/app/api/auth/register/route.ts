@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server';
 import { AuthStoreError, registerWebsiteUser } from '@/lib/auth-users-store';
 import { getRegionBySlug } from '@/lib/format';
-import { deliverOtpChallenge } from '@/lib/security/otp-mailer';
+import { validateEmailAddress } from '@/lib/email-address';
+import { deliverOtpChallenge, OtpDeliveryError } from '@/lib/security/otp-mailer';
 import {
   PayloadValidationError,
   booleanField,
@@ -82,7 +83,15 @@ export async function POST(request: Request) {
   });
   if (rateError) return rateError;
 
-  const normalizedEmail = email.trim().toLowerCase();
+  const emailCheck = validateEmailAddress(email);
+  if (!emailCheck.valid) {
+    return genericErrorResponse(
+      emailCheck.error ?? 'Format alamat email tidak valid.',
+      400,
+      'email_invalid',
+    );
+  }
+  const normalizedEmail = emailCheck.email;
   // Identical shape for a fresh registration and an already-registered
   // email, so the response cannot be used to enumerate accounts.
   const genericAccepted = () =>
@@ -172,6 +181,9 @@ export async function POST(request: Request) {
       { headers: { 'Cache-Control': 'no-store' } },
     );
   } catch (error) {
+    if (error instanceof OtpDeliveryError) {
+      return genericErrorResponse(error.message, 503, error.code);
+    }
     if (error instanceof AuthStoreError && error.code === 'email_already_registered') {
       return genericAccepted();
     }

@@ -203,6 +203,7 @@ describe('auth/profile/notifications routes (local store)', () => {
       'NEXT_PUBLIC_SUPABASE_ANON_KEY',
       'RESEND_API_KEY',
       'ENABLE_GOOGLE_SANDBOX',
+      'ENABLE_OTP_SANDBOX',
     ]) {
       savedEnv[key] = process.env[key];
     }
@@ -212,6 +213,7 @@ describe('auth/profile/notifications routes (local store)', () => {
     delete process.env.NEXT_PUBLIC_SUPABASE_URL;
     delete process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
     delete process.env.RESEND_API_KEY;
+    process.env.ENABLE_OTP_SANDBOX = 'true';
   });
 
   afterAll(async () => {

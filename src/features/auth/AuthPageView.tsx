@@ -8,6 +8,14 @@ import { PrivacyPageView, TermsPageView } from '@/features/legal/LegalPagesView'
 import { RulesPageView } from '@/features/rules/RulesPageView';
 import { WEST_JAVA_REGIONS } from '@/lib/constants';
 import {
+  EMAIL_DOMAIN_PRESETS,
+  composeEmail,
+  parseEmailInput,
+  validateEmailAddress,
+  type EmailDomainPresetId,
+  type EmailParts,
+} from '@/lib/email-address';
+import {
   setAuthenticatedClientUser,
   signOutEverywhere,
   useDummyUser,
@@ -72,6 +80,135 @@ async function resolveClientProfile(directUser: unknown): Promise<ClientAuthUser
   } catch {
     return null;
   }
+}
+
+function EmailDomainField({
+  id,
+  label,
+  value,
+  onChange,
+  isEn,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  onChange: (email: string) => void;
+  isEn: boolean;
+}) {
+  const [parts, setParts] = useState<EmailParts>(() =>
+    value.includes('@')
+      ? parseEmailInput(value, 'gmail.com')
+      : { localPart: value, domain: 'gmail.com', presetId: 'gmail' },
+  );
+
+  const emit = (next: EmailParts) => {
+    setParts(next);
+    onChange(composeEmail(next));
+  };
+
+  const handleLocalChange = (typed: string) => {
+    // Typing/pasting a full address replaces the locked suffix with the
+    // typed domain (custom mode) instead of doubling the suffix.
+    emit(parseEmailInput(typed, parts.domain || 'gmail.com'));
+  };
+
+  const handlePreset = (presetId: EmailDomainPresetId) => {
+    const preset = EMAIL_DOMAIN_PRESETS.find((item) => item.id === presetId);
+    if (!preset) return;
+    if (presetId === 'custom') {
+      emit({
+        localPart: parts.localPart,
+        domain: parts.presetId === 'custom' ? parts.domain : '',
+        presetId: 'custom',
+      });
+    } else {
+      emit({ localPart: parts.localPart, domain: preset.domain, presetId });
+    }
+  };
+
+  const fullEmail = composeEmail(parts);
+  const validation = parts.localPart && parts.domain ? validateEmailAddress(fullEmail) : null;
+  const showError = Boolean(validation && !validation.valid && parts.domain.includes('.'));
+
+  return (
+    <div className={styles.fieldGroup}>
+      <label htmlFor={id} className={styles.label}>
+        {label}
+      </label>
+      <div className={styles.emailDomainWrap}>
+        <input
+          id={id}
+          type="text"
+          inputMode="email"
+          required
+          autoComplete="username"
+          className={`${styles.input} ${styles.emailLocalInput}`}
+          placeholder={isEn ? 'your.name' : 'nama.anda'}
+          value={parts.localPart}
+          onChange={(event) => handleLocalChange(event.target.value)}
+          aria-describedby={`${id}-hint`}
+          aria-invalid={showError || undefined}
+        />
+        {parts.presetId === 'custom' ? (
+          <span className={styles.emailAtSign} aria-hidden="true">
+            @
+          </span>
+        ) : (
+          <span className={styles.emailLockedSuffix} aria-hidden="true">
+            @{parts.domain}
+          </span>
+        )}
+      </div>
+      {parts.presetId === 'custom' ? (
+        <input
+          id={`${id}-domain`}
+          type="text"
+          inputMode="url"
+          required
+          autoComplete="off"
+          className={styles.input}
+          placeholder="binus.ac.id"
+          value={parts.domain}
+          onChange={(event) =>
+            emit({
+              localPart: parts.localPart,
+              domain: event.target.value.trim().toLowerCase().replace(/^@/, '').split('@')[0] ?? '',
+              presetId: 'custom',
+            })
+          }
+          aria-label={isEn ? 'Organization email domain' : 'Domain email organisasi'}
+        />
+      ) : null}
+      <div
+        className={styles.emailPresetRow}
+        role="group"
+        aria-label={isEn ? 'Email domain' : 'Domain email'}
+      >
+        {EMAIL_DOMAIN_PRESETS.map((preset) => (
+          <button
+            key={preset.id}
+            type="button"
+            className={`${styles.emailPresetBtn} ${parts.presetId === preset.id ? styles.emailPresetBtnActive : ''}`}
+            aria-pressed={parts.presetId === preset.id}
+            onClick={() => handlePreset(preset.id)}
+          >
+            {preset.id === 'custom' ? (isEn ? 'Organization' : 'Organisasi') : preset.label}
+          </button>
+        ))}
+      </div>
+      <span
+        id={`${id}-hint`}
+        className={showError ? styles.emailErrorHint : styles.fieldHint}
+        role={showError ? 'alert' : undefined}
+      >
+        {showError
+          ? validation?.error
+          : isEn
+            ? 'Type the front part, or paste a full email to use its domain.'
+            : 'Ketik bagian depan, atau tempel email penuh untuk memakai domainnya.'}
+      </span>
+    </div>
+  );
 }
 
 export function AuthPageView({ initialMode }: AuthPageViewProps) {
@@ -776,21 +913,13 @@ export function AuthPageView({ initialMode }: AuthPageViewProps) {
                       </button>
                     </div>
 
-                    <div className={styles.fieldGroup}>
-                      <label htmlFor="google-email" className={styles.label}>
-                        {isEn ? 'Google Email' : 'Email Google'}
-                      </label>
-                      <input
-                        id="google-email"
-                        type="email"
-                        required
-                        autoComplete="email"
-                        className={styles.input}
-                        placeholder="nama@gmail.com"
-                        value={googleEmail}
-                        onChange={(event) => setGoogleEmail(event.target.value)}
-                      />
-                    </div>
+                    <EmailDomainField
+                      id="google-email"
+                      label={isEn ? 'Google Email' : 'Email Google'}
+                      value={googleEmail}
+                      onChange={setGoogleEmail}
+                      isEn={isEn}
+                    />
 
                     <div className={styles.fieldGroup}>
                       <label htmlFor="google-name" className={styles.label}>
@@ -886,21 +1015,13 @@ export function AuthPageView({ initialMode }: AuthPageViewProps) {
 
                 {isLogin ? (
                   <form className={styles.form} onSubmit={handleLoginSubmit} noValidate>
-                    <div className={styles.fieldGroup}>
-                      <label htmlFor="login-email" className={styles.label}>
-                        Email
-                      </label>
-                      <input
-                        id="login-email"
-                        type="email"
-                        required
-                        autoComplete="email"
-                        className={styles.input}
-                        placeholder="warga@contoh.id"
-                        value={loginEmail}
-                        onChange={(event) => setLoginEmail(event.target.value)}
-                      />
-                    </div>
+                    <EmailDomainField
+                      id="login-email"
+                      label={'Email'}
+                      value={loginEmail}
+                      onChange={setLoginEmail}
+                      isEn={isEn}
+                    />
 
                     <div className={styles.fieldGroup}>
                       <label htmlFor="login-password" className={styles.label}>
@@ -1006,21 +1127,13 @@ export function AuthPageView({ initialMode }: AuthPageViewProps) {
                     </div>
 
                     <div className={styles.twoColFields}>
-                      <div className={styles.fieldGroup}>
-                        <label htmlFor="reg-email" className={styles.label}>
-                          Email
-                        </label>
-                        <input
-                          id="reg-email"
-                          type="email"
-                          required
-                          autoComplete="email"
-                          className={styles.input}
-                          placeholder="warga@contoh.id"
-                          value={registerEmail}
-                          onChange={(event) => setRegisterEmail(event.target.value)}
-                        />
-                      </div>
+                      <EmailDomainField
+                        id="reg-email"
+                        label={'Email'}
+                        value={registerEmail}
+                        onChange={setRegisterEmail}
+                        isEn={isEn}
+                      />
 
                       <div className={styles.fieldGroup}>
                         <label htmlFor="reg-region" className={styles.label}>

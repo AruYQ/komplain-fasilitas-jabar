@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { AuthStoreError, resendWebsiteOtp } from '@/lib/auth-users-store';
-import { deliverOtpChallenge } from '@/lib/security/otp-mailer';
+import { validateEmailAddress } from '@/lib/email-address';
+import { deliverOtpChallenge, OtpDeliveryError } from '@/lib/security/otp-mailer';
 import {
   checkSubjectAndIpRateLimit,
   enumField,
@@ -9,7 +10,7 @@ import {
   stringField,
 } from '@/lib/security/payload-validation';
 import { assertSameOriginRequest } from '@/lib/security/request-guard';
-import { logSafeError, safeErrorResponse } from '@/lib/security/safe-errors';
+import { genericErrorResponse, logSafeError, safeErrorResponse } from '@/lib/security/safe-errors';
 import { isSupabaseConfigured } from '@/lib/supabase/config';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 
@@ -42,7 +43,15 @@ export async function POST(request: Request) {
   });
   if (rateError) return rateError;
 
-  const normalizedEmail = email.trim().toLowerCase();
+  const emailCheck = validateEmailAddress(email);
+  if (!emailCheck.valid) {
+    return genericErrorResponse(
+      emailCheck.error ?? 'Format alamat email tidak valid.',
+      400,
+      'email_invalid',
+    );
+  }
+  const normalizedEmail = emailCheck.email;
   // Same shape whether or not the account exists (anti-enumeration). The
   // resend cooldown for a real, recently-sent OTP still returns 429.
   const genericAccepted = () =>
@@ -81,6 +90,9 @@ export async function POST(request: Request) {
       { headers: { 'Cache-Control': 'no-store' } },
     );
   } catch (error) {
+    if (error instanceof OtpDeliveryError) {
+      return genericErrorResponse(error.message, 503, error.code);
+    }
     if (error instanceof AuthStoreError && error.code === 'account_not_found') {
       return genericAccepted();
     }
