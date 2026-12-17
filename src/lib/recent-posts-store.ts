@@ -2,6 +2,7 @@
 
 import { useSyncExternalStore } from 'react';
 import { AUTH_CHANGE_EVENT, getCurrentAuthUserId, scopedStorageKey } from './dummy-auth';
+import { normalizeMediaUrl } from './media/media-url';
 
 export interface RecentPostEntry {
   id: string;
@@ -65,7 +66,8 @@ export function sanitizeRecentPosts(parsed: unknown): RecentPostEntry[] {
           : entry.regionSlug,
       voteCount: typeof entry.voteCount === 'number' ? entry.voteCount : 0,
       commentCount: typeof entry.commentCount === 'number' ? entry.commentCount : 0,
-      thumbPath: typeof entry.thumbPath === 'string' ? entry.thumbPath : null,
+      // Cached entries may still hold a legacy public storage URL.
+      thumbPath: typeof entry.thumbPath === 'string' ? normalizeMediaUrl(entry.thumbPath) : null,
       isSeed: entry.isSeed === true,
       viewedAt: typeof entry.viewedAt === 'string' ? entry.viewedAt : new Date(0).toISOString(),
     });

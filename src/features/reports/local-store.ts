@@ -14,6 +14,11 @@ import { calculateUrgencyScore, type CategorySlug, type ReportStatus } from '@/l
 import { DUMMY_PERSONAS, isModeratorRole } from '@/lib/dummy-personas-utils';
 import { getCategoryBySlug, getRegionBySlug } from '@/lib/format';
 import {
+  mediaValueMatchesPath,
+  normalizeMediaUrl,
+  normalizeMediaUrlOrNull,
+} from '@/lib/media/media-url';
+import {
   graphemeLength,
   isAllowedReportMediaUrl,
   sanitizeBlurDataUrl,
@@ -1715,7 +1720,11 @@ export async function cleanupExpiredUploads(): Promise<number> {
       );
       if (!owner) continue;
       const referencedUrl = upload.purpose === 'avatar' ? owner.avatarUrl : owner.bannerUrl;
-      if (referencedUrl === upload.storagePath || referencedUrl === upload.thumbPath) {
+      if (
+        referencedUrl &&
+        (mediaValueMatchesPath(upload.storagePath, normalizeMediaUrl(referencedUrl)) ||
+          mediaValueMatchesPath(upload.thumbPath, normalizeMediaUrl(referencedUrl)))
+      ) {
         upload.usedAt = nowIso;
       }
     }
@@ -1732,13 +1741,7 @@ export async function cleanupExpiredUploads(): Promise<number> {
 function profileMediaRegistryPath(mediaUrl: string): string | null {
   const value = mediaUrl.trim();
   if (value.startsWith('preset:') || value.startsWith('/examples/')) return null;
-  if (value.startsWith('/api/media/')) return value;
-  const supabaseMatch =
-    /^https:\/\/[a-z0-9-]+\.supabase\.co\/storage\/v1\/object\/public\/report-photos\/(.+\.webp)$/i.exec(
-      value,
-    );
-  if (supabaseMatch) return `/api/media/${supabaseMatch[1]}`;
-  return value;
+  return normalizeMediaUrl(value);
 }
 
 /**
@@ -1831,7 +1834,13 @@ export async function getMediaVisibility(
   viewer: { userId: string; isModerator: boolean } | null,
 ): Promise<MediaVisibility> {
   const db = await readDb();
-  const photo = db.photos.find((p) => p.storagePath === mediaPath || p.thumbPath === mediaPath);
+  // Legacy rows may store the full public storage URL instead of the
+  // /api/media path; both spellings refer to the same object.
+  const photo = db.photos.find(
+    (p) =>
+      mediaValueMatchesPath(p.storagePath, mediaPath) ||
+      mediaValueMatchesPath(p.thumbPath, mediaPath),
+  );
   if (photo) {
     const report = db.reports.find((r) => r.id === photo.reportId);
     if (!report) return { allowed: false };
@@ -1843,7 +1852,9 @@ export async function getMediaVisibility(
     return { allowed: true, isSeed: false, isPublic: true };
   }
   const upload = (db.uploads ?? []).find(
-    (u) => u.storagePath === mediaPath || u.thumbPath === mediaPath,
+    (u) =>
+      mediaValueMatchesPath(u.storagePath, mediaPath) ||
+      mediaValueMatchesPath(u.thumbPath, mediaPath),
   );
   if (upload) {
     if (upload.purpose === 'avatar' || upload.purpose === 'banner') {
@@ -1851,6 +1862,18 @@ export async function getMediaVisibility(
     }
     const allowed = Boolean(viewer && (viewer.isModerator || viewer.userId === upload.ownerId));
     return allowed ? { allowed: true, isSeed: false, isPublic: false } : { allowed: false };
+  }
+  // Legacy avatar/banner referenced by a verified account's public profile
+  // (saved before the upload registry existed) stays visible.
+  const referenced = await listWebsiteUserProfileMedia().catch(() => []);
+  if (
+    referenced.some(
+      (entry) =>
+        mediaValueMatchesPath(entry.avatarUrl, mediaPath) ||
+        mediaValueMatchesPath(entry.bannerUrl, mediaPath),
+    )
+  ) {
+    return { allowed: true, isSeed: false, isPublic: true };
   }
   return { allowed: false };
 }
@@ -1875,6 +1898,15 @@ function visibleCommentTree(db: LocalDbSchema, reportId: string): ReportCommentI
   return all.filter((c) => !c.isHidden && !hasHiddenAncestor(c));
 }
 
+/** Stored photo with legacy public storage URLs normalized for the browser. */
+function toPublicPhoto(photo: StoredPhoto): StoredPhoto {
+  return {
+    ...photo,
+    storagePath: normalizeMediaUrl(photo.storagePath),
+    thumbPath: normalizeMediaUrl(photo.thumbPath),
+  };
+}
+
 function toFeedItem(
   report: StoredReport,
   db: LocalDbSchema,
@@ -1892,7 +1924,8 @@ function toFeedItem(
 
   const visibleComments = visibleCommentTree(db, report.id);
   const reportPhotos = db.photos.filter((p) => p.reportId === report.id);
-  const primaryPhoto = reportPhotos.find((p) => p.kind === 'awal') ?? reportPhotos[0] ?? null;
+  const primaryPhotoRaw = reportPhotos.find((p) => p.kind === 'awal') ?? reportPhotos[0] ?? null;
+  const primaryPhoto = primaryPhotoRaw ? toPublicPhoto(primaryPhotoRaw) : null;
 
   const ageDays = Math.max(0, (Date.now() - Date.parse(report.createdAt)) / 86400000);
   const urgencyScore = calculateUrgencyScore({
@@ -1907,10 +1940,9 @@ function toFeedItem(
     authorId: report.authorId,
     authorUsername: report.authorUsername,
     authorDisplayName: report.authorDisplayName,
-    authorAvatarUrl:
-      avatarMap?.get(report.authorId) ??
-      avatarMap?.get(report.authorUsername.toLowerCase()) ??
-      null,
+    authorAvatarUrl: normalizeMediaUrlOrNull(
+      avatarMap?.get(report.authorId) ?? avatarMap?.get(report.authorUsername.toLowerCase()),
+    ),
     regionSlug: report.regionSlug,
     regionDisplayName: region?.displayName ?? report.regionSlug,
     categorySlug: report.categorySlug,
@@ -2061,18 +2093,19 @@ export async function getReportDetail(
   const base = toFeedItem(report, db, viewerUserId, avatarMap);
   const photos = db.photos
     .filter((p) => p.reportId === id)
-    .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
+    .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))
+    .map(toPublicPhoto);
   const comments = (
     includeHiddenForMod ? db.comments.filter((c) => c.reportId === id) : visibleCommentTree(db, id)
   )
     .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))
     .map((c) => ({
       ...c,
-      authorAvatarUrl:
+      authorAvatarUrl: normalizeMediaUrlOrNull(
         c.authorAvatarUrl ??
-        avatarMap.get(c.authorId) ??
-        avatarMap.get(c.authorUsername.toLowerCase()) ??
-        null,
+          avatarMap.get(c.authorId) ??
+          avatarMap.get(c.authorUsername.toLowerCase()),
+      ),
     }));
   const statusHistory = db.statusHistory
     .filter((h) => h.reportId === id)
@@ -2877,7 +2910,7 @@ export async function updateReportStatus(input: {
     const base = toFeedItem(report, db, input.actor.userId);
     return {
       ...base,
-      photos: db.photos.filter((photo) => photo.reportId === report.id),
+      photos: db.photos.filter((photo) => photo.reportId === report.id).map(toPublicPhoto),
       comments: db.comments.filter((c) => c.reportId === report.id),
       statusHistory: db.statusHistory
         .filter((h) => h.reportId === report.id)
@@ -3510,8 +3543,8 @@ export async function getPublicUserProfile(
     username: registeredUser?.username ?? dummyPersona?.username ?? normalized,
     displayName,
     initials: registeredUser?.initials ?? dummyPersona?.initials ?? makeInitials(displayName),
-    avatarUrl: registeredUser?.avatarUrl ?? null,
-    bannerUrl: registeredUser?.bannerUrl ?? null,
+    avatarUrl: normalizeMediaUrlOrNull(registeredUser?.avatarUrl),
+    bannerUrl: normalizeMediaUrlOrNull(registeredUser?.bannerUrl),
     role,
     regionHint,
     provider: registeredUser
@@ -3555,8 +3588,9 @@ export async function listUserNotifications(
       actorId: entry.actorId,
       actorName: entry.actorName,
       actorUsername: entry.actorUsername,
-      actorAvatarUrl:
-        avatarMap.get(entry.actorId) ?? avatarMap.get(toSupabaseUserUuid(entry.actorId)) ?? null,
+      actorAvatarUrl: normalizeMediaUrlOrNull(
+        avatarMap.get(entry.actorId) ?? avatarMap.get(toSupabaseUserUuid(entry.actorId)),
+      ),
       reportId: entry.reportId,
       reportTitle: entry.reportTitle,
       commentId: entry.commentId,

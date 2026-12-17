@@ -7,6 +7,7 @@ import { isModeratorRole } from '@/lib/dummy-personas-utils';
 import { detectImageFormatByMagicBytes } from '@/lib/media/exif-sanitizer';
 import { assertSafeMediaSegment } from '@/lib/security/input-sanitizer';
 import { getLocalDataDir } from '@/lib/storage-dir';
+import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { getSupabaseWriteContext } from '@/lib/supabase/bridge';
 import { isSupabaseConfigured } from '@/lib/supabase/config';
 
@@ -71,6 +72,22 @@ export async function GET(_request: Request, context: { params: Promise<{ path: 
           if (data?.data_base64) {
             file = Buffer.from(String(data.data_base64), 'base64');
           }
+        }
+      }
+    }
+    if (!file) {
+      // Legacy uploads live only as objects in the private `report-photos`
+      // bucket. Visibility was already checked above; fetch the object
+      // server-side with the admin client so the bucket can stay private.
+      // Without an admin client (no service-role key) we serve nothing
+      // rather than leaking a direct storage URL.
+      const adminClient = createSupabaseAdminClient();
+      if (adminClient) {
+        const { data: blob, error: downloadError } = await adminClient.storage
+          .from('report-photos')
+          .download(`${userDir}/${fileName}`);
+        if (!downloadError && blob) {
+          file = Buffer.from(await blob.arrayBuffer());
         }
       }
     }

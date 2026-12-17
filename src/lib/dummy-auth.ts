@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useSyncExternalStore } from 'react';
+import { normalizeMediaUrl } from './media/media-url';
 import { DUMMY_PERSONAS, type DummyRole, type DummyUser } from './dummy-personas';
 import { DUMMY_AUTH_COOKIE_NAME, findDummyPersonaById } from './dummy-personas-utils';
 
@@ -156,11 +157,11 @@ function sanitizeClientUser(input: unknown): ClientAuthUser | null {
     typeof record.email === 'string' && record.email.trim() ? record.email.trim() : undefined;
   const avatarUrl =
     typeof record.avatarUrl === 'string' && record.avatarUrl.trim()
-      ? record.avatarUrl.trim()
+      ? normalizeMediaUrl(record.avatarUrl.trim())
       : null;
   const bannerUrl =
     typeof record.bannerUrl === 'string' && record.bannerUrl.trim()
-      ? record.bannerUrl.trim()
+      ? normalizeMediaUrl(record.bannerUrl.trim())
       : null;
 
   return {
