@@ -6,8 +6,10 @@ import {
   addComment,
   createReport,
   getPublicUserProfile,
+  getReportDetail,
   listUserNotifications,
   markUserNotificationsRead,
+  queryFeedReports,
   toggleVote,
 } from '@/features/reports/repository';
 import type { ActiveSession } from '@/lib/auth-session';
@@ -147,16 +149,67 @@ describe('Notifications anti-spam, profile editing & distributed rate limit', ()
       displayName: 'Budi Santoso Baru',
       regionSlug: 'kota-cimahi',
       avatarUrl: '/api/media/budi/550e8400-e29b-41d4-a716-446655440000.webp',
+      bannerUrl: 'preset:teal',
     });
 
     expect(updated.displayName).toBe('Budi Santoso Baru');
     expect(updated.initials).toBe('BS');
     expect(updated.regionHint).toBe('Kota Cimahi');
     expect(updated.avatarUrl).toBe('/api/media/budi/550e8400-e29b-41d4-a716-446655440000.webp');
+    expect(updated.bannerUrl).toBe('preset:teal');
 
     const profile = await getPublicUserProfile('budi.profil');
     expect(profile?.displayName).toBe('Budi Santoso Baru');
     expect(profile?.avatarUrl).toBe('/api/media/budi/550e8400-e29b-41d4-a716-446655440000.webp');
+    expect(profile?.bannerUrl).toBe('preset:teal');
+
+    // Report and comment created by Budi should hydrate authorAvatarUrl across feed & detail
+    const budiSession: ActiveSession = {
+      userId: verified.id,
+      username: verified.username,
+      displayName: updated.displayName,
+      role: verified.role,
+      mode: 'website',
+      avatarUrl: updated.avatarUrl,
+      bannerUrl: updated.bannerUrl,
+    };
+    const budiReport = await createReport({
+      author: budiSession,
+      title: 'Halte bus kota tanpa atap peneduh hujan',
+      body: 'Atap halte sudah lama hilang sehingga warga kehujanan saat menunggu bus.',
+      regionSlug: 'kota-cimahi',
+      categorySlug: 'transportasi',
+    });
+    await addComment({
+      reportId: budiReport.id,
+      author: budiSession,
+      body: 'Foto kondisi halte akan saya susulkan besok pagi.',
+    });
+
+    const feed = await queryFeedReports({ regionSlug: 'kota-cimahi', sort: 'terbaru' });
+    const feedItem = feed.items.find((item) => item.id === budiReport.id);
+    expect(feedItem?.authorAvatarUrl).toBe(
+      '/api/media/budi/550e8400-e29b-41d4-a716-446655440000.webp',
+    );
+
+    const detail = await getReportDetail(budiReport.id);
+    expect(detail?.authorAvatarUrl).toBe(
+      '/api/media/budi/550e8400-e29b-41d4-a716-446655440000.webp',
+    );
+    expect(detail?.comments[0]?.authorAvatarUrl).toBe(
+      '/api/media/budi/550e8400-e29b-41d4-a716-446655440000.webp',
+    );
+
+    const cleared = await updateWebsiteUserProfile({
+      userId: verified.id,
+      username: verified.username,
+      role: verified.role,
+      mode: 'website',
+      displayName: 'Budi Santoso Baru',
+      regionSlug: 'kota-cimahi',
+      clearBanner: true,
+    });
+    expect(cleared.bannerUrl).toBeNull();
 
     await expect(
       updateWebsiteUserProfile({

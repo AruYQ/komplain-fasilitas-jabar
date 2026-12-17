@@ -27,6 +27,7 @@ export interface ReportCommentItem {
   authorId: string;
   authorUsername: string;
   authorDisplayName: string;
+  authorAvatarUrl?: string | null;
   authorRole: UserRole;
   body: string;
   isHidden: boolean;
@@ -66,6 +67,7 @@ export interface ReportFeedItem {
   authorId: string;
   authorUsername: string;
   authorDisplayName: string;
+  authorAvatarUrl?: string | null;
   regionSlug: string;
   regionDisplayName: string;
   categorySlug: CategorySlug;
@@ -228,6 +230,7 @@ export interface PublicUserProfile {
   displayName: string;
   initials: string;
   avatarUrl: string | null;
+  bannerUrl?: string | null;
   role: UserRole;
   regionHint: string;
   provider: 'website' | 'google' | 'dummy' | 'community';

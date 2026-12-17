@@ -83,6 +83,7 @@ interface ProfileRow {
   initials: string | null;
   provider: string | null;
   avatar_url?: string | null;
+  banner_url?: string | null;
 }
 
 interface RefRow {
@@ -268,7 +269,10 @@ async function hydrateFeedItems(
   const viewerUuid = viewerUserId ? toSupabaseUserUuid(viewerUserId) : null;
 
   const [profilesRes, photosRes, viewerVotesRes] = await Promise.all([
-    client.from('profiles').select('id, username, display_name, role').in('id', authorIds),
+    client
+      .from('profiles')
+      .select('id, username, display_name, role, avatar_url')
+      .in('id', authorIds),
     client
       .from('report_photos')
       .select(
@@ -315,6 +319,7 @@ async function hydrateFeedItems(
       authorId: r.author_id,
       authorUsername: author?.username ?? 'warga',
       authorDisplayName: author?.display_name ?? 'Warga Jabar',
+      authorAvatarUrl: author?.avatar_url ?? null,
       regionSlug: reg?.slug ?? 'kota-bandung',
       regionDisplayName: reg?.display_name ?? reg?.name ?? 'Jawa Barat',
       categorySlug: (cat?.slug ?? 'lainnya') as CategorySlug,
@@ -554,7 +559,7 @@ export async function getReportDetail(
   if (commentAuthorIds.length > 0) {
     const { data: cProfiles } = await client
       .from('profiles')
-      .select('id, username, display_name, role')
+      .select('id, username, display_name, role, avatar_url')
       .in('id', commentAuthorIds);
     for (const p of (cProfiles ?? []) as ProfileRow[]) {
       commentProfilesMap.set(p.id, p);
@@ -570,6 +575,7 @@ export async function getReportDetail(
       authorId: c.author_id,
       authorUsername: cp?.username ?? 'warga',
       authorDisplayName: cp?.display_name ?? 'Warga Jabar',
+      authorAvatarUrl: cp?.avatar_url ?? null,
       authorRole: cp?.role ?? 'user',
       body: c.body,
       isHidden: c.is_hidden,
@@ -1000,6 +1006,7 @@ export async function addComment(input: {
     authorId: authorUuid,
     authorUsername: input.author.username,
     authorDisplayName: input.author.displayName,
+    authorAvatarUrl: input.author.avatarUrl ?? null,
     authorRole: input.author.role,
     body,
     isHidden: false,
@@ -1437,7 +1444,9 @@ export async function getPublicUserProfile(
   const [profileRes, registeredUser] = await Promise.all([
     client
       .from('profiles')
-      .select('id, username, display_name, role, region_hint, initials, provider, avatar_url')
+      .select(
+        'id, username, display_name, role, region_hint, initials, provider, avatar_url, banner_url',
+      )
       .ilike('username', normalized)
       .maybeSingle(),
     getWebsiteUserByUsername(normalized),
@@ -1552,6 +1561,7 @@ export async function getPublicUserProfile(
       profileRow?.initials ??
       buildInitials(displayName),
     avatarUrl: profileRow?.avatar_url ?? registeredUser?.avatarUrl ?? null,
+    bannerUrl: profileRow?.banner_url ?? registeredUser?.bannerUrl ?? null,
     role,
     regionHint,
     provider:

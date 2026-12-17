@@ -157,7 +157,16 @@ export function ReportPostCard({
             href={`/u/${encodeURIComponent(report.authorUsername)}`}
             className={styles.authorLink}
           >
-            u/{report.authorUsername}
+            {report.authorAvatarUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={report.authorAvatarUrl}
+                alt=""
+                aria-hidden="true"
+                className={styles.authorAvatarImg}
+              />
+            ) : null}
+            <span className={styles.authorLinkText}>u/{report.authorUsername}</span>
           </Link>
           <span className={styles.dot} aria-hidden="true">
             ·

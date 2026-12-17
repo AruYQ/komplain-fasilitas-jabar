@@ -503,14 +503,24 @@ export function ReportDetailView({ initialReport }: { initialReport: ReportDetai
         className={`${styles.commentNode} ${depth > 0 ? styles.commentNested : ''}`}
       >
         <div className={styles.commentGrid}>
-          {/* Left rail: 24px circular initial avatar + clickable vertical thread line */}
+          {/* Left rail: 24px circular user avatar (photo or initials) + clickable vertical thread line */}
           <div className={styles.commentRail}>
-            <span
-              className={`${styles.commentAvatar} ${isAuthorMod ? styles.commentAvatarMod : ''}`}
-              aria-hidden="true"
-            >
-              {getAuthorInitials(item.authorDisplayName)}
-            </span>
+            {item.authorAvatarUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={item.authorAvatarUrl}
+                alt=""
+                aria-hidden="true"
+                className={styles.commentAvatarImg}
+              />
+            ) : (
+              <span
+                className={`${styles.commentAvatar} ${isAuthorMod ? styles.commentAvatarMod : ''}`}
+                aria-hidden="true"
+              >
+                {getAuthorInitials(item.authorDisplayName)}
+              </span>
+            )}
             {!isCollapsed ? (
               <button
                 type="button"
@@ -674,60 +684,24 @@ export function ReportDetailView({ initialReport }: { initialReport: ReportDetai
 
   return (
     <article className={styles.surface}>
-      {/* Post Header: Back arrow + Region avatar + bold Region + time + StatusBadge + Overflow menu */}
-      <header className={styles.postHeader}>
-        <div className={styles.headerLeft}>
-          <Link href="/" className={styles.backIconBtn} aria-label={t.detail.backToFeed}>
-            <svg
-              viewBox="0 0 24 24"
-              width="18"
-              height="18"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.1"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <path d="m15 18-6-6 6-6" />
-            </svg>
-          </Link>
-
-          <Link
-            href={`/daerah/${report.regionSlug}`}
-            className={styles.regionAvatar}
+      {/* Slim top bar: Back link + Overflow menu so post metadata stays flush-left */}
+      <div className={styles.topUtilityBar}>
+        <Link href="/" className={styles.backBarBtn}>
+          <svg
+            viewBox="0 0 24 24"
+            width="16"
+            height="16"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
             aria-hidden="true"
-            tabIndex={-1}
           >
-            {getRegionInitials(report.regionDisplayName)}
-          </Link>
-
-          <div className={styles.headerMeta}>
-            <div className={styles.headerMetaTop}>
-              <Link href={`/daerah/${report.regionSlug}`} className={styles.regionStrong}>
-                {report.regionDisplayName}
-              </Link>
-              <span className={styles.metaSep} aria-hidden="true">
-                ·
-              </span>
-              <span className={`${styles.relTime} mono`}>
-                {formatRelativeTime(report.createdAt, locale)}
-              </span>
-              <StatusBadge status={report.status} label={t.status[report.status]} />
-              {report.isSeed ? <SeedBadge label={t.feed.seedBadge} /> : null}
-            </div>
-            <span className={styles.authorByline}>
-              <Link
-                href={`/u/${encodeURIComponent(report.authorUsername)}`}
-                className={styles.authorBylineLink}
-              >
-                {report.authorDisplayName}
-              </Link>
-              {report.districtName ? ` · Kec. ${report.districtName}` : ''}
-              {report.locationLabel ? ` · ${report.locationLabel}` : ''}
-            </span>
-          </div>
-        </div>
+            <path d="m15 18-6-6 6-6" />
+          </svg>
+          <span>{t.detail.backToFeed}</span>
+        </Link>
 
         {/* Overflow menu: Share, Flag Content, Moderator Panel toggle */}
         <div className={styles.menuAnchor} ref={postMenuRef}>
@@ -778,6 +752,52 @@ export function ReportDetailView({ initialReport }: { initialReport: ReportDetai
               ) : null}
             </div>
           ) : null}
+        </div>
+      </div>
+
+      {/* Flush-left Post Header: Region · time · status, and Author PFP + Location */}
+      <header className={styles.postHeader}>
+        <div className={styles.headerMeta}>
+          <div className={styles.headerMetaTop}>
+            <Link href={`/daerah/${report.regionSlug}`} className={styles.regionStrongLink}>
+              <span className={styles.regionMiniBadge} aria-hidden="true">
+                {getRegionInitials(report.regionDisplayName)}
+              </span>
+              <span>{report.regionDisplayName}</span>
+            </Link>
+            <span className={styles.metaSep} aria-hidden="true">
+              ·
+            </span>
+            <span className={`${styles.relTime} mono`}>
+              {formatRelativeTime(report.createdAt, locale)}
+            </span>
+            <StatusBadge status={report.status} label={t.status[report.status]} />
+            {report.isSeed ? <SeedBadge label={t.feed.seedBadge} /> : null}
+          </div>
+
+          <div className={styles.authorByline}>
+            <Link
+              href={`/u/${encodeURIComponent(report.authorUsername)}`}
+              className={styles.authorBylineLink}
+            >
+              {report.authorAvatarUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={report.authorAvatarUrl}
+                  alt=""
+                  aria-hidden="true"
+                  className={styles.authorAvatarMiniImg}
+                />
+              ) : (
+                <span className={styles.authorAvatarMini} aria-hidden="true">
+                  {getAuthorInitials(report.authorDisplayName)}
+                </span>
+              )}
+              <span>{report.authorDisplayName}</span>
+            </Link>
+            {report.districtName ? ` · Kec. ${report.districtName}` : ''}
+            {report.locationLabel ? ` · ${report.locationLabel}` : ''}
+          </div>
         </div>
       </header>
 

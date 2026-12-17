@@ -38,6 +38,7 @@ export interface StoredWebsiteUser {
   displayName: string;
   initials: string;
   avatarUrl?: string | null;
+  bannerUrl?: string | null;
   role: UserRole;
   regionSlug: string;
   regionHint: string;
@@ -64,6 +65,7 @@ export interface PublicAuthUser {
   displayName: string;
   initials: string;
   avatarUrl: string | null;
+  bannerUrl: string | null;
   role: UserRole;
   regionHint: string;
   provider: 'website' | 'google' | 'dummy';
@@ -106,6 +108,7 @@ export function toPublicAuthUser(user: StoredWebsiteUser): PublicAuthUser {
     displayName: user.displayName,
     initials: user.initials,
     avatarUrl: user.avatarUrl ?? null,
+    bannerUrl: user.bannerUrl ?? null,
     role: user.role,
     regionHint: user.regionHint,
     provider: user.provider,
@@ -127,6 +130,7 @@ function mapRowToStoredUser(row: Record<string, unknown>): StoredWebsiteUser {
     displayName: String(row.display_name),
     initials: String(row.initials ?? 'WJ'),
     avatarUrl: (row.avatar_url as string | null | undefined) ?? null,
+    bannerUrl: (row.banner_url as string | null | undefined) ?? null,
     role: (row.role as UserRole) ?? 'user',
     regionSlug: String(row.region_slug ?? 'kota-bandung'),
     regionHint: String(row.region_hint ?? 'Kota Bandung'),
@@ -438,6 +442,17 @@ export async function updateWebsiteUserRole(input: {
   throw new AuthStoreError('Pengguna tidak ditemukan.', 404);
 }
 
+export async function getWebsiteUsersAvatarMap(): Promise<Map<string, string | null>> {
+  const db = await readUsersDb();
+  const map = new Map<string, string | null>();
+  for (const user of db.users) {
+    map.set(user.id, user.avatarUrl ?? null);
+    map.set(toSupabaseUserUuid(user.id), user.avatarUrl ?? null);
+    map.set(user.username.toLowerCase(), user.avatarUrl ?? null);
+  }
+  return map;
+}
+
 export async function updateWebsiteUserProfile(input: {
   userId: string;
   username: string;
@@ -447,6 +462,8 @@ export async function updateWebsiteUserProfile(input: {
   regionSlug?: string;
   avatarUrl?: string | null;
   clearAvatar?: boolean;
+  bannerUrl?: string | null;
+  clearBanner?: boolean;
 }): Promise<PublicAuthUser> {
   if (input.mode === 'dummy') {
     throw new AuthStoreError(
@@ -467,6 +484,7 @@ export async function updateWebsiteUserProfile(input: {
   }
 
   const nextAvatar = input.clearAvatar ? null : input.avatarUrl?.trim() || undefined;
+  const nextBanner = input.clearBanner ? null : input.bannerUrl?.trim() || undefined;
 
   const updatedLocal = await mutateUsersDb((db) => {
     const mappedId = toSupabaseUserUuid(input.userId);
@@ -484,6 +502,11 @@ export async function updateWebsiteUserProfile(input: {
     } else if (nextAvatar !== undefined) {
       target.avatarUrl = nextAvatar;
     }
+    if (input.clearBanner) {
+      target.bannerUrl = null;
+    } else if (nextBanner !== undefined) {
+      target.bannerUrl = nextBanner;
+    }
     target.updatedAt = new Date().toISOString();
     return toPublicAuthUser(target);
   });
@@ -500,6 +523,8 @@ export async function updateWebsiteUserProfile(input: {
         p_region_hint: region?.displayName ?? null,
         p_avatar_url: nextAvatar ?? null,
         p_clear_avatar: Boolean(input.clearAvatar),
+        p_banner_url: nextBanner ?? null,
+        p_clear_banner: Boolean(input.clearBanner),
       });
       if (error) {
         throw new AuthStoreError(`Gagal memperbarui profil: ${error.message}`, 500);
@@ -515,6 +540,7 @@ export async function updateWebsiteUserProfile(input: {
         displayName: String(row.displayName ?? displayName),
         initials: String(row.initials ?? initials),
         avatarUrl: (row.avatarUrl as string | null | undefined) ?? null,
+        bannerUrl: (row.bannerUrl as string | null | undefined) ?? null,
         role: input.role,
         regionHint: String(row.regionHint ?? region?.displayName ?? 'Jawa Barat'),
         provider: 'google',

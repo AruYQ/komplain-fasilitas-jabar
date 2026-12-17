@@ -12,6 +12,7 @@ export interface ClientAuthUser extends DummyUser {
   provider?: AuthProviderKind;
   email?: string;
   avatarUrl?: string | null;
+  bannerUrl?: string | null;
 }
 
 const STORAGE_KEY = DUMMY_AUTH_COOKIE_NAME;
@@ -55,6 +56,10 @@ function sanitizeClientUser(input: unknown): ClientAuthUser | null {
     typeof record.avatarUrl === 'string' && record.avatarUrl.trim()
       ? record.avatarUrl.trim()
       : null;
+  const bannerUrl =
+    typeof record.bannerUrl === 'string' && record.bannerUrl.trim()
+      ? record.bannerUrl.trim()
+      : null;
 
   return {
     id,
@@ -66,6 +71,7 @@ function sanitizeClientUser(input: unknown): ClientAuthUser | null {
     ...(provider ? { provider } : {}),
     ...(email ? { email } : {}),
     ...(avatarUrl ? { avatarUrl } : {}),
+    ...(bannerUrl ? { bannerUrl } : {}),
   };
 }
 

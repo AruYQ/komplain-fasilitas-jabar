@@ -32,6 +32,7 @@ export async function GET() {
       displayName: session.displayName,
       initials: buildInitials(session.displayName),
       avatarUrl: session.avatarUrl ?? null,
+      bannerUrl: session.bannerUrl ?? null,
       role: session.role,
       regionHint: session.regionHint ?? 'Jawa Barat',
       provider: session.mode,

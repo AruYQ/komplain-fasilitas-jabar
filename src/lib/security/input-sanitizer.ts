@@ -33,6 +33,20 @@ export function isAllowedReportMediaUrl(value: string): boolean {
   );
 }
 
+const BANNER_PRESETS = new Set([
+  'preset:default',
+  'preset:teal',
+  'preset:terracotta',
+  'preset:slate',
+  'preset:forest',
+  'preset:indigo',
+]);
+
+export function isAllowedBannerValue(value: string): boolean {
+  if (!value || value.length > 512) return false;
+  return BANNER_PRESETS.has(value) || isAllowedReportMediaUrl(value);
+}
+
 export function sanitizeBlurDataUrl(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined;
   const trimmed = value.trim();

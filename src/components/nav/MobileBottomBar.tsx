@@ -2,19 +2,24 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { useDummyUser } from '@/lib/dummy-auth';
 import { useI18n } from '@/lib/preferences-store';
 import { NavSectionIcon } from './NavIcons';
 import styles from './MobileBottomBar.module.css';
 
 export function MobileBottomBar() {
   const pathname = usePathname();
+  const user = useDummyUser();
   const { locale, t } = useI18n();
 
   const homeActive = pathname === '/';
   const mapActive = pathname.startsWith('/peta');
   const createActive = pathname.startsWith('/lapor');
   const statsActive = pathname.startsWith('/statistik');
-  const accountActive = pathname.startsWith('/pengaturan');
+  const profileHref = user ? `/u/${encodeURIComponent(user.username)}` : '/masuk';
+  const profileActive = user
+    ? pathname.startsWith('/u/')
+    : pathname.startsWith('/masuk') || pathname.startsWith('/daftar');
 
   return (
     <nav
@@ -60,12 +65,14 @@ export function MobileBottomBar() {
       </Link>
 
       <Link
-        href="/pengaturan"
-        className={`${styles.item} ${accountActive ? styles.itemActive : ''}`}
-        aria-current={accountActive ? 'page' : undefined}
+        href={profileHref}
+        className={`${styles.item} ${profileActive ? styles.itemActive : ''}`}
+        aria-current={profileActive ? 'page' : undefined}
       >
-        <NavSectionIcon section="akun" active={accountActive} className={styles.icon} />
-        <span className={styles.label}>{locale === 'en' ? 'Account' : 'Akun'}</span>
+        <NavSectionIcon section="akun" active={profileActive} className={styles.icon} />
+        <span className={styles.label}>
+          {user ? (locale === 'en' ? 'Profile' : 'Profil') : locale === 'en' ? 'Sign in' : 'Masuk'}
+        </span>
       </Link>
     </nav>
   );

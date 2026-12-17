@@ -925,7 +925,12 @@ export function TopHeader({ onOpenAuth, onOpenMobileMenu }: TopHeaderProps) {
               <div className={styles.popover} role="menu">
                 <div className={styles.popoverHeader}>
                   {user ? (
-                    <div className={styles.userRow}>
+                    <Link
+                      href={`/u/${encodeURIComponent(user.username)}`}
+                      className={styles.userRowLink}
+                      role="menuitem"
+                      onClick={() => setMenuOpen(false)}
+                    >
                       {user.avatarUrl ? (
                         // eslint-disable-next-line @next/next/no-img-element
                         <img
@@ -938,9 +943,16 @@ export function TopHeader({ onOpenAuth, onOpenMobileMenu }: TopHeaderProps) {
                       )}
                       <div className={styles.userMeta}>
                         <span className={styles.userName}>{user.displayName}</span>
-                        <span className={styles.roleChip}>{roleLabel}</span>
+                        <span className={styles.userSubMeta}>
+                          <span className="mono">u/{user.username}</span>
+                          <span aria-hidden="true">·</span>
+                          <span className={styles.roleChip}>{roleLabel}</span>
+                        </span>
                       </div>
-                    </div>
+                      <span className={styles.userRowChevron} aria-hidden="true">
+                        ›
+                      </span>
+                    </Link>
                   ) : (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
                       <Link
@@ -1027,18 +1039,6 @@ export function TopHeader({ onOpenAuth, onOpenMobileMenu }: TopHeaderProps) {
                 <div className={styles.popoverDivider} />
 
                 <div className={styles.menuList}>
-                  {user ? (
-                    <Link
-                      href={`/u/${encodeURIComponent(user.username)}`}
-                      className={styles.menuItem}
-                      role="menuitem"
-                      onClick={() => setMenuOpen(false)}
-                    >
-                      {locale === 'en'
-                        ? `View Profile (u/${user.username})`
-                        : `Lihat Profil (u/${user.username})`}
-                    </Link>
-                  ) : null}
                   <Link
                     href="/pengaturan"
                     className={styles.menuItem}

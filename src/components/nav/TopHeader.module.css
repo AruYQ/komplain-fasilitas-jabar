@@ -607,6 +607,46 @@
   gap: 0.65rem;
 }
 
+.userRowLink {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  width: 100%;
+  padding: 0.42rem 0.45rem;
+  border-radius: var(--radius-sm);
+  transition: background-color 140ms var(--ease-out);
+}
+
+.userRowLink:hover {
+  background-color: var(--surface-hover);
+}
+
+.userRowLink:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+.userSubMeta {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.72rem;
+  color: var(--muted);
+  max-width: 170px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.userRowChevron {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 1.05rem;
+  font-weight: 700;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
 .avatarLg {
   width: 36px;
   height: 36px;

@@ -19,7 +19,7 @@ import { toSupabaseUserUuid } from '@/lib/supabase/uuid';
 
 export const runtime = 'nodejs';
 
-const VALID_KINDS = new Set<string>(['awal', 'susulan', 'bukti_selesai', 'avatar']);
+const VALID_KINDS = new Set<string>(['awal', 'susulan', 'bukti_selesai', 'avatar', 'banner']);
 const MAX_MULTIPART_BYTES = MAX_PHOTO_BYTES + 512 * 1024; // 5 MB image + multipart overhead
 
 export async function POST(request: Request) {
@@ -65,7 +65,7 @@ export async function POST(request: Request) {
   if (!VALID_KINDS.has(rawKind)) {
     return NextResponse.json({ error: 'Jenis foto tidak dikenali.' }, { status: 400 });
   }
-  const kind = rawKind as PhotoKind | 'avatar';
+  const kind = rawKind as PhotoKind | 'avatar' | 'banner';
 
   if (kind === 'bukti_selesai' && !isModeratorRole(session.role)) {
     return NextResponse.json(

@@ -6,7 +6,7 @@ import {
   buildSessionCookieOptions,
   signSessionToken,
 } from '@/lib/security/auth-crypto';
-import { isAllowedReportMediaUrl } from '@/lib/security/input-sanitizer';
+import { isAllowedBannerValue, isAllowedReportMediaUrl } from '@/lib/security/input-sanitizer';
 import { assertSameOriginRequest, checkDistributedRateLimit } from '@/lib/security/request-guard';
 
 export const runtime = 'nodejs';
@@ -42,7 +42,9 @@ export async function PATCH(request: Request) {
   const displayName = String(body.displayName ?? session.displayName);
   const regionSlug = typeof body.regionSlug === 'string' ? body.regionSlug : undefined;
   const clearAvatar = body.clearAvatar === true;
+  const clearBanner = body.clearBanner === true;
   let avatarUrl: string | null | undefined = undefined;
+  let bannerUrl: string | null | undefined = undefined;
 
   if (typeof body.avatarUrl === 'string' && body.avatarUrl.trim()) {
     const trimmed = body.avatarUrl.trim();
@@ -55,6 +57,17 @@ export async function PATCH(request: Request) {
     avatarUrl = trimmed;
   }
 
+  if (typeof body.bannerUrl === 'string' && body.bannerUrl.trim()) {
+    const trimmed = body.bannerUrl.trim();
+    if (!isAllowedBannerValue(trimmed)) {
+      return NextResponse.json(
+        { error: 'Banner profil harus berasal dari unggahan resmi atau preset aplikasi.' },
+        { status: 400 },
+      );
+    }
+    bannerUrl = trimmed;
+  }
+
   try {
     const updated = await updateWebsiteUserProfile({
       userId: session.userId,
@@ -65,6 +78,8 @@ export async function PATCH(request: Request) {
       regionSlug,
       avatarUrl,
       clearAvatar,
+      bannerUrl,
+      clearBanner,
     });
 
     const response = NextResponse.json({ user: updated });

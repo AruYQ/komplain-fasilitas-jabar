@@ -15,6 +15,7 @@ export interface ActiveSession {
   role: UserRole;
   mode: 'supabase' | 'website' | 'google' | 'dummy';
   avatarUrl?: string | null;
+  bannerUrl?: string | null;
   regionHint?: string;
 }
 
@@ -42,7 +43,7 @@ export async function getServerSession(): Promise<ActiveSession | null> {
       if (!error && user) {
         const { data: profile } = await supabase
           .from('profiles')
-          .select('username, display_name, role, avatar_url, region_hint')
+          .select('username, display_name, role, avatar_url, banner_url, region_hint')
           .eq('id', user.id)
           .maybeSingle();
 
@@ -66,6 +67,7 @@ export async function getServerSession(): Promise<ActiveSession | null> {
           role,
           mode: 'supabase',
           avatarUrl: (profile?.avatar_url as string | null | undefined) ?? null,
+          bannerUrl: (profile?.banner_url as string | null | undefined) ?? null,
           regionHint: (profile?.region_hint as string | undefined) ?? 'Jawa Barat',
         };
       }
@@ -88,6 +90,7 @@ export async function getServerSession(): Promise<ActiveSession | null> {
       role: liveUser.role,
       mode: verified.provider,
       avatarUrl: liveUser.avatarUrl ?? null,
+      bannerUrl: liveUser.bannerUrl ?? null,
       regionHint: liveUser.regionHint,
     };
   }
@@ -107,6 +110,7 @@ export async function getServerSession(): Promise<ActiveSession | null> {
     role: persona.role,
     mode: 'dummy',
     avatarUrl: null,
+    bannerUrl: null,
     regionHint: persona.regionHint,
   };
 }

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { ActiveSession } from '@/lib/auth-session';
-import { getWebsiteUserByUsername } from '@/lib/auth-users-store';
+import { getWebsiteUserByUsername, getWebsiteUsersAvatarMap } from '@/lib/auth-users-store';
 import { getLocalDataDir } from '@/lib/storage-dir';
 import {
   FACILITY_CATEGORIES,
@@ -1483,6 +1483,7 @@ function toFeedItem(
   report: StoredReport,
   db: LocalDbSchema,
   viewerUserId?: string | null,
+  avatarMap?: Map<string, string | null>,
 ): ReportFeedItem {
   const region = getRegionBySlug(report.regionSlug);
   const category = getCategoryBySlug(report.categorySlug);
@@ -1510,6 +1511,10 @@ function toFeedItem(
     authorId: report.authorId,
     authorUsername: report.authorUsername,
     authorDisplayName: report.authorDisplayName,
+    authorAvatarUrl:
+      avatarMap?.get(report.authorId) ??
+      avatarMap?.get(report.authorUsername.toLowerCase()) ??
+      null,
     regionSlug: report.regionSlug,
     regionDisplayName: region?.displayName ?? report.regionSlug,
     categorySlug: report.categorySlug,
@@ -1534,7 +1539,7 @@ function toFeedItem(
 }
 
 export async function queryFeedReports(params: FeedQueryParams = {}): Promise<FeedQueryResult> {
-  const db = await readDb();
+  const [db, avatarMap] = await Promise.all([readDb(), getWebsiteUsersAvatarMap()]);
   const {
     sort = 'trending',
     categorySlug,
@@ -1583,7 +1588,7 @@ export async function queryFeedReports(params: FeedQueryParams = {}): Promise<Fe
       }
       return true;
     })
-    .map((report) => toFeedItem(report, db, viewerUserId));
+    .map((report) => toFeedItem(report, db, viewerUserId, avatarMap));
 
   filtered.sort((a, b) => {
     if (sort === 'terbaru') {
@@ -1646,7 +1651,7 @@ export async function getReportDetail(
   viewerUserId?: string | null,
   includeHiddenForMod = false,
 ): Promise<ReportDetailItem | null> {
-  const db = await readDb();
+  const [db, avatarMap] = await Promise.all([readDb(), getWebsiteUsersAvatarMap()]);
   const report = db.reports.find((r) => r.id === id);
   if (!report) return null;
   if (
@@ -1657,13 +1662,21 @@ export async function getReportDetail(
     return null;
   }
 
-  const base = toFeedItem(report, db, viewerUserId);
+  const base = toFeedItem(report, db, viewerUserId, avatarMap);
   const photos = db.photos
     .filter((p) => p.reportId === id)
     .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
   const comments = db.comments
     .filter((c) => c.reportId === id && (includeHiddenForMod || !c.isHidden))
-    .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
+    .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))
+    .map((c) => ({
+      ...c,
+      authorAvatarUrl:
+        c.authorAvatarUrl ??
+        avatarMap.get(c.authorId) ??
+        avatarMap.get(c.authorUsername.toLowerCase()) ??
+        null,
+    }));
   const statusHistory = db.statusHistory
     .filter((h) => h.reportId === id)
     .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
@@ -2086,6 +2099,7 @@ export async function addComment(input: {
       authorId: input.author.userId,
       authorUsername: input.author.username,
       authorDisplayName: input.author.displayName,
+      authorAvatarUrl: input.author.avatarUrl ?? null,
       authorRole: input.author.role,
       body,
       isHidden: false,
@@ -2752,7 +2766,11 @@ export async function getPublicUserProfile(
   const normalized = username.trim().toLowerCase();
   if (!normalized) return null;
 
-  const [db, registeredUser] = await Promise.all([readDb(), getWebsiteUserByUsername(normalized)]);
+  const [db, registeredUser, avatarMap] = await Promise.all([
+    readDb(),
+    getWebsiteUserByUsername(normalized),
+    getWebsiteUsersAvatarMap(),
+  ]);
   const dummyPersona = DUMMY_PERSONAS.find((p) => p.username.toLowerCase() === normalized);
 
   const userReportsRaw = db.reports
@@ -2786,7 +2804,7 @@ export async function getPublicUserProfile(
       ? (getRegionBySlug(firstReport.regionSlug)?.displayName ?? 'Jawa Barat')
       : 'Jawa Barat');
 
-  const reports = userReportsRaw.map((r) => toFeedItem(r, db, viewerUserId));
+  const reports = userReportsRaw.map((r) => toFeedItem(r, db, viewerUserId, avatarMap));
   const reportById = new Map(db.reports.map((r) => [r.id, r]));
 
   const comments: PublicProfileCommentItem[] = [];
@@ -2814,6 +2832,7 @@ export async function getPublicUserProfile(
     displayName,
     initials: registeredUser?.initials ?? dummyPersona?.initials ?? makeInitials(displayName),
     avatarUrl: registeredUser?.avatarUrl ?? null,
+    bannerUrl: registeredUser?.bannerUrl ?? null,
     role,
     regionHint,
     provider: registeredUser

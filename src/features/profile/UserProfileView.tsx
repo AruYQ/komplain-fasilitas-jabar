@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useRef, useState } from 'react';
+import { ImageCropModal } from '@/components/ui/ImageCropModal';
 import { EmptyState } from '@/components/ui/Primitives';
 import { ReportPostCard } from '@/features/reports/components/ReportPostCard';
 import type { PublicProfileCommentItem, PublicUserProfile } from '@/features/reports/types';
@@ -60,6 +61,37 @@ function resolveRegionSlug(regionHint: string): string {
   return match?.slug ?? 'kota-bandung';
 }
 
+const BANNER_PRESET_OPTIONS = [
+  { id: 'preset:default', labelId: 'Bawaan', labelEn: 'Default', className: 'bannerPresetDefault' },
+  { id: 'preset:teal', labelId: 'Teal', labelEn: 'Teal', className: 'bannerPresetTeal' },
+  {
+    id: 'preset:terracotta',
+    labelId: 'Terakota',
+    labelEn: 'Terracotta',
+    className: 'bannerPresetTerracotta',
+  },
+  { id: 'preset:forest', labelId: 'Hutan', labelEn: 'Forest', className: 'bannerPresetForest' },
+  { id: 'preset:indigo', labelId: 'Indigo', labelEn: 'Indigo', className: 'bannerPresetIndigo' },
+  { id: 'preset:slate', labelId: 'Abu', labelEn: 'Slate', className: 'bannerPresetSlate' },
+] as const;
+
+function resolveBannerPresetClass(value: string | null | undefined): string {
+  switch (value) {
+    case 'preset:teal':
+      return styles.bannerPresetTeal ?? '';
+    case 'preset:terracotta':
+      return styles.bannerPresetTerracotta ?? '';
+    case 'preset:forest':
+      return styles.bannerPresetForest ?? '';
+    case 'preset:indigo':
+      return styles.bannerPresetIndigo ?? '';
+    case 'preset:slate':
+      return styles.bannerPresetSlate ?? '';
+    default:
+      return styles.bannerPresetDefault ?? '';
+  }
+}
+
 export function UserProfileView({ profile }: UserProfileViewProps) {
   const router = useRouter();
   const viewer = useDummyUser();
@@ -72,6 +104,9 @@ export function UserProfileView({ profile }: UserProfileViewProps) {
   const [profileDisplayName, setProfileDisplayName] = useState(profile.displayName);
   const [profileInitials, setProfileInitials] = useState(profile.initials);
   const [profileAvatarUrl, setProfileAvatarUrl] = useState<string | null>(profile.avatarUrl);
+  const [profileBannerUrl, setProfileBannerUrl] = useState<string | null>(
+    profile.bannerUrl ?? null,
+  );
   const [profileRegionHint, setProfileRegionHint] = useState(profile.regionHint);
 
   // Edit profile state
@@ -82,10 +117,17 @@ export function UserProfileView({ profile }: UserProfileViewProps) {
   );
   const [draftAvatarUrl, setDraftAvatarUrl] = useState<string | null>(profile.avatarUrl);
   const [clearAvatar, setClearAvatar] = useState(false);
-  const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const [draftBannerUrl, setDraftBannerUrl] = useState<string | null>(profile.bannerUrl ?? null);
+  const [clearBanner, setClearBanner] = useState(false);
+  const [uploadingMedia, setUploadingMedia] = useState<'avatar' | 'banner' | null>(null);
+  const [cropTarget, setCropTarget] = useState<{
+    kind: 'avatar' | 'banner';
+    src: string;
+  } | null>(null);
   const [savingProfile, setSavingProfile] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const bannerFileInputRef = useRef<HTMLInputElement>(null);
 
   const isOwner =
     viewer !== null && viewer.username.toLowerCase() === profile.username.toLowerCase();
@@ -153,21 +195,70 @@ export function UserProfileView({ profile }: UserProfileViewProps) {
     setDraftRegionSlug(resolveRegionSlug(profileRegionHint));
     setDraftAvatarUrl(profileAvatarUrl);
     setClearAvatar(false);
+    setDraftBannerUrl(profileBannerUrl);
+    setClearBanner(false);
     setEditError(null);
     setEditOpen((prev) => !prev);
   };
 
-  const handleAvatarFileChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+  const openCropForFile = (
+    kind: 'avatar' | 'banner',
+    event: React.ChangeEvent<HTMLInputElement>,
+  ) => {
     const file = event.target.files?.[0];
     event.target.value = '';
     if (!file) return;
 
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+      setEditError(
+        isEn
+          ? 'Only JPG, PNG, or WebP images are supported.'
+          : 'Hanya gambar JPG, PNG, atau WebP yang didukung.',
+      );
+      return;
+    }
+
+    if (file.size > 10 * 1024 * 1024) {
+      setEditError(
+        isEn
+          ? 'Image size is too large before cropping (max 10 MB).'
+          : 'Ukuran foto terlalu besar sebelum pemotongan (maks. 10 MB).',
+      );
+      return;
+    }
+
     setEditError(null);
-    setUploadingAvatar(true);
+    if (cropTarget?.src) {
+      URL.revokeObjectURL(cropTarget.src);
+    }
+    const objectUrl = URL.createObjectURL(file);
+    setCropTarget({ kind, src: objectUrl });
+  };
+
+  const handleCloseCrop = () => {
+    if (cropTarget?.src) {
+      URL.revokeObjectURL(cropTarget.src);
+    }
+    setCropTarget(null);
+  };
+
+  const handleConfirmCrop = async (blob: Blob) => {
+    if (!cropTarget) return;
+    const { kind, src } = cropTarget;
+    URL.revokeObjectURL(src);
+    setCropTarget(null);
+
+    setEditError(null);
+    setUploadingMedia(kind);
     try {
+      const ext = blob.type === 'image/png' ? 'png' : 'webp';
+      const croppedFile = new File([blob], `${kind}.${ext}`, {
+        type: blob.type || 'image/webp',
+      });
+
       const formData = new FormData();
-      formData.append('kind', 'avatar');
-      formData.append('file', file);
+      formData.append('kind', kind);
+      formData.append('file', croppedFile);
 
       const res = await fetch('/api/upload', {
         method: 'POST',
@@ -181,28 +272,39 @@ export function UserProfileView({ profile }: UserProfileViewProps) {
 
       if (!res.ok) {
         setEditError(
-          payload.error ?? (isEn ? 'Failed to upload profile photo.' : 'Gagal mengunggah foto.'),
+          payload.error ??
+            (isEn
+              ? `Failed to upload ${kind === 'banner' ? 'banner' : 'profile photo'}.`
+              : `Gagal mengunggah ${kind === 'banner' ? 'banner' : 'foto profil'}.`),
         );
         return;
       }
 
-      const uploadedUrl = payload.thumbPath || payload.storagePath || null;
-      if (uploadedUrl) {
-        setDraftAvatarUrl(uploadedUrl);
-        setClearAvatar(false);
+      if (kind === 'avatar') {
+        const uploadedUrl = payload.thumbPath || payload.storagePath || null;
+        if (uploadedUrl) {
+          setDraftAvatarUrl(uploadedUrl);
+          setClearAvatar(false);
+        }
+      } else {
+        const uploadedBannerUrl = payload.storagePath || payload.thumbPath || null;
+        if (uploadedBannerUrl) {
+          setDraftBannerUrl(uploadedBannerUrl);
+          setClearBanner(false);
+        }
       }
     } catch {
       setEditError(
-        isEn ? 'Network error while uploading photo.' : 'Gangguan jaringan saat unggah.',
+        isEn ? 'Network error while uploading image.' : 'Gangguan jaringan saat mengunggah gambar.',
       );
     } finally {
-      setUploadingAvatar(false);
+      setUploadingMedia(null);
     }
   };
 
   const handleSaveProfile = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (savingProfile || uploadingAvatar) return;
+    if (savingProfile || uploadingMedia !== null) return;
 
     const cleanName = draftName.trim();
     if (cleanName.length < 3 || cleanName.length > 60) {
@@ -228,6 +330,11 @@ export function UserProfileView({ profile }: UserProfileViewProps) {
             : draftAvatarUrl && draftAvatarUrl !== profileAvatarUrl
               ? { avatarUrl: draftAvatarUrl }
               : {}),
+          ...(clearBanner
+            ? { clearBanner: true }
+            : draftBannerUrl && draftBannerUrl !== profileBannerUrl
+              ? { bannerUrl: draftBannerUrl }
+              : {}),
         }),
       });
       const payload = (await res.json().catch(() => ({}))) as {
@@ -245,6 +352,7 @@ export function UserProfileView({ profile }: UserProfileViewProps) {
       setProfileDisplayName(payload.user.displayName);
       setProfileInitials(payload.user.initials);
       setProfileAvatarUrl(payload.user.avatarUrl ?? null);
+      setProfileBannerUrl(payload.user.bannerUrl ?? null);
       setProfileRegionHint(payload.user.regionHint);
       setAuthenticatedClientUser(payload.user);
       setEditOpen(false);
@@ -259,6 +367,20 @@ export function UserProfileView({ profile }: UserProfileViewProps) {
     }
   };
 
+  const displayedAvatarUrl = editOpen
+    ? clearAvatar
+      ? null
+      : (draftAvatarUrl ?? null)
+    : profileAvatarUrl;
+  const displayedBannerValue = editOpen
+    ? clearBanner
+      ? null
+      : (draftBannerUrl ?? null)
+    : profileBannerUrl;
+  const bannerIsImage =
+    Boolean(displayedBannerValue) && !String(displayedBannerValue).startsWith('preset:');
+  const bannerPresetClass = resolveBannerPresetClass(displayedBannerValue);
+
   const overviewReports = profile.reports.slice(0, 4);
   const overviewComments = profile.comments.slice(0, 5);
 
@@ -266,13 +388,22 @@ export function UserProfileView({ profile }: UserProfileViewProps) {
     <div className={styles.wrapper}>
       {/* Unified Symmetrical Profile Identity Card */}
       <header className={styles.profileHeader}>
-        <div className={styles.banner} aria-hidden="true" />
+        <div
+          className={`${styles.banner} ${!bannerIsImage ? bannerPresetClass : ''}`}
+          aria-hidden="true"
+        >
+          {bannerIsImage && displayedBannerValue ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={displayedBannerValue} alt="" className={styles.bannerImg} />
+          ) : null}
+          <div className={styles.bannerScrim} />
+        </div>
 
         <div className={styles.profileBody}>
           <div className={styles.avatarRow}>
-            {profileAvatarUrl ? (
+            {displayedAvatarUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={profileAvatarUrl} alt={profileDisplayName} className={styles.avatarImg} />
+              <img src={displayedAvatarUrl} alt={profileDisplayName} className={styles.avatarImg} />
             ) : (
               <span
                 className={`${styles.avatar} ${isModOrAdmin ? styles.avatarMod : ''} mono`}
@@ -380,7 +511,7 @@ export function UserProfileView({ profile }: UserProfileViewProps) {
         <form className={styles.editPanel} onSubmit={handleSaveProfile} noValidate>
           <div className={styles.editHead}>
             <h2 className={styles.editTitle}>
-              {isEn ? 'Edit Display Name & Photo' : 'Ubah Nama & Foto Profil'}
+              {isEn ? 'Customize Profile, Banner & Photo' : 'Ubah Profil, Banner & Foto'}
             </h2>
           </div>
 
@@ -412,28 +543,32 @@ export function UserProfileView({ profile }: UserProfileViewProps) {
                 type="file"
                 accept="image/jpeg,image/png,image/webp"
                 className="sr-only"
-                onChange={handleAvatarFileChange}
+                onChange={(e) => openCropForFile('avatar', e)}
               />
               <div className={styles.avatarButtons}>
                 <button
                   type="button"
                   className={styles.uploadPhotoBtn}
-                  disabled={uploadingAvatar || savingProfile || viewer?.provider === 'dummy'}
+                  disabled={
+                    uploadingMedia !== null || savingProfile || viewer?.provider === 'dummy'
+                  }
                   onClick={() => fileInputRef.current?.click()}
                 >
-                  {uploadingAvatar
+                  {uploadingMedia === 'avatar'
                     ? isEn
                       ? 'Uploading...'
                       : 'Mengunggah...'
                     : isEn
-                      ? 'Choose Photo'
-                      : 'Pilih Foto'}
+                      ? 'Crop & Upload Photo'
+                      : 'Potong & Unggah Foto'}
                 </button>
                 {(!clearAvatar && draftAvatarUrl) || profileAvatarUrl ? (
                   <button
                     type="button"
                     className={styles.removePhotoBtn}
-                    disabled={uploadingAvatar || savingProfile || viewer?.provider === 'dummy'}
+                    disabled={
+                      uploadingMedia !== null || savingProfile || viewer?.provider === 'dummy'
+                    }
                     onClick={() => {
                       setDraftAvatarUrl(null);
                       setClearAvatar(true);
@@ -445,9 +580,86 @@ export function UserProfileView({ profile }: UserProfileViewProps) {
               </div>
               <span className={styles.avatarHint}>
                 {isEn
-                  ? 'JPG, PNG, or WebP (max 5 MB). EXIF metadata is stripped automatically.'
-                  : 'JPG, PNG, atau WebP (maks. 5 MB). Metadata EXIF dihapus otomatis.'}
+                  ? '1:1 crop · JPG, PNG, or WebP. EXIF metadata is stripped automatically.'
+                  : 'Potong 1:1 · JPG, PNG, atau WebP. Metadata EXIF dihapus otomatis.'}
               </span>
+            </div>
+          </div>
+
+          <div className={styles.bannerEditBlock}>
+            <div className={styles.bannerEditHead}>
+              <span className={styles.bannerEditLabel}>
+                {isEn ? 'Profile Banner' : 'Banner Profil'}
+              </span>
+              <input
+                ref={bannerFileInputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                className="sr-only"
+                onChange={(e) => openCropForFile('banner', e)}
+              />
+              <div className={styles.avatarButtons}>
+                <button
+                  type="button"
+                  className={styles.uploadPhotoBtn}
+                  disabled={
+                    uploadingMedia !== null || savingProfile || viewer?.provider === 'dummy'
+                  }
+                  onClick={() => bannerFileInputRef.current?.click()}
+                >
+                  {uploadingMedia === 'banner'
+                    ? isEn
+                      ? 'Uploading...'
+                      : 'Mengunggah...'
+                    : isEn
+                      ? 'Crop Banner Photo'
+                      : 'Pilih & Potong Banner'}
+                </button>
+                {(!clearBanner && draftBannerUrl) || profileBannerUrl ? (
+                  <button
+                    type="button"
+                    className={styles.removePhotoBtn}
+                    disabled={
+                      uploadingMedia !== null || savingProfile || viewer?.provider === 'dummy'
+                    }
+                    onClick={() => {
+                      setDraftBannerUrl(null);
+                      setClearBanner(true);
+                    }}
+                  >
+                    {isEn ? 'Reset' : 'Reset'}
+                  </button>
+                ) : null}
+              </div>
+            </div>
+
+            <div
+              className={styles.presetSwatchRow}
+              role="group"
+              aria-label={isEn ? 'Banner color presets' : 'Pilihan warna banner'}
+            >
+              {BANNER_PRESET_OPTIONS.map((preset) => {
+                const selected = !clearBanner && draftBannerUrl === preset.id;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    disabled={
+                      uploadingMedia !== null || savingProfile || viewer?.provider === 'dummy'
+                    }
+                    className={`${styles.presetSwatchBtn} ${styles[preset.className] ?? ''} ${
+                      selected ? styles.presetSwatchSelected : ''
+                    }`}
+                    onClick={() => {
+                      setDraftBannerUrl(preset.id);
+                      setClearBanner(false);
+                    }}
+                    title={isEn ? preset.labelEn : preset.labelId}
+                  >
+                    <span className="sr-only">{isEn ? preset.labelEn : preset.labelId}</span>
+                  </button>
+                );
+              })}
             </div>
           </div>
 
@@ -500,7 +712,7 @@ export function UserProfileView({ profile }: UserProfileViewProps) {
             <button
               type="submit"
               className={styles.saveEditBtn}
-              disabled={savingProfile || uploadingAvatar || viewer?.provider === 'dummy'}
+              disabled={savingProfile || uploadingMedia !== null || viewer?.provider === 'dummy'}
             >
               {savingProfile
                 ? isEn
@@ -513,6 +725,25 @@ export function UserProfileView({ profile }: UserProfileViewProps) {
           </div>
         </form>
       ) : null}
+
+      <ImageCropModal
+        open={Boolean(cropTarget)}
+        imageSrc={cropTarget?.src ?? null}
+        aspect={cropTarget?.kind === 'banner' ? 3.2 : 1}
+        shape={cropTarget?.kind === 'banner' ? 'rect' : 'circle'}
+        title={
+          cropTarget?.kind === 'banner'
+            ? isEn
+              ? 'Crop Profile Banner'
+              : 'Potong Banner Profil'
+            : isEn
+              ? 'Crop Profile Photo'
+              : 'Potong Foto Profil'
+        }
+        isEn={isEn}
+        onCancel={handleCloseCrop}
+        onConfirm={handleConfirmCrop}
+      />
 
       {/* Reddit Underline Tab Bar */}
       <div className={styles.tabBar} role="tablist" aria-label={profileDisplayName}>
