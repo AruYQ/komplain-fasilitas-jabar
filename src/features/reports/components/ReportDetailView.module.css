@@ -41,7 +41,7 @@
 }
 
 .postHeader {
-  padding: 0.82rem 1.2rem 0.5rem;
+  padding: 0.82rem 1.2rem 0.65rem;
 }
 
 .headerMeta {
@@ -102,6 +102,7 @@
   align-items: center;
   gap: 0.25rem;
   font-size: 0.76rem;
+  line-height: 1.45;
   color: var(--muted);
 }
 
@@ -112,30 +113,6 @@
   font-weight: 600;
   color: var(--secondary);
   transition: color 140ms var(--ease-out);
-}
-
-.authorAvatarMini,
-.authorAvatarMiniImg {
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  flex-shrink: 0;
-}
-
-.authorAvatarMini {
-  display: grid;
-  place-items: center;
-  background-color: var(--surface-subtle);
-  border: 1px solid var(--border);
-  color: var(--secondary);
-  font-size: 0.56rem;
-  font-weight: 800;
-}
-
-.authorAvatarMiniImg {
-  object-fit: cover;
-  display: block;
-  border: 1px solid var(--border);
 }
 
 .authorBylineLink:hover {

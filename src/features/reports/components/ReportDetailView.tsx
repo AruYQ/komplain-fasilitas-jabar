@@ -922,7 +922,7 @@ export function ReportDetailView({
         />
       ) : null}
 
-      {/* Flush-left Post Header: Region · time · status, and Author PFP + Location */}
+      {/* Flush-left Post Header: Region · time · status, then u/username byline (no avatar) + location */}
       <header className={styles.postHeader}>
         <div className={styles.headerMeta}>
           <div className={styles.headerMetaTop}>
