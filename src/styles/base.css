@@ -1,11 +1,10 @@
-/* Base stylesheet — locked floor, Plus Jakarta Sans + IBM Plex Mono, WCAG focus & motion rules. */
+/* Base stylesheet — locked floor, Poppins + IBM Plex Mono, WCAG focus & motion rules. */
 
 :root,
 [data-theme='light'] {
   color-scheme: light;
   --font-main:
-    var(--font-jakarta), 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI',
-    sans-serif;
+    var(--font-poppins), 'Poppins', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --font-mono: var(--font-ibm-plex-mono), 'IBM Plex Mono', ui-monospace, monospace;
 }
 

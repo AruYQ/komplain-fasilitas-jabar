@@ -3,14 +3,14 @@
 
 :root,
 [data-theme='light'] {
-  --bg: #ffffff;
+  --bg: #f5f6f7;
   --surface: #ffffff;
-  --surface-hover: #f6f7f8;
-  --surface-subtle: #f0f2f5;
+  --surface-hover: #f8f9fa;
+  --surface-subtle: #edf0f2;
   --surface-elevated: #ffffff;
-  --border: #eaedf0;
-  --border-strong: #d5dbe2;
-  --border-card: #aeb9c4;
+  --border: #e5e9ec;
+  --border-strong: #c9d1d8;
+  --border-card: #cfd8df;
   --text: #111418;
   --secondary: #4a535e;
   --muted: #5a636e;
@@ -18,9 +18,9 @@
   --accent-hover: #a62b0f;
   --accent-soft: rgba(194, 53, 20, 0.1);
   --on-accent: #ffffff;
-  --brand: #0b6656;
-  --brand-hover: #085245;
-  --brand-soft: rgba(11, 102, 86, 0.1);
+  --brand: #14665a;
+  --brand-hover: #0f554b;
+  --brand-soft: rgba(20, 102, 90, 0.09);
   --on-brand: #ffffff;
   /* Canonical report-status tokens (single source for every badge/legend/chart):
      baru=red, terverifikasi=amber, ditangani=blue, selesai=green,
@@ -43,7 +43,7 @@
   --status-progress-soft: var(--status-terverifikasi-soft);
   --status-resolved: var(--status-selesai);
   --status-resolved-soft: var(--status-selesai-soft);
-  --header-bg: rgba(255, 255, 255, 0.92);
+  --header-bg: rgba(245, 246, 247, 0.92);
   --shadow-sm: 0 1px 2px rgba(17, 20, 24, 0.04);
   --shadow-md: 0 8px 24px rgba(17, 20, 24, 0.08);
   --shadow-lg: 0 18px 42px rgba(17, 20, 24, 0.14);
@@ -52,7 +52,7 @@
   --map-empty-top: #e2e6ec;
   --map-empty-left: #cfd5de;
   --map-empty-right: #bec6d2;
-  --font-main: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-main: 'Poppins', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --radius-sm: 8px;
@@ -62,14 +62,14 @@
 }
 
 [data-theme='dark'] {
-  --bg: #0b1014;
-  --surface: #0f1419;
-  --surface-hover: #161d24;
-  --surface-subtle: #1a232b;
-  --surface-elevated: #141b22;
-  --border: #202a33;
-  --border-strong: #32404e;
-  --border-card: #405364;
+  --bg: #0c1013;
+  --surface: #13191f;
+  --surface-hover: #182027;
+  --surface-subtle: #1c242c;
+  --surface-elevated: #171f26;
+  --border: #1e272f;
+  --border-strong: #2c3843;
+  --border-card: #2b3945;
   --text: #eef2f5;
   --secondary: #a8b4c0;
   --muted: #8e9ca9;
@@ -77,10 +77,10 @@
   --accent-hover: #ff8568;
   --accent-soft: rgba(255, 112, 79, 0.16);
   --on-accent: #140906;
-  --brand: #38c9a8;
-  --brand-hover: #52d6b8;
-  --brand-soft: rgba(56, 201, 168, 0.15);
-  --on-brand: #061814;
+  --brand: #57a892;
+  --brand-hover: #6ab59f;
+  --brand-soft: rgba(87, 168, 146, 0.14);
+  --on-brand: #07120f;
   --status-baru: #ff704f;
   --status-baru-soft: rgba(255, 112, 79, 0.16);
   --status-terverifikasi: #f0b44c;
@@ -97,7 +97,7 @@
   --status-progress-soft: var(--status-terverifikasi-soft);
   --status-resolved: var(--status-selesai);
   --status-resolved-soft: var(--status-selesai-soft);
-  --header-bg: rgba(11, 16, 20, 0.92);
+  --header-bg: rgba(12, 16, 19, 0.92);
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.22);
   --shadow-md: 0 10px 28px rgba(0, 0, 0, 0.36);
   --shadow-lg: 0 20px 48px rgba(0, 0, 0, 0.52);
