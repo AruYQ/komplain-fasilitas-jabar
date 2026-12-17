@@ -1,7 +1,7 @@
 import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { getRegionBySlug } from '@/lib/format';
+import { getRegionBySlug, resolveRegionDisplayName } from '@/lib/format';
 import { isAdminBootstrapEmail } from '@/lib/security/admin-bootstrap';
 import {
   generateNumericOtp,
@@ -142,7 +142,7 @@ export function toPublicAuthUser(user: StoredWebsiteUser): PublicAuthUser {
     avatarUrl: user.avatarUrl ?? null,
     bannerUrl: user.bannerUrl ?? null,
     role: user.role,
-    regionHint: user.regionHint,
+    regionHint: resolveRegionDisplayName(user.regionHint, user.regionSlug),
     provider: user.provider,
   };
 }
@@ -155,6 +155,7 @@ function shouldUseSupabaseUsersBackend(): boolean {
 }
 
 function mapRowToStoredUser(row: Record<string, unknown>): StoredWebsiteUser {
+  const regionSlug = String(row.region_slug ?? 'kota-bandung');
   return {
     id: String(row.id),
     email: String(row.email),
@@ -164,8 +165,11 @@ function mapRowToStoredUser(row: Record<string, unknown>): StoredWebsiteUser {
     avatarUrl: (row.avatar_url as string | null | undefined) ?? null,
     bannerUrl: (row.banner_url as string | null | undefined) ?? null,
     role: (row.role as UserRole) ?? 'user',
-    regionSlug: String(row.region_slug ?? 'kota-bandung'),
-    regionHint: String(row.region_hint ?? 'Kota Bandung'),
+    regionSlug,
+    // Generic/null hint + real slug (legacy ensure-profile reset) shows the
+    // kab/kota; missing slug keeps the historical Kota Bandung default via
+    // the effective slug above.
+    regionHint: resolveRegionDisplayName(row.region_hint as string | null | undefined, regionSlug),
     provider: row.provider === 'google' ? 'google' : 'website',
     passwordHash: (row.password_hash as string | null) ?? null,
     emailVerified: Boolean(row.email_verified),
@@ -378,7 +382,7 @@ export async function listWebsiteUsersForAdmin(): Promise<AdminUserSummary[]> {
     role: u.role,
     provider: u.provider,
     emailVerified: u.emailVerified,
-    regionHint: u.regionHint,
+    regionHint: resolveRegionDisplayName(u.regionHint, u.regionSlug),
     createdAt: u.createdAt,
   }));
 
@@ -404,7 +408,10 @@ export async function listWebsiteUsersForAdmin(): Promise<AdminUserSummary[]> {
           role: (p.role as UserRole) ?? 'user',
           provider: p.provider === 'google' ? 'google' : 'website',
           emailVerified: true,
-          regionHint: String(p.region_hint ?? 'Jawa Barat'),
+          regionHint: resolveRegionDisplayName(
+            p.region_hint as string | null | undefined,
+            p.region_slug as string | null | undefined,
+          ),
           createdAt: String(p.created_at ?? new Date().toISOString()),
         });
       }
@@ -449,7 +456,7 @@ export async function updateWebsiteUserRole(input: {
       role: target.role,
       provider: target.provider,
       emailVerified: target.emailVerified,
-      regionHint: target.regionHint,
+      regionHint: resolveRegionDisplayName(target.regionHint, target.regionSlug),
       createdAt: target.createdAt,
     };
   });
@@ -478,7 +485,10 @@ export async function updateWebsiteUserRole(input: {
           role: (p.role as UserRole) ?? input.nextRole,
           provider: p.provider === 'google' ? 'google' : 'website',
           emailVerified: true,
-          regionHint: String(p.region_hint ?? 'Jawa Barat'),
+          regionHint: resolveRegionDisplayName(
+            p.region_hint as string | null | undefined,
+            p.region_slug as string | null | undefined,
+          ),
           createdAt: String(p.created_at ?? new Date().toISOString()),
         };
       }
@@ -521,7 +531,7 @@ export async function listWebsiteUsersForSearch(): Promise<SearchableWebsiteUser
       initials: sanitizeDisplayName(user.initials, 4) || 'WJ',
       avatarUrl: user.avatarUrl ?? null,
       role: user.role,
-      regionHint: user.regionHint,
+      regionHint: resolveRegionDisplayName(user.regionHint, user.regionSlug),
     }));
 }
 
@@ -648,7 +658,10 @@ export async function updateWebsiteUserProfile(input: {
         avatarUrl: (row.avatarUrl as string | null | undefined) ?? null,
         bannerUrl: (row.bannerUrl as string | null | undefined) ?? null,
         role: input.role,
-        regionHint: String(row.regionHint ?? region?.displayName ?? 'Jawa Barat'),
+        regionHint: resolveRegionDisplayName(
+          (row.regionHint as string | null | undefined) ?? region?.displayName,
+          (row.regionSlug as string | null | undefined) ?? region?.slug,
+        ),
         provider: 'google',
       };
     }
@@ -762,7 +775,9 @@ export async function registerWebsiteUser(input: {
     throw new AuthStoreError('Wilayah kabupaten/kota tidak valid.', 400);
   }
   const regionSlug = region?.slug ?? 'kota-bandung';
-  const regionHint = region?.displayName ?? 'Jawa Barat';
+  // Hint must match the slug actually stored; the generic placeholder next
+  // to a real slug is what made profiles display 'Jawa Barat'.
+  const regionHint = resolveRegionDisplayName(region?.displayName, regionSlug);
 
   const passwordHash = await hashPassword(input.password);
 

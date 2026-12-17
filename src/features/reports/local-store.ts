@@ -14,11 +14,6 @@ import { calculateUrgencyScore, type CategorySlug, type ReportStatus } from '@/l
 import { DUMMY_PERSONAS, isModeratorRole } from '@/lib/dummy-personas-utils';
 import { getCategoryBySlug, getRegionBySlug } from '@/lib/format';
 import {
-  mediaValueMatchesPath,
-  normalizeMediaUrl,
-  normalizeMediaUrlOrNull,
-} from '@/lib/media/media-url';
-import {
   graphemeLength,
   isAllowedReportMediaUrl,
   sanitizeBlurDataUrl,
@@ -46,6 +41,7 @@ import {
   matchesAllTokens,
   searchTokens,
   validateReportContentEdit,
+  validateReportPhotoInputs,
   validateReportText,
   type SearchProfileCandidate,
 } from './shared';
@@ -114,6 +110,9 @@ interface StoredEditHistory {
   previousBody: string;
   newTitle: string;
   newBody: string;
+  /** Storage paths of the initial photos before/after (photo edits). */
+  previousPhotos?: string[];
+  newPhotos?: string[];
   substantive: boolean;
   resetVoteCount: number;
   createdAt: string;
@@ -1720,11 +1719,7 @@ export async function cleanupExpiredUploads(): Promise<number> {
       );
       if (!owner) continue;
       const referencedUrl = upload.purpose === 'avatar' ? owner.avatarUrl : owner.bannerUrl;
-      if (
-        referencedUrl &&
-        (mediaValueMatchesPath(upload.storagePath, normalizeMediaUrl(referencedUrl)) ||
-          mediaValueMatchesPath(upload.thumbPath, normalizeMediaUrl(referencedUrl)))
-      ) {
+      if (referencedUrl === upload.storagePath || referencedUrl === upload.thumbPath) {
         upload.usedAt = nowIso;
       }
     }
@@ -1741,7 +1736,13 @@ export async function cleanupExpiredUploads(): Promise<number> {
 function profileMediaRegistryPath(mediaUrl: string): string | null {
   const value = mediaUrl.trim();
   if (value.startsWith('preset:') || value.startsWith('/examples/')) return null;
-  return normalizeMediaUrl(value);
+  if (value.startsWith('/api/media/')) return value;
+  const supabaseMatch =
+    /^https:\/\/[a-z0-9-]+\.supabase\.co\/storage\/v1\/object\/public\/report-photos\/(.+\.webp)$/i.exec(
+      value,
+    );
+  if (supabaseMatch) return `/api/media/${supabaseMatch[1]}`;
+  return value;
 }
 
 /**
@@ -1834,13 +1835,7 @@ export async function getMediaVisibility(
   viewer: { userId: string; isModerator: boolean } | null,
 ): Promise<MediaVisibility> {
   const db = await readDb();
-  // Legacy rows may store the full public storage URL instead of the
-  // /api/media path; both spellings refer to the same object.
-  const photo = db.photos.find(
-    (p) =>
-      mediaValueMatchesPath(p.storagePath, mediaPath) ||
-      mediaValueMatchesPath(p.thumbPath, mediaPath),
-  );
+  const photo = db.photos.find((p) => p.storagePath === mediaPath || p.thumbPath === mediaPath);
   if (photo) {
     const report = db.reports.find((r) => r.id === photo.reportId);
     if (!report) return { allowed: false };
@@ -1852,9 +1847,7 @@ export async function getMediaVisibility(
     return { allowed: true, isSeed: false, isPublic: true };
   }
   const upload = (db.uploads ?? []).find(
-    (u) =>
-      mediaValueMatchesPath(u.storagePath, mediaPath) ||
-      mediaValueMatchesPath(u.thumbPath, mediaPath),
+    (u) => u.storagePath === mediaPath || u.thumbPath === mediaPath,
   );
   if (upload) {
     if (upload.purpose === 'avatar' || upload.purpose === 'banner') {
@@ -1862,18 +1855,6 @@ export async function getMediaVisibility(
     }
     const allowed = Boolean(viewer && (viewer.isModerator || viewer.userId === upload.ownerId));
     return allowed ? { allowed: true, isSeed: false, isPublic: false } : { allowed: false };
-  }
-  // Legacy avatar/banner referenced by a verified account's public profile
-  // (saved before the upload registry existed) stays visible.
-  const referenced = await listWebsiteUserProfileMedia().catch(() => []);
-  if (
-    referenced.some(
-      (entry) =>
-        mediaValueMatchesPath(entry.avatarUrl, mediaPath) ||
-        mediaValueMatchesPath(entry.bannerUrl, mediaPath),
-    )
-  ) {
-    return { allowed: true, isSeed: false, isPublic: true };
   }
   return { allowed: false };
 }
@@ -1898,15 +1879,6 @@ function visibleCommentTree(db: LocalDbSchema, reportId: string): ReportCommentI
   return all.filter((c) => !c.isHidden && !hasHiddenAncestor(c));
 }
 
-/** Stored photo with legacy public storage URLs normalized for the browser. */
-function toPublicPhoto(photo: StoredPhoto): StoredPhoto {
-  return {
-    ...photo,
-    storagePath: normalizeMediaUrl(photo.storagePath),
-    thumbPath: normalizeMediaUrl(photo.thumbPath),
-  };
-}
-
 function toFeedItem(
   report: StoredReport,
   db: LocalDbSchema,
@@ -1924,8 +1896,7 @@ function toFeedItem(
 
   const visibleComments = visibleCommentTree(db, report.id);
   const reportPhotos = db.photos.filter((p) => p.reportId === report.id);
-  const primaryPhotoRaw = reportPhotos.find((p) => p.kind === 'awal') ?? reportPhotos[0] ?? null;
-  const primaryPhoto = primaryPhotoRaw ? toPublicPhoto(primaryPhotoRaw) : null;
+  const primaryPhoto = reportPhotos.find((p) => p.kind === 'awal') ?? reportPhotos[0] ?? null;
 
   const ageDays = Math.max(0, (Date.now() - Date.parse(report.createdAt)) / 86400000);
   const urgencyScore = calculateUrgencyScore({
@@ -1940,9 +1911,10 @@ function toFeedItem(
     authorId: report.authorId,
     authorUsername: report.authorUsername,
     authorDisplayName: report.authorDisplayName,
-    authorAvatarUrl: normalizeMediaUrlOrNull(
-      avatarMap?.get(report.authorId) ?? avatarMap?.get(report.authorUsername.toLowerCase()),
-    ),
+    authorAvatarUrl:
+      avatarMap?.get(report.authorId) ??
+      avatarMap?.get(report.authorUsername.toLowerCase()) ??
+      null,
     regionSlug: report.regionSlug,
     regionDisplayName: region?.displayName ?? report.regionSlug,
     categorySlug: report.categorySlug,
@@ -2093,19 +2065,18 @@ export async function getReportDetail(
   const base = toFeedItem(report, db, viewerUserId, avatarMap);
   const photos = db.photos
     .filter((p) => p.reportId === id)
-    .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))
-    .map(toPublicPhoto);
+    .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
   const comments = (
     includeHiddenForMod ? db.comments.filter((c) => c.reportId === id) : visibleCommentTree(db, id)
   )
     .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))
     .map((c) => ({
       ...c,
-      authorAvatarUrl: normalizeMediaUrlOrNull(
+      authorAvatarUrl:
         c.authorAvatarUrl ??
-          avatarMap.get(c.authorId) ??
-          avatarMap.get(c.authorUsername.toLowerCase()),
-      ),
+        avatarMap.get(c.authorId) ??
+        avatarMap.get(c.authorUsername.toLowerCase()) ??
+        null,
     }));
   const statusHistory = db.statusHistory
     .filter((h) => h.reportId === id)
@@ -2128,6 +2099,12 @@ function normalizeForEditCompare(value: string): string {
 
 export async function updateReportContent(input: UpdateReportContentInput): Promise<ReportContent> {
   const content = validateReportContentEdit(input);
+  // null/omitted photos = unchanged; an array is the desired final set of
+  // initial photos (max 3, same validation as create).
+  const desiredPhotos =
+    input.photos === null || input.photos === undefined
+      ? null
+      : validateReportPhotoInputs(input.photos);
   return mutateDb((db) => {
     const report = db.reports.find(
       (item) => item.id === input.reportId && item.authorId === input.actorId,
@@ -2143,21 +2120,87 @@ export async function updateReportContent(input: UpdateReportContentInput): Prom
       throw new RepositoryError('Laporan telah berubah atau tidak dapat diedit.', 409);
     }
 
-    const substantive =
+    const currentInitialPhotos = db.photos.filter(
+      (photo) => photo.reportId === report.id && photo.kind === 'awal',
+    );
+    const currentByPath = new Map(currentInitialPhotos.map((photo) => [photo.storagePath, photo]));
+    const keptPhotos: StoredPhoto[] = [];
+    const addedPhotos: Array<{ storagePath: string; thumbPath: string; blurDataUrl?: string }> = [];
+    if (desiredPhotos) {
+      for (const photo of desiredPhotos) {
+        const existing = currentByPath.get(photo.storagePath);
+        // A kept photo must be this report's own current photo, thumb
+        // included; anything else is a new upload that must be claimed.
+        if (existing && existing.thumbPath === photo.thumbPath) keptPhotos.push(existing);
+        else addedPhotos.push(photo);
+      }
+    }
+    const keptPaths = new Set(keptPhotos.map((photo) => photo.storagePath));
+    const removedPhotos = desiredPhotos
+      ? currentInitialPhotos.filter((photo) => !keptPaths.has(photo.storagePath))
+      : [];
+    const photosChanged = addedPhotos.length > 0 || removedPhotos.length > 0;
+
+    const textSubstantive =
       normalizeForEditCompare(report.title) !== normalizeForEditCompare(content.title) ||
       normalizeForEditCompare(report.body) !== normalizeForEditCompare(content.body);
+    // Changing the evidence photos is always substantive: citizens who
+    // supported/commented on the old photos must not endorse the new set.
+    const substantive = textSubstantive || photosChanged;
     const nonAuthorVotes = db.votes.filter(
       (v) => v.reportId === report.id && v.userId !== report.authorId,
     );
     const hasComments = db.comments.some((c) => c.reportId === report.id && !c.isHidden);
     // A substantive edit after other citizens supported/commented must not
     // inherit their endorsement: reset non-author votes, keep comments,
-    // and send the report back through verification.
-    const resetVotes = substantive && (nonAuthorVotes.length > 0 || hasComments);
+    // and send the report back through verification. A photo change does
+    // this unconditionally, even before any vote/comment arrived.
+    const resetVotes =
+      photosChanged || (textSubstantive && (nonAuthorVotes.length > 0 || hasComments));
 
     const updatedAt = new Date(
       Math.max(Date.now(), Date.parse(report.updatedAt) + 1),
     ).toISOString();
+
+    if (desiredPhotos && photosChanged) {
+      // Registry claim is atomic with the edit inside the mutation lock:
+      // new photos must be unused uploads owned by the author (another
+      // citizen's upload, a ghost URL, or an already-used photo fails the
+      // whole edit before anything changes).
+      claimUploads(db, input.actorId, addedPhotos, 'awal', report.id);
+      const removedPaths = new Set(removedPhotos.map((photo) => photo.storagePath));
+      db.photos = db.photos.filter(
+        (photo) => !(photo.reportId === report.id && removedPaths.has(photo.storagePath)),
+      );
+      db.photos.push(
+        ...addedPhotos.map((photo) => ({
+          id: randomUUID(),
+          reportId: report.id,
+          storagePath: photo.storagePath,
+          thumbPath: photo.thumbPath,
+          blurDataUrl: photo.blurDataUrl,
+          kind: 'awal' as const,
+          uploaderId: input.actorId,
+          createdAt: updatedAt,
+        })),
+      );
+      // Removed photos leave public view with the row; expire their
+      // registry entries (when no other photo still references the path)
+      // so orphan GC deletes the files instead of keeping removed
+      // evidence around.
+      for (const upload of db.uploads ?? []) {
+        if (
+          removedPaths.has(upload.storagePath) &&
+          upload.usedByReportId === report.id &&
+          !db.photos.some((photo) => photo.storagePath === upload.storagePath)
+        ) {
+          upload.usedAt = null;
+          upload.usedByReportId = null;
+          upload.expiresAt = updatedAt;
+        }
+      }
+    }
+
     db.editHistory = Array.isArray(db.editHistory) ? db.editHistory : [];
     db.editHistory.push({
       id: randomUUID(),
@@ -2167,6 +2210,10 @@ export async function updateReportContent(input: UpdateReportContentInput): Prom
       previousBody: report.body,
       newTitle: content.title,
       newBody: content.body,
+      previousPhotos: currentInitialPhotos.map((photo) => photo.storagePath),
+      newPhotos: desiredPhotos
+        ? desiredPhotos.map((photo) => photo.storagePath)
+        : currentInitialPhotos.map((photo) => photo.storagePath),
       substantive,
       resetVoteCount: resetVotes ? nonAuthorVotes.length : 0,
       createdAt: updatedAt,
@@ -2194,11 +2241,21 @@ export async function updateReportContent(input: UpdateReportContentInput): Prom
     report.updatedAt = updatedAt;
     report.editedAt = updatedAt;
     report.editCount = (report.editCount ?? 0) + 1;
+
+    const photos = db.photos
+      .filter((photo) => photo.reportId === report.id)
+      .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
+    const primaryPhoto = photos.find((photo) => photo.kind === 'awal') ?? photos[0] ?? null;
     return {
       ...content,
+      status: report.status,
       updatedAt,
       editedAt: report.editedAt,
       editCount: report.editCount,
+      voteCount: publicVoteScore(db.votes.filter((v) => v.reportId === report.id)),
+      hasPhoto: photos.length > 0,
+      primaryPhoto,
+      photos,
     };
   });
 }
@@ -2250,39 +2307,7 @@ export async function createReport(input: {
   if (sensitiveReason) {
     throw new RepositoryError(sensitiveReason, 422);
   }
-  if (input.photos && input.photos.length > 3) {
-    throw new RepositoryError('Maksimal 3 foto awal per laporan.', 400);
-  }
-
-  const seenPhotoPaths = new Set<string>();
-  const sanitizedPhotos = (input.photos ?? []).map((photo) => {
-    if (
-      !photo ||
-      typeof photo.storagePath !== 'string' ||
-      typeof photo.thumbPath !== 'string' ||
-      photo.storagePath.startsWith('/examples/') ||
-      photo.thumbPath.startsWith('/examples/') ||
-      seenPhotoPaths.has(photo.storagePath)
-    ) {
-      throw new RepositoryError(
-        'Foto contoh atau foto duplikat tidak dapat dipakai sebagai bukti laporan.',
-        400,
-      );
-    }
-    seenPhotoPaths.add(photo.storagePath);
-    if (!isAllowedReportMediaUrl(photo.storagePath) || !isAllowedReportMediaUrl(photo.thumbPath)) {
-      throw new RepositoryError(
-        'Tautan foto tidak valid atau tidak melalui jalur unggah resmi.',
-        400,
-      );
-    }
-    return {
-      storagePath: photo.storagePath,
-      thumbPath: photo.thumbPath,
-      blurDataUrl: sanitizeBlurDataUrl(photo.blurDataUrl),
-      kind: 'awal' as const,
-    };
-  });
+  const sanitizedPhotos = validateReportPhotoInputs(input.photos);
 
   return mutateDb((db) => {
     // Server-side anti-spam rate limit: max 5 reports per user per hour
@@ -2910,7 +2935,7 @@ export async function updateReportStatus(input: {
     const base = toFeedItem(report, db, input.actor.userId);
     return {
       ...base,
-      photos: db.photos.filter((photo) => photo.reportId === report.id).map(toPublicPhoto),
+      photos: db.photos.filter((photo) => photo.reportId === report.id),
       comments: db.comments.filter((c) => c.reportId === report.id),
       statusHistory: db.statusHistory
         .filter((h) => h.reportId === report.id)
@@ -3543,8 +3568,8 @@ export async function getPublicUserProfile(
     username: registeredUser?.username ?? dummyPersona?.username ?? normalized,
     displayName,
     initials: registeredUser?.initials ?? dummyPersona?.initials ?? makeInitials(displayName),
-    avatarUrl: normalizeMediaUrlOrNull(registeredUser?.avatarUrl),
-    bannerUrl: normalizeMediaUrlOrNull(registeredUser?.bannerUrl),
+    avatarUrl: registeredUser?.avatarUrl ?? null,
+    bannerUrl: registeredUser?.bannerUrl ?? null,
     role,
     regionHint,
     provider: registeredUser
@@ -3588,9 +3613,8 @@ export async function listUserNotifications(
       actorId: entry.actorId,
       actorName: entry.actorName,
       actorUsername: entry.actorUsername,
-      actorAvatarUrl: normalizeMediaUrlOrNull(
-        avatarMap.get(entry.actorId) ?? avatarMap.get(toSupabaseUserUuid(entry.actorId)),
-      ),
+      actorAvatarUrl:
+        avatarMap.get(entry.actorId) ?? avatarMap.get(toSupabaseUserUuid(entry.actorId)) ?? null,
       reportId: entry.reportId,
       reportTitle: entry.reportTitle,
       commentId: entry.commentId,
