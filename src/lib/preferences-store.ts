@@ -90,9 +90,45 @@ export function updatePreferences(partial: Partial<UserPreferences>): UserPrefer
     }
     cachedRaw = null;
     window.dispatchEvent(new Event(PREFS_CHANGE_EVENT));
+    if (partial.pinnedRegions) {
+      syncFollowedRegionsToServer(next.pinnedRegions);
+    }
   }
 
   return next;
+}
+
+/**
+ * Mirrors followed ("pinned") regions to the server so new reports there can
+ * create in-app notifications. Fire-and-forget: guests get a 401 and the
+ * local preference remains the source of truth for the UI.
+ */
+/**
+ * True only when the citizen explicitly saved pinned regions. The built-in
+ * defaults must not silently become notification subscriptions on login.
+ */
+export function hasExplicitPinnedRegions(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    const raw = localStorage.getItem(PREFS_STORAGE_KEY);
+    if (!raw) return false;
+    const parsed = JSON.parse(raw) as Partial<UserPreferences>;
+    return Array.isArray(parsed.pinnedRegions);
+  } catch {
+    return false;
+  }
+}
+
+export function syncFollowedRegionsToServer(regionSlugs: string[]): void {
+  if (typeof window === 'undefined') return;
+  void fetch('/api/profile/followed-regions', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'same-origin',
+    body: JSON.stringify({ regionSlugs }),
+  }).catch(() => {
+    // Non-blocking preference sync
+  });
 }
 
 export function setLocale(locale: Locale): void {

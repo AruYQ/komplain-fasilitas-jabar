@@ -5,7 +5,12 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { NotificationItem, NotificationsPayload } from '@/features/reports/types';
 import { useDummyUser } from '@/lib/dummy-auth';
 import { formatRelativeTime } from '@/lib/format';
-import { useI18n } from '@/lib/preferences-store';
+import {
+  hasExplicitPinnedRegions,
+  syncFollowedRegionsToServer,
+  useI18n,
+  usePreferences,
+} from '@/lib/preferences-store';
 import styles from './NotificationBell.module.css';
 
 const REFRESH_EVENT = 'kfj-notifications-refresh';
@@ -20,6 +25,7 @@ function getActorInitials(name: string): string {
 
 export function NotificationBell({ fullPage = false }: { fullPage?: boolean }) {
   const user = useDummyUser();
+  const prefs = usePreferences();
   const { locale } = useI18n();
   const isEn = locale === 'en';
 
@@ -101,6 +107,13 @@ export function NotificationBell({ fullPage = false }: { fullPage?: boolean }) {
       document.removeEventListener('visibilitychange', handleFocus);
     };
   }, [user, fetchNotifications]);
+
+  // Keep the server copy of followed regions in sync for region notifications.
+  const pinnedKey = prefs.pinnedRegions.join(',');
+  useEffect(() => {
+    if (!user || !hasExplicitPinnedRegions()) return;
+    syncFollowedRegionsToServer(pinnedKey ? pinnedKey.split(',') : []);
+  }, [user, pinnedKey]);
 
   useEffect(() => {
     if (!open) return;
@@ -197,6 +210,12 @@ export function NotificationBell({ fullPage = false }: { fullPage?: boolean }) {
     }
     if (item.type === 'comment_reply') {
       return isEn ? 'replied to your comment' : 'membalas komentarmu';
+    }
+    if (item.type === 'region_new_report') {
+      const region = item.regionDisplayName ?? item.regionSlug ?? '';
+      return isEn
+        ? `posted a new report in ${region}, a region you follow`
+        : `membuat laporan baru di ${region}, wilayah yang kamu ikuti`;
     }
     return isEn ? 'commented on your report' : 'mengomentari laporanmu';
   };
@@ -316,8 +335,8 @@ export function NotificationBell({ fullPage = false }: { fullPage?: boolean }) {
                 <strong>{isEn ? 'All caught up' : 'Belum ada notifikasi'}</strong>
                 <span>
                   {isEn
-                    ? 'Support votes and new comments on your reports will show up here.'
-                    : 'Dukungan warga dan komentar baru pada laporanmu akan muncul di sini.'}
+                    ? 'Support votes, new comments, and new reports in regions you follow will show up here.'
+                    : 'Dukungan warga, komentar baru, dan laporan baru di wilayah yang kamu ikuti akan muncul di sini.'}
                 </span>
               </div>
             ) : (

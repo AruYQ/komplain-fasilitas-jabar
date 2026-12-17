@@ -10,6 +10,7 @@
   --surface-elevated: #ffffff;
   --border: #eaedf0;
   --border-strong: #d5dbe2;
+  --border-card: #aeb9c4;
   --text: #111418;
   --secondary: #4a535e;
   --muted: #5a636e;
@@ -51,6 +52,7 @@
   --surface-elevated: #141b22;
   --border: #202a33;
   --border-strong: #32404e;
+  --border-card: #405364;
   --text: #eef2f5;
   --secondary: #a8b4c0;
   --muted: #8e9ca9;

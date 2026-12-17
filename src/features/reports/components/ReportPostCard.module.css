@@ -4,18 +4,22 @@
 }
 
 .card {
-  border: 1px solid var(--border-strong);
+  position: relative;
+  border: 1px solid var(--border-card);
   border-radius: var(--radius-md);
   padding: 0.85rem 0.75rem;
   display: flex;
   flex-direction: column;
   gap: 0.55rem;
   background-color: var(--surface);
-  transition: background-color 150ms var(--ease-out);
+  transition:
+    background-color 150ms var(--ease-out),
+    border-color 150ms var(--ease-out);
 }
 
 .card:hover {
   background-color: var(--surface-hover);
+  border-color: color-mix(in srgb, var(--border-card) 72%, var(--muted));
 }
 
 .cardCompact {
@@ -24,6 +28,8 @@
 }
 
 .metaRow {
+  position: relative;
+  z-index: 1;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -225,6 +231,24 @@
 
 .titleLink {
   display: block;
+}
+
+/* Whole card opens the report (stretched link); interactive rows sit above it. */
+.titleLink::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+
+.titleLink:focus-visible {
+  outline: none;
+}
+
+.titleLink:focus-visible::after {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
 }
 
 .title {
@@ -481,6 +505,8 @@
 }
 
 .actionRow {
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
   gap: 0.45rem;

@@ -120,6 +120,12 @@ interface StoredNotification extends NotificationItem {
   recipientId: string;
 }
 
+interface StoredRegionFollow {
+  userId: string;
+  regionSlug: string;
+  createdAt: string;
+}
+
 interface LocalDbSchema {
   version: number;
   reports: StoredReport[];
@@ -130,6 +136,7 @@ interface LocalDbSchema {
   flags: StoredFlag[];
   regionRatings: RegionRatingRecord[];
   notifications?: StoredNotification[];
+  regionFollows?: StoredRegionFollow[];
 }
 
 function getStorePath(): string {
@@ -1309,6 +1316,7 @@ function buildInitialSeedDb(): LocalDbSchema {
     flags: [],
     regionRatings: buildSeedRegionRatings(),
     notifications: [],
+    regionFollows: [],
   };
 }
 
@@ -1442,6 +1450,7 @@ async function readDb(): Promise<LocalDbSchema> {
 
         parsed.version = STORE_VERSION;
         parsed.notifications = Array.isArray(parsed.notifications) ? parsed.notifications : [];
+        parsed.regionFollows = Array.isArray(parsed.regionFollows) ? parsed.regionFollows : [];
         await fs.writeFile(
           /*turbopackIgnore: true*/ filePath,
           JSON.stringify(parsed, null, 2),
@@ -1450,6 +1459,7 @@ async function readDb(): Promise<LocalDbSchema> {
       } else {
         parsed.regionRatings = Array.isArray(parsed.regionRatings) ? parsed.regionRatings : [];
         parsed.notifications = Array.isArray(parsed.notifications) ? parsed.notifications : [];
+        parsed.regionFollows = Array.isArray(parsed.regionFollows) ? parsed.regionFollows : [];
       }
       return parsed;
     }
@@ -1843,6 +1853,33 @@ export async function createReport(input: {
     };
     db.statusHistory.push(initHistory);
 
+    // In-app notification for citizens following this region (never the author,
+    // never twice for the same report + recipient).
+    const region = getRegionBySlug(input.regionSlug);
+    const followerIds = new Set(
+      (db.regionFollows ?? [])
+        .filter((f) => f.regionSlug === input.regionSlug && f.userId !== input.author.userId)
+        .map((f) => f.userId),
+    );
+    for (const followerId of followerIds) {
+      const alreadyNotified = (db.notifications ?? []).some(
+        (n) => n.recipientId === followerId && n.type === 'region_new_report' && n.reportId === id,
+      );
+      if (alreadyNotified) continue;
+      emitLocalNotification(db, {
+        recipientId: followerId,
+        actorId: input.author.userId,
+        actorName: input.author.displayName,
+        actorUsername: input.author.username,
+        type: 'region_new_report',
+        reportId: id,
+        reportTitle: title,
+        regionSlug: input.regionSlug,
+        regionDisplayName: region?.displayName ?? input.regionSlug,
+        cooldownMs: 0,
+      });
+    }
+
     const base = toFeedItem(newReport, db, input.author.userId);
     return {
       ...base,
@@ -1930,6 +1967,8 @@ function emitLocalNotification(
     reportTitle: string;
     commentId?: string | null;
     preview?: string | null;
+    regionSlug?: string | null;
+    regionDisplayName?: string | null;
     cooldownMs: number;
   },
 ) {
@@ -1966,6 +2005,8 @@ function emitLocalNotification(
     reportTitle: input.reportTitle.slice(0, 180),
     commentId: input.commentId ?? null,
     messagePreview: input.preview ? input.preview.slice(0, 180) : null,
+    regionSlug: input.regionSlug ?? null,
+    regionDisplayName: input.regionDisplayName ?? null,
     isRead: false,
     readAt: null,
     createdAt: new Date(now).toISOString(),
@@ -2901,6 +2942,8 @@ export async function listUserNotifications(
       reportTitle: entry.reportTitle,
       commentId: entry.commentId,
       messagePreview: entry.messagePreview,
+      regionSlug: entry.regionSlug ?? null,
+      regionDisplayName: entry.regionDisplayName ?? null,
       isRead: entry.isRead,
       readAt: entry.readAt,
       createdAt: entry.createdAt,
@@ -2928,5 +2971,23 @@ export async function markUserNotificationsRead(
 
     const unreadCount = list.filter((n) => n.recipientId === userId && !n.isRead).length;
     return { updatedCount, unreadCount };
+  });
+}
+
+export async function getFollowedRegions(userId: string): Promise<string[]> {
+  const db = await readDb();
+  return (db.regionFollows ?? []).filter((f) => f.userId === userId).map((f) => f.regionSlug);
+}
+
+export async function setFollowedRegions(userId: string, regionSlugs: string[]): Promise<string[]> {
+  const valid = [...new Set(regionSlugs)].filter((slug) => getRegionBySlug(slug));
+  return mutateDb((db) => {
+    const others = (db.regionFollows ?? []).filter((f) => f.userId !== userId);
+    const nowIso = new Date().toISOString();
+    db.regionFollows = [
+      ...others,
+      ...valid.map((regionSlug) => ({ userId, regionSlug, createdAt: nowIso })),
+    ];
+    return valid;
   });
 }

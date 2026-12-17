@@ -134,3 +134,11 @@ export function listUserNotifications(userId: string, limit = 25) {
 export function markUserNotificationsRead(userId: string, notificationId?: string | null) {
   return backend().markUserNotificationsRead(userId, notificationId);
 }
+
+export function getFollowedRegions(userId: string) {
+  return backend().getFollowedRegions(userId);
+}
+
+export function setFollowedRegions(userId: string, regionSlugs: string[]) {
+  return backend().setFollowedRegions(userId, regionSlugs);
+}

@@ -728,6 +728,27 @@ export async function createReport(input: {
   if (!created) {
     throw new RepositoryError('Laporan tersimpan tetapi gagal dimuat ulang.', 500);
   }
+
+  // In-app notification for citizens following this region. Delivery failure
+  // (including a not-yet-applied migration) must never fail the report itself.
+  try {
+    const region = getRegionBySlug(input.regionSlug);
+    await client.rpc('kfj_notify_region_followers', {
+      p_secret: secret,
+      p_report_id: String(reportId),
+      p_actor_id: authorUuid,
+      p_actor_name: input.author.displayName,
+      p_actor_username: input.author.username,
+      p_report_title: title,
+      p_region_slug: input.regionSlug,
+      p_region_display_name: region?.displayName ?? input.regionSlug,
+      p_max_per_hour: NOTIFICATION_MAX_PER_HOUR,
+      p_max_per_user: NOTIFICATION_MAX_PER_USER,
+    });
+  } catch {
+    // Non-blocking notification delivery
+  }
+
   return created;
 }
 
@@ -1624,7 +1645,9 @@ export async function listUserNotifications(
   });
 
   if (error || !data) {
-    return { unreadCount: 0, items: [] };
+    // Surface the failure so the UI error/retry state can appear instead of
+    // silently showing an empty inbox.
+    throw new RepositoryError(error?.message ?? 'Gagal memuat notifikasi.', 503);
   }
 
   const payload = data as { unreadCount?: number; items?: NotificationItem[] };
@@ -1640,7 +1663,12 @@ export async function markUserNotificationsRead(
 ): Promise<{ updatedCount: number; unreadCount: number }> {
   const { client, secret } = getWriteCtx();
   const recipientUuid = toSupabaseUserUuid(userId);
-  const validNotificationId = notificationId && isUuid(notificationId) ? notificationId : null;
+  // An explicitly provided but malformed id must never fall back to
+  // "mark everything read" (null means mark-all in the RPC).
+  if (notificationId && !isUuid(notificationId)) {
+    throw new RepositoryError('ID notifikasi tidak valid.', 400);
+  }
+  const validNotificationId = notificationId ?? null;
 
   const { data, error } = await client.rpc('kfj_mark_notifications_read', {
     p_secret: secret,
@@ -1657,4 +1685,38 @@ export async function markUserNotificationsRead(
     updatedCount: Number(payload.updatedCount ?? 0),
     unreadCount: Number(payload.unreadCount ?? 0),
   };
+}
+
+export async function getFollowedRegions(userId: string): Promise<string[]> {
+  try {
+    const { client, secret } = getWriteCtx();
+    const { data, error } = await client.rpc('kfj_get_region_follows', {
+      p_secret: secret,
+      p_user_id: toSupabaseUserUuid(userId),
+    });
+    if (error || !Array.isArray(data)) return [];
+    return data.filter((slug): slug is string => typeof slug === 'string');
+  } catch {
+    return [];
+  }
+}
+
+export async function setFollowedRegions(userId: string, regionSlugs: string[]): Promise<string[]> {
+  const valid = [...new Set(regionSlugs)].filter((slug) => getRegionBySlug(slug));
+  const { client, secret } = getWriteCtx();
+  const userUuid = await ensureUserUuidProfile(userId);
+  const { data, error } = await client.rpc('kfj_set_region_follows', {
+    p_secret: secret,
+    p_user_id: userUuid,
+    p_region_slugs: valid,
+  });
+  if (error) {
+    throw new RepositoryError(
+      'Gagal menyimpan wilayah yang diikuti. Migrasi notifikasi wilayah mungkin belum diterapkan.',
+      503,
+    );
+  }
+  return Array.isArray(data)
+    ? data.filter((slug): slug is string => typeof slug === 'string')
+    : valid;
 }
