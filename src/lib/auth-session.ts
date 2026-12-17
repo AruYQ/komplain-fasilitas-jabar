@@ -65,6 +65,7 @@ export async function getServerSession(): Promise<ActiveSession | null> {
           if (ctx) {
             const { error: roleError } = await ctx.client.rpc('kfj_admin_set_profile_role', {
               p_secret: ctx.secret,
+              p_actor_id: user.id,
               p_user_id: user.id,
               p_role: 'admin',
             });

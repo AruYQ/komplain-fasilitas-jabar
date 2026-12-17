@@ -40,6 +40,7 @@ export function ModerationPanel({
   const [users, setUsers] = useState<AdminUserSummary[]>(initialUsers);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [roleBusyId, setRoleBusyId] = useState<string | null>(null);
+  const [roleSearch, setRoleSearch] = useState('');
   const [autoVerifying, setAutoVerifying] = useState(false);
   const [hideTargetId, setHideTargetId] = useState<string | null>(null);
   const [hideReason, setHideReason] = useState('');
@@ -298,6 +299,18 @@ export function ModerationPanel({
   };
 
   const openFlagsCount = flags.filter((f) => f.state === 'open').length;
+
+  const normalizedRoleSearch = roleSearch
+    .trim()
+    .toLowerCase()
+    .replace(/^(?:u\/|@)/, '');
+  const filteredUsers = normalizedRoleSearch
+    ? users.filter(
+        (u) =>
+          u.username.toLowerCase().includes(normalizedRoleSearch) ||
+          u.displayName.toLowerCase().includes(normalizedRoleSearch),
+      )
+    : users;
 
   return (
     <div className={styles.stack}>
@@ -615,6 +628,37 @@ export function ModerationPanel({
             </div>
           </section>
 
+          <section
+            className={styles.roleHowCard}
+            aria-label={locale === 'en' ? 'How roles work' : 'Cara kerja role'}
+          >
+            <h2 className={styles.roleHowTitle}>
+              {locale === 'en' ? 'How roles work' : 'Cara kerja role'}
+            </h2>
+            <ul className={styles.roleHowList}>
+              <li>
+                {locale === 'en'
+                  ? 'A regular Google account starts as a Citizen — signing in with Google alone never grants Moderator or Admin.'
+                  : 'Akun Google biasa mulai sebagai Warga — masuk dengan Google saja tidak otomatis memberi role Moderator atau Admin.'}
+              </li>
+              <li>
+                {locale === 'en'
+                  ? 'Moderators are only created when an Admin promotes a user here.'
+                  : 'Moderator hanya ada bila Admin mempromosikan pengguna di sini.'}
+              </li>
+              <li>
+                {locale === 'en'
+                  ? 'The first Admin comes from bootstrap setup; further Admins are promoted by an existing Admin.'
+                  : 'Admin pertama berasal dari bootstrap; Admin berikutnya dipromosikan oleh Admin yang sudah ada.'}
+              </li>
+              <li>
+                {locale === 'en'
+                  ? 'Role changes are saved, and take effect for that user after they refresh or sign in again.'
+                  : 'Perubahan role tersimpan, dan berlaku bagi pengguna tersebut setelah ia refresh atau login ulang.'}
+              </li>
+            </ul>
+          </section>
+
           {viewerRole !== 'admin' ? (
             <div className={styles.roleNoticeBanner} role="status">
               {locale === 'en'
@@ -633,66 +677,121 @@ export function ModerationPanel({
               }
             />
           ) : (
-            <div className={styles.listCard}>
-              {users.map((u) => {
-                const isSelf = u.id === viewerUserId;
-                const isUpdating = roleBusyId === u.id;
-                const meta = ROLE_META[u.role];
-                const providerLabel = u.provider === 'google' ? 'Google' : 'Website';
+            <>
+              <div className={styles.roleSearchBar}>
+                <div className={styles.roleSearchField}>
+                  <label htmlFor="role-user-search" className={styles.roleSearchLabel}>
+                    {locale === 'en' ? 'Search users' : 'Cari pengguna'}
+                  </label>
+                  <input
+                    id="role-user-search"
+                    type="search"
+                    className={styles.roleSearchInput}
+                    value={roleSearch}
+                    onChange={(event) => setRoleSearch(event.target.value)}
+                    placeholder={
+                      locale === 'en' ? 'Search by username or name…' : 'Cari username atau nama…'
+                    }
+                    autoComplete="off"
+                  />
+                </div>
+                {roleSearch ? (
+                  <button
+                    type="button"
+                    className={styles.roleSearchClear}
+                    onClick={() => setRoleSearch('')}
+                  >
+                    {locale === 'en' ? 'Clear search' : 'Hapus pencarian'}
+                  </button>
+                ) : null}
+                <p className={styles.roleSearchCount} role="status" aria-live="polite">
+                  {locale === 'en'
+                    ? `Showing ${filteredUsers.length} of ${users.length} users`
+                    : `Menampilkan ${filteredUsers.length} dari ${users.length} pengguna`}
+                </p>
+              </div>
 
-                return (
-                  <article key={u.id} className={styles.userRow}>
-                    <div className={styles.userIdentity}>
-                      <div className={styles.userAvatar} aria-hidden="true">
-                        {u.initials}
-                      </div>
-                      <div className={styles.userInfo}>
-                        <div className={styles.userNameLine}>
-                          <span className={styles.userDisplayName}>{u.displayName}</span>
-                          <span className={`${styles.userHandle} mono`}>u/{u.username}</span>
-                          <span className={styles.providerPill}>{providerLabel}</span>
-                          <span className={`${styles.roleBadge} ${meta.badgeClass}`}>
-                            {locale === 'en' ? meta.en : meta.id}
-                          </span>
-                        </div>
-                        <div className={styles.userMetaLine}>
-                          <span className="mono">{u.maskedEmail}</span>
-                          <span>·</span>
-                          <span>{u.regionHint}</span>
-                        </div>
-                      </div>
-                    </div>
+              {filteredUsers.length === 0 ? (
+                <EmptyState
+                  title={
+                    locale === 'en' ? 'No users match your search' : 'Tidak ada pengguna yang cocok'
+                  }
+                  description={
+                    locale === 'en'
+                      ? `No username or name matches “${roleSearch.trim()}”. Try a different search.`
+                      : `Tidak ada username atau nama yang cocok dengan “${roleSearch.trim()}”. Coba kata pencarian lain.`
+                  }
+                  action={
+                    <Button variant="brand" size="sm" onClick={() => setRoleSearch('')}>
+                      {locale === 'en' ? 'Clear search' : 'Hapus pencarian'}
+                    </Button>
+                  }
+                />
+              ) : (
+                <div className={styles.listCard}>
+                  {filteredUsers.map((u) => {
+                    const isSelf = u.id === viewerUserId;
+                    const isUpdating = roleBusyId === u.id;
+                    const meta = ROLE_META[u.role];
+                    const providerLabel = u.provider === 'google' ? 'Google' : 'Website';
 
-                    <div className={styles.userControls}>
-                      {isSelf ? (
-                        <span className={styles.selfLockHint}>
-                          {locale === 'en' ? 'Current account (locked)' : 'Akun aktif (terkunci)'}
-                        </span>
-                      ) : null}
-                      <select
-                        className={styles.roleSelect}
-                        value={u.role}
-                        disabled={isSelf || isUpdating}
-                        aria-label={
-                          locale === 'en'
-                            ? `Change role for ${u.displayName}`
-                            : `Ubah role untuk ${u.displayName}`
-                        }
-                        onChange={(event) =>
-                          void handleRoleChange(u.id, event.target.value as UserRole)
-                        }
-                      >
-                        <option value="user">
-                          {locale === 'en' ? 'Citizen (user)' : 'Warga (user)'}
-                        </option>
-                        <option value="moderator">Moderator (moderator)</option>
-                        <option value="admin">Admin (admin)</option>
-                      </select>
-                    </div>
-                  </article>
-                );
-              })}
-            </div>
+                    return (
+                      <article key={u.id} className={styles.userRow}>
+                        <div className={styles.userIdentity}>
+                          <div className={styles.userAvatar} aria-hidden="true">
+                            {u.initials}
+                          </div>
+                          <div className={styles.userInfo}>
+                            <div className={styles.userNameLine}>
+                              <span className={styles.userDisplayName}>{u.displayName}</span>
+                              <span className={`${styles.userHandle} mono`}>u/{u.username}</span>
+                              <span className={styles.providerPill}>{providerLabel}</span>
+                              <span className={`${styles.roleBadge} ${meta.badgeClass}`}>
+                                {locale === 'en' ? meta.en : meta.id}
+                              </span>
+                            </div>
+                            <div className={styles.userMetaLine}>
+                              <span className="mono">{u.maskedEmail}</span>
+                              <span>·</span>
+                              <span>{u.regionHint}</span>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className={styles.userControls}>
+                          {isSelf ? (
+                            <span className={styles.selfLockHint}>
+                              {locale === 'en'
+                                ? 'Current account (locked)'
+                                : 'Akun aktif (terkunci)'}
+                            </span>
+                          ) : null}
+                          <select
+                            className={styles.roleSelect}
+                            value={u.role}
+                            disabled={isSelf || isUpdating}
+                            aria-label={
+                              locale === 'en'
+                                ? `Change role for ${u.displayName}`
+                                : `Ubah role untuk ${u.displayName}`
+                            }
+                            onChange={(event) =>
+                              void handleRoleChange(u.id, event.target.value as UserRole)
+                            }
+                          >
+                            <option value="user">
+                              {locale === 'en' ? 'Citizen (user)' : 'Warga (user)'}
+                            </option>
+                            <option value="moderator">Moderator (moderator)</option>
+                            <option value="admin">Admin (admin)</option>
+                          </select>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
+            </>
           )}
         </div>
       ) : null}

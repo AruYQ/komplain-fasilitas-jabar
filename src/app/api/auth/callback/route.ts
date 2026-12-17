@@ -71,6 +71,7 @@ export async function GET(request: Request) {
             if (initialRole === 'admin' && existingProfile?.role !== 'admin') {
               const { error: roleError } = await ctx.client.rpc('kfj_admin_set_profile_role', {
                 p_secret: ctx.secret,
+                p_actor_id: data.user.id,
                 p_user_id: data.user.id,
                 p_role: 'admin',
               });

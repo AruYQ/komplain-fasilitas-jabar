@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { RepositoryError, updateReportStatus } from '@/features/reports/repository';
 import { getServerSession } from '@/lib/auth-session';
 import type { ReportStatus } from '@/lib/constants';
+import { assertSessionPermission } from '@/lib/security/rbac';
 import {
   assertSameOriginRequest,
   checkDistributedRateLimit,
@@ -23,15 +24,19 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
   if (csrfError) return csrfError;
 
   const session = await getServerSession();
-  if (!session) {
-    return NextResponse.json({ error: 'Autentikasi diperlukan.' }, { status: 401 });
+  // Server-side permission gate: hide/status changes need moderator or
+  // admin, whatever the client UI shows. Google and website sessions
+  // carry the same stored profile role into this check.
+  const guard = assertSessionPermission(session, 'mod:hide');
+  if (!guard.ok) {
+    return NextResponse.json({ error: guard.error }, { status: guard.status });
   }
   const rateError = await checkDistributedRateLimit(
     request,
     'mod-status',
     30,
     15 * 60 * 1000,
-    session.userId,
+    guard.session.userId,
     { sensitive: true },
   );
   if (rateError) return rateError;
@@ -76,7 +81,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
   try {
     const updated = await updateReportStatus({
       reportId: id,
-      actor: session,
+      actor: guard.session,
       toStatus,
       note: typeof payload.note === 'string' ? payload.note : null,
       proofPhoto,
