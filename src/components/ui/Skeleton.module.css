@@ -79,15 +79,14 @@
 
 /* Feed card skeleton matching visual-first ReportPostCard */
 .feedItem {
-  padding: 0.95rem 0.75rem;
-  border-bottom: 1px solid var(--border);
+  margin-block: 0.25rem;
+  padding: 0.85rem 0.75rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background-color: var(--surface);
   display: flex;
   flex-direction: column;
   gap: 0.58rem;
-}
-
-.feedItem:last-child {
-  border-bottom: none;
 }
 
 .metaRow {

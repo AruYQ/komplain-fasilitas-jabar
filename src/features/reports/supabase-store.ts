@@ -27,6 +27,7 @@ import {
   buildSearchPayload,
   buildStatisticsPayload,
   detectSensitiveOrSpamReason,
+  validateReportContentEdit,
   sortFeedItems,
 } from './shared';
 import type {
@@ -40,12 +41,14 @@ import type {
   PublicUserProfile,
   RegionRatingSummary,
   ReportCommentItem,
+  ReportContent,
   ReportDetailItem,
   ReportFeedItem,
   ReportPhotoItem,
   SearchResultsPayload,
   StatisticsPayload,
   StatusHistoryItem,
+  UpdateReportContentInput,
   VoteValue,
 } from './types';
 
@@ -604,6 +607,29 @@ export async function getReportDetail(
     comments,
     statusHistory,
   };
+}
+
+export async function updateReportContent(input: UpdateReportContentInput): Promise<ReportContent> {
+  const { title, body } = validateReportContentEdit(input);
+  const reportId = normalizeReportId(input.reportId);
+  if (!reportId) throw new RepositoryError('Laporan tidak ditemukan.', 404);
+
+  const { client, secret } = getWriteCtx();
+  const { data, error } = await client.rpc('kfj_edit_report_content', {
+    p_secret: secret,
+    p_report_id: reportId,
+    p_author_id: toSupabaseUserUuid(input.actorId),
+    p_expected_updated_at: input.expectedUpdatedAt,
+    p_title: title,
+    p_body: body,
+  });
+
+  if (error?.code === 'P0002') throw new RepositoryError('Laporan tidak ditemukan.', 404);
+  if (error?.code === '40001') {
+    throw new RepositoryError('Laporan telah berubah atau tidak dapat diedit.', 409);
+  }
+  if (error || !data) throw new RepositoryError('Gagal menyimpan perubahan laporan.', 503);
+  return data as ReportContent;
 }
 
 export async function createReport(input: {

@@ -128,6 +128,19 @@ export interface Dictionary {
     submittingButton: string;
     mustSignInHint: string;
   };
+  reportEdit: {
+    title: string;
+    cancel: string;
+    save: string;
+    saving: string;
+    success: string;
+    invalid: string;
+    sensitive: string;
+    conflict: string;
+    forbidden: string;
+    limited: string;
+    unavailable: string;
+  };
   detail: {
     backToFeed: string;
     statusTimeline: string;
@@ -400,6 +413,19 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
       submittingButton: 'Mengirim...',
       mustSignInHint: 'Masuk terlebih dahulu untuk mengirim laporan.',
     },
+    reportEdit: {
+      title: 'Edit laporan',
+      cancel: 'Batal',
+      save: 'Simpan perubahan',
+      saving: 'Menyimpan…',
+      success: 'Perubahan laporan tersimpan.',
+      invalid: 'Judul harus 8–160 karakter dan deskripsi 15–4000 karakter.',
+      sensitive: 'Periksa dan hapus data pribadi atau tautan berlebihan sebelum menyimpan.',
+      conflict: 'Laporan sudah berubah. Salin suntingan Anda sebelum memuat ulang halaman.',
+      forbidden: 'Anda tidak dapat mengedit laporan ini.',
+      limited: 'Terlalu banyak percobaan. Tunggu sebentar lalu coba lagi.',
+      unavailable: 'Perubahan belum tersimpan. Coba lagi.',
+    },
     detail: {
       backToFeed: 'Beranda',
       statusTimeline: 'Riwayat Status',
@@ -640,7 +666,7 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
       collectiveSupport: (n) => (n === 0 ? 'No endorsements yet' : `${n} citizens endorsed`),
       loadMore: 'Load more',
       allLoaded: 'All reports loaded.',
-      resultsCount: (n) => `${n} reports`,
+      resultsCount: (n) => `${n} ${n === 1 ? 'report' : 'reports'}`,
       offlineBanner: 'You are offline. Waiting to reconnect.',
     },
     status: {
@@ -693,6 +719,19 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
       submitButton: 'Publish Report',
       submittingButton: 'Publishing...',
       mustSignInHint: 'Sign in first to publish a report.',
+    },
+    reportEdit: {
+      title: 'Edit report',
+      cancel: 'Cancel',
+      save: 'Save changes',
+      saving: 'Saving…',
+      success: 'Report changes saved.',
+      invalid: 'The title must be 8–160 characters and the description 15–4000 characters.',
+      sensitive: 'Remove personal details or excessive links before saving.',
+      conflict: 'This report has changed. Copy your edits before reloading the page.',
+      forbidden: 'You cannot edit this report.',
+      limited: 'Too many attempts. Wait a moment and try again.',
+      unavailable: 'Changes could not be saved. Try again.',
     },
     detail: {
       backToFeed: 'Home',

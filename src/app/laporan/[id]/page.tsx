@@ -4,6 +4,7 @@ import { ReportDetailView } from '@/features/reports/components/ReportDetailView
 import { getReportDetail } from '@/features/reports/repository';
 import { getServerSession } from '@/lib/auth-session';
 import { isModeratorRole } from '@/lib/dummy-personas-utils';
+import { toSupabaseUserUuid } from '@/lib/supabase/uuid';
 
 export const dynamic = 'force-dynamic';
 
@@ -46,5 +47,15 @@ export default async function ReportDetailPage({ params }: { params: Promise<{ i
 
   if (!report) notFound();
 
-  return <ReportDetailView initialReport={report} />;
+  const ownerSession =
+    session &&
+    (session.userId === report.authorId || toSupabaseUserUuid(session.userId) === report.authorId);
+
+  return (
+    <ReportDetailView
+      key={report.id}
+      initialReport={report}
+      ownerSessionId={ownerSession ? session.userId : null}
+    />
+  );
 }

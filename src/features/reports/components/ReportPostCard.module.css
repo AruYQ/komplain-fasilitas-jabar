@@ -1,19 +1,16 @@
 .row {
   padding: 0.25rem 0;
-  border-bottom: 1px solid var(--border);
-}
-
-.row:last-child {
-  border-bottom: none;
+  min-width: 0;
 }
 
 .card {
-  border-radius: 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
   padding: 0.85rem 0.75rem;
   display: flex;
   flex-direction: column;
   gap: 0.55rem;
-  background-color: transparent;
+  background-color: var(--surface);
   transition: background-color 150ms var(--ease-out);
 }
 
@@ -198,18 +195,6 @@
 
 .joinBtn:hover {
   background-color: var(--brand-hover);
-}
-
-.joinBtnJoined {
-  background-color: transparent;
-  border-color: var(--border-strong);
-  color: var(--secondary);
-}
-
-.joinBtnJoined:hover {
-  background-color: var(--surface-subtle);
-  border-color: var(--text);
-  color: var(--text);
 }
 
 .joinBtn:focus-visible {
@@ -548,38 +533,6 @@
 
 .cardCompact .actionCount {
   font-size: 0.76rem;
-}
-
-.viewDetailsLink {
-  margin-left: auto;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.28rem;
-  height: 32px;
-  padding: 0 0.78rem;
-  border-radius: var(--radius-pill);
-  border: 1px solid var(--border);
-  background-color: transparent;
-  color: var(--secondary);
-  font-size: 0.76rem;
-  font-weight: 700;
-  white-space: nowrap;
-  transition:
-    background-color 140ms var(--ease-out),
-    border-color 140ms var(--ease-out),
-    color 140ms var(--ease-out);
-}
-
-.cardCompact .viewDetailsLink {
-  height: 28px;
-  padding: 0 0.65rem;
-  font-size: 0.73rem;
-}
-
-.viewDetailsLink:hover {
-  background-color: var(--surface-subtle);
-  border-color: var(--brand);
-  color: var(--brand);
 }
 
 @media (prefers-reduced-motion: reduce) {

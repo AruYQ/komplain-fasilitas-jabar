@@ -19,6 +19,7 @@ import {
   searchPlatform,
   submitRegionRating,
   toggleVote,
+  updateReportContent,
   updateReportStatus,
 } from '@/features/reports/repository';
 import type { ActiveSession } from '@/lib/auth-session';
@@ -292,6 +293,63 @@ describe('Alur End-to-End Platform Reddit-Civic Jawa Barat', () => {
     const statsSeed = await getStatistics({ includeSeed: true });
     expect(statsSeed.totalProvinceRatings).toBeGreaterThan(100);
     expect(statsSeed.averageProvinceRating).not.toBeNull();
+  });
+  it('hanya mengizinkan pemilik menyunting laporan baru dengan versi terbaru', async () => {
+    const report = await createReport({
+      author: CITIZEN_A,
+      title: 'Contoh uji lampu jalan redup',
+      body: 'Contoh isi laporan yang akan dikoreksi oleh penulis.',
+      regionSlug: 'kota-bandung',
+      categorySlug: 'lampu-jalan',
+    });
+    const edit = {
+      reportId: report.id,
+      actorId: CITIZEN_A.userId,
+      expectedUpdatedAt: report.updatedAt,
+      title: 'Contoh uji lampu jalan mati',
+      body: 'Contoh deskripsi yang telah dikoreksi oleh penulis.',
+    };
+
+    await expect(updateReportContent({ ...edit, actorId: CITIZEN_B.userId })).rejects.toMatchObject(
+      {
+        statusCode: 404,
+      },
+    );
+    await expect(updateReportContent({ ...edit, title: 'Pendek' })).rejects.toMatchObject({
+      statusCode: 400,
+    });
+    await expect(
+      updateReportContent({
+        ...edit,
+        body: 'Contoh pola sensitif 0000000000000000 untuk uji saja.',
+      }),
+    ).rejects.toMatchObject({ statusCode: 422 });
+
+    const [first, second] = await Promise.allSettled([
+      updateReportContent(edit),
+      updateReportContent({ ...edit, title: 'Contoh suntingan bersamaan' }),
+    ]);
+    expect(first.status).toBe('fulfilled');
+    expect(second).toMatchObject({ status: 'rejected', reason: { statusCode: 409 } });
+    const edited = await getReportDetail(report.id, CITIZEN_A.userId);
+    expect(edited).toMatchObject({
+      title: edit.title,
+      body: edit.body,
+      status: report.status,
+      voteCount: report.voteCount,
+      photos: report.photos,
+      statusHistory: report.statusHistory,
+    });
+
+    const reviewed = await updateReportStatus({
+      reportId: report.id,
+      actor: MODERATOR,
+      toStatus: 'terverifikasi',
+      note: 'Contoh verifikasi moderator.',
+    });
+    await expect(
+      updateReportContent({ ...edit, expectedUpdatedAt: reviewed.updatedAt }),
+    ).rejects.toMatchObject({ statusCode: 409 });
   });
 });
 

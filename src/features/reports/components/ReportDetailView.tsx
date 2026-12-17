@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, FlairBadge, SeedBadge, StatusBadge } from '@/components/ui/Primitives';
 import type { ReportCommentItem, ReportDetailItem } from '@/features/reports/types';
@@ -11,6 +12,7 @@ import { formatRelativeTime } from '@/lib/format';
 import { useI18n } from '@/lib/preferences-store';
 import { recordRecentPost } from '@/lib/recent-posts-store';
 import { pushToast } from '@/lib/toast-store';
+import { ReportEditDialog } from './ReportEditDialog';
 import { ShareMenu } from './ShareMenu';
 import { VotePill } from './VotePill';
 import styles from './ReportDetailView.module.css';
@@ -67,10 +69,20 @@ function getAuthorInitials(name: string): string {
   return (words[0] ?? 'W').slice(0, 2).toUpperCase();
 }
 
-export function ReportDetailView({ initialReport }: { initialReport: ReportDetailItem }) {
+export function ReportDetailView({
+  initialReport,
+  ownerSessionId,
+}: {
+  initialReport: ReportDetailItem;
+  ownerSessionId: string | null;
+}) {
+  const router = useRouter();
   const user = useDummyUser();
   const { locale, t } = useI18n();
   const [report, setReport] = useState<ReportDetailItem>(initialReport);
+  const [editing, setEditing] = useState(false);
+  const postMenuButtonRef = useRef<HTMLButtonElement>(null);
+  const canEdit = user && user.id === ownerSessionId && !report.isSeed && report.status === 'baru';
 
   // Interactive Before/After viewer state
   const [compareMode, setCompareMode] = useState<CompareMode>('compare');
@@ -708,6 +720,7 @@ export function ReportDetailView({ initialReport }: { initialReport: ReportDetai
           <button
             type="button"
             className={styles.overflowBtn}
+            ref={postMenuButtonRef}
             aria-label={locale === 'en' ? 'More options' : 'Menu lainnya'}
             aria-expanded={postMenuOpen}
             aria-haspopup="menu"
@@ -718,6 +731,19 @@ export function ReportDetailView({ initialReport }: { initialReport: ReportDetai
 
           {postMenuOpen ? (
             <div className={styles.popoverMenu} role="menu">
+              {canEdit ? (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className={styles.popoverItem}
+                  onClick={() => {
+                    setPostMenuOpen(false);
+                    setEditing(true);
+                  }}
+                >
+                  {t.reportEdit.title}
+                </button>
+              ) : null}
               <button
                 type="button"
                 role="menuitem"
@@ -754,6 +780,20 @@ export function ReportDetailView({ initialReport }: { initialReport: ReportDetai
           ) : null}
         </div>
       </div>
+
+      {editing && canEdit ? (
+        <ReportEditDialog
+          report={report}
+          onClose={() => {
+            setEditing(false);
+            postMenuButtonRef.current?.focus();
+          }}
+          onSaved={(content) => {
+            setReport((current) => ({ ...current, ...content }));
+            router.refresh();
+          }}
+        />
+      ) : null}
 
       {/* Flush-left Post Header: Region · time · status, and Author PFP + Location */}
       <header className={styles.postHeader}>

@@ -414,13 +414,28 @@ export function StatsPageView({ data: initialData }: { data: StatisticsPayload }
 
           <div className={styles.kpiCell}>
             <span className={styles.kpiLabel}>{kpiLabels.rate}</span>
-            <span className={`${styles.kpiValRatio} mono`}>
-              {formatHonestResolution(
-                activeData.summary.resolvedReports,
-                activeData.summary.totalReports,
-                locale,
-              )}
-            </span>
+            {activeData.summary.totalReports === 0 ? (
+              <span className={styles.kpiSubMeta}>{formatHonestResolution(0, 0, locale)}</span>
+            ) : activeData.summary.totalReports < 5 ? (
+              <>
+                <span className={styles.kpiRatioCount}>
+                  <span className="mono">{activeData.summary.resolvedReports}</span>
+                  {locale === 'en' ? ' of ' : ' dari '}
+                  <span className="mono">{activeData.summary.totalReports}</span>
+                </span>
+                <span className={styles.kpiSubMeta}>
+                  {locale === 'en' ? 'resolved' : 'selesai'}
+                </span>
+              </>
+            ) : (
+              <span className={`${styles.kpiVal} mono`}>
+                {formatHonestResolution(
+                  activeData.summary.resolvedReports,
+                  activeData.summary.totalReports,
+                  locale,
+                )}
+              </span>
+            )}
           </div>
 
           <div className={`${styles.kpiCell} ${styles.kpiCellRating}`}>
@@ -430,11 +445,17 @@ export function StatsPageView({ data: initialData }: { data: StatisticsPayload }
                 <span className={`${styles.kpiValRating} mono`}>
                   <span className={styles.starIcon} aria-hidden="true">
                     ★
-                  </span>{' '}
-                  {activeData.averageProvinceRating.toFixed(1)}
+                  </span>
+                  {activeData.averageProvinceRating.toLocaleString(
+                    locale === 'en' ? 'en-US' : 'id-ID',
+                    {
+                      minimumFractionDigits: 1,
+                      maximumFractionDigits: 1,
+                    },
+                  )}
                   <span className={styles.kpiRatingScale}> / 5</span>
                 </span>
-                <span className={`${styles.kpiSubMeta} mono`}>
+                <span className={styles.kpiSubMeta}>
                   {t.rating.votesCount(activeData.totalProvinceRatings)}
                 </span>
               </div>
@@ -450,10 +471,10 @@ export function StatsPageView({ data: initialData }: { data: StatisticsPayload }
         {/* Row 1: Interactive Status Breakdown Donut + Upgraded 30-Day Trend Chart */}
         <div className={styles.chartsTopGrid}>
           {/* Interactive SVG Donut Chart */}
-          <section className={styles.panel}>
+          <section className={`${styles.panel} ${styles.statusPanel}`}>
             <div className={styles.panelHeader}>
               <h2 className={styles.panelTitle}>{t.stats.statusBreakdown}</h2>
-              <span className={`${styles.panelMeta} mono`}>{t.feed.resultsCount(statusTotal)}</span>
+              <span className={styles.panelMeta}>{t.feed.resultsCount(statusTotal)}</span>
             </div>
 
             <div className={styles.donutLayout}>
@@ -496,7 +517,7 @@ export function StatsPageView({ data: initialData }: { data: StatisticsPayload }
                             style={{ opacity: isDimmed ? 0.35 : 1 }}
                             tabIndex={0}
                             role="button"
-                            aria-label={`${slice.label}: ${slice.count} (${slice.pct}%)`}
+                            aria-label={`${slice.label}: ${slice.count}${statusTotal >= 5 ? ` (${slice.pct}%)` : ''}`}
                             onMouseEnter={() => setActiveStatusKey(slice.key)}
                             onFocus={() => setActiveStatusKey(slice.key)}
                             onBlur={() =>
@@ -520,7 +541,9 @@ export function StatsPageView({ data: initialData }: { data: StatisticsPayload }
                   ) : focusedSlice ? (
                     <>
                       <span className={`${styles.donutCenterVal} mono`}>{focusedSlice.count}</span>
-                      <span className={`${styles.donutCenterPct} mono`}>{focusedSlice.pct}%</span>
+                      {statusTotal >= 5 ? (
+                        <span className={`${styles.donutCenterPct} mono`}>{focusedSlice.pct}%</span>
+                      ) : null}
                       <span className={styles.donutCenterLabel}>{focusedSlice.label}</span>
                     </>
                   ) : (
@@ -560,7 +583,9 @@ export function StatsPageView({ data: initialData }: { data: StatisticsPayload }
                         </span>
                         <span className={`${styles.legendNums} mono`}>
                           <strong>{slice.count}</strong>
-                          <span className={styles.legendPct}>{slice.pct}%</span>
+                          {statusTotal >= 5 ? (
+                            <span className={styles.legendPct}>{slice.pct}%</span>
+                          ) : null}
                         </span>
                       </button>
                     </li>

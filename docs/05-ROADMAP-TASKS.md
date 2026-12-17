@@ -18,7 +18,7 @@ satu fase tidak dikerjakan dua orang di file yang sama tanpa koordinasi.
 - [x] Salin `design/tokens.css` ke `src/styles/`, font Archivo + IBM Plex Mono
 - [ ] Toggle tema Obsidian/Braun tanpa kedip, lantai background terkunci *(kode siap & lolos build, menunggu verifikasi render browser)*
 - [x] `.env.example`, `.gitignore`, README cara menjalankan lokal
-- [ ] Deploy kosong ke Vercel dari GitHub (pipeline terbukti jalan)
+- [x] Deploy ke Vercel dari GitHub (status Vercel sukses pada commit produksi `d112c2e`)
 
 Prompt: "Baca AGENTS.md dan docs/. Kerjakan Fase 0 roadmap: scaffold
 proyek, token desain, toggle tema, dan buktikan halaman kosong tampil
@@ -47,6 +47,9 @@ benar di kedua tema, desktop dan mobile."
 - [x] Detail laporan (`/laporan/[id]`) + nested comment tree (garis ulir + collapse) + milestone tracker + riwayat status + perbandingan Before/After
 - [x] Vote penguatan idempoten + optimistic rollback, rate limit server (5 laporan/jam, 15 komentar/jam)
 - [x] Keadaan kosong/loading skeleton/error boundary/offline banner di semua halaman
+- [x] Perapian kartu di feed/profil, menu akun, dan ringkasan statistik sesuai umpan balik Rafa (render desktop dan mobile, Light/Dark, ID/EN)
+- [x] Edit judul dan deskripsi laporan berstatus Baru oleh pemilik, dengan pemeriksaan versi dan paritas aturan store lokal/Supabase (uji browser lokal dan PostgreSQL dengan fixture)
+- [ ] Terapkan migrasi `0009_edit_report_content.sql` dan verifikasi edit pada Supabase produksi
 
 ## Fase 4 — Peta tile 3D
 

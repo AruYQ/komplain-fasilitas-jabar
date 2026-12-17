@@ -26,6 +26,7 @@ import {
   MAX_REPORTS_PER_HOUR,
   RepositoryError,
   detectSensitiveOrSpamReason,
+  validateReportContentEdit,
 } from './shared';
 import type {
   CategoryStatsItem,
@@ -40,6 +41,7 @@ import type {
   RegionRatingSummary,
   RegionStatsItem,
   ReportCommentItem,
+  ReportContent,
   ReportDetailItem,
   ReportFeedItem,
   ReportPhotoItem,
@@ -48,6 +50,7 @@ import type {
   StatusBreakdown,
   StatusHistoryItem,
   TrendPoint,
+  UpdateReportContentInput,
   VoteValue,
 } from './types';
 
@@ -1687,6 +1690,28 @@ export async function getReportDetail(
     comments,
     statusHistory,
   };
+}
+
+export async function updateReportContent(input: UpdateReportContentInput): Promise<ReportContent> {
+  const content = validateReportContentEdit(input);
+  return mutateDb((db) => {
+    const report = db.reports.find(
+      (item) => item.id === input.reportId && item.authorId === input.actorId,
+    );
+    if (!report || report.status === 'disembunyikan') {
+      throw new RepositoryError('Laporan tidak ditemukan.', 404);
+    }
+    if (report.isSeed || report.status !== 'baru' || report.updatedAt !== input.expectedUpdatedAt) {
+      throw new RepositoryError('Laporan telah berubah atau tidak dapat diedit.', 409);
+    }
+
+    // Use a distinct revision even when a report is edited within the same millisecond.
+    const updatedAt = new Date(
+      Math.max(Date.now(), Date.parse(report.updatedAt) + 1),
+    ).toISOString();
+    Object.assign(report, content, { updatedAt });
+    return { ...content, updatedAt };
+  });
 }
 
 export async function createReport(input: {
