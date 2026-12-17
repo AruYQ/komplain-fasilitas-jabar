@@ -20,6 +20,7 @@ import {
   updateReportStatus,
 } from '@/features/reports/repository';
 import type { ActiveSession } from '@/lib/auth-session';
+import { extractWebsiteAccountRows } from '@/lib/auth-users-store';
 import {
   graphemeLength,
   sanitizeIdentityText,
@@ -332,7 +333,7 @@ describe('Backend integrity (A+D)', () => {
           .map((name) => fs.readFile(path.join(root, 'supabase/migrations', name), 'utf8')),
       )
     ).join('\n');
-    // Live auth/bridge RPC dump was captured 2026-12-17 into 0011.
+    // Live bridge dump + canonical website-account RPCs are in 0011 (2026-12-17).
     const called = new Set<string>();
     async function walk(dir: string): Promise<void> {
       for (const entry of await fs.readdir(dir, { withFileTypes: true })) {
@@ -360,6 +361,38 @@ describe('Backend integrity (A+D)', () => {
       'utf8',
     );
     expect(migration0011).not.toContain('CREATE OR REPLACE FUNCTION');
+    // Website-account RPC contract: canonical payload signature, credential
+    // rows from the private table, wrong-contract live overload dropped.
+    expect(migration0011).toContain(
+      'DROP FUNCTION IF EXISTS public.kfj_website_account_upsert(text, uuid, text, text, text, text, text, text, text);',
+    );
+    expect(migration0011).toContain(
+      'CREATE FUNCTION public.kfj_website_account_upsert(p_secret text, p_payload jsonb)',
+    );
+    expect(migration0011).toContain("'kfj_website_account_upsert(text, jsonb)'");
+    expect(migration0011).toContain('FROM private.website_accounts a');
+    for (const field of [
+      'password_hash',
+      'email_verified',
+      'terms_accepted_at',
+      'failed_login_attempts',
+      'locked_until',
+      'otp_hash',
+      'otp_salt',
+      'otp_expires_at',
+      'otp_attempts',
+      'otp_last_sent_at',
+      'otp_purpose',
+      'avatar_url',
+      'banner_url',
+      'updated_at',
+    ]) {
+      expect(migration0011, field).toContain(field);
+    }
+    expect(extractWebsiteAccountRows([{ id: 'a' }])).toEqual([{ id: 'a' }]);
+    expect(extractWebsiteAccountRows({ items: [{ id: 'b' }] })).toEqual([{ id: 'b' }]);
+    expect(extractWebsiteAccountRows({ items: 'nope' })).toEqual([]);
+    expect(extractWebsiteAccountRows(null)).toEqual([]);
   });
 
   it('10+33: concurrent creates respect hourly cap; corrupt store quarantines', async () => {

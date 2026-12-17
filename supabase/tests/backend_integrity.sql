@@ -32,6 +32,23 @@ $$;
 
 DO $$
 BEGIN
+  IF to_regprocedure('public.kfj_list_website_accounts(text)') IS NULL THEN
+    RAISE EXCEPTION 'FAIL: kfj_list_website_accounts(text) missing';
+  END IF;
+  IF to_regprocedure('public.kfj_website_account_upsert(text,jsonb)') IS NULL THEN
+    RAISE EXCEPTION 'FAIL: kfj_website_account_upsert(text,jsonb) missing';
+  END IF;
+  IF to_regprocedure(
+       'public.kfj_website_account_upsert(text,uuid,text,text,text,text,text,text,text)'
+     ) IS NOT NULL THEN
+    RAISE EXCEPTION 'FAIL: wrong-contract website-account overload still present';
+  END IF;
+  RAISE NOTICE 'PASS: website-account RPC signatures canonical';
+END
+$$;
+
+DO $$
+BEGIN
   IF NOT EXISTS (SELECT 1 FROM information_schema.tables
                  WHERE table_schema = 'public' AND table_name = 'report_edit_history') THEN
     RAISE EXCEPTION 'FAIL: report_edit_history missing';

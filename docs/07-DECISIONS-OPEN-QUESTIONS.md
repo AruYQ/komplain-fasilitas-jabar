@@ -38,6 +38,8 @@ tidak mengarang jawabannya.
 - Search menampilkan seed berlabel secara default (statistik tetap real-only); `includeSeed:false` menyembunyikan seed dari search/feed.
 - Transisi status moderator mengikuti state machine; reopen/unhide wajib alasan; bukti selesai harus foto baru pada transisi selesai.
 
+- RPC akun website kanonis (2026-12-17): definisi live hasil dump salah kontrak dan tidak dilestarikan; `kfj_list_website_accounts` mengembalikan array baris kredensial `private.website_accounts` hanya untuk pemegang bridge secret, `kfj_website_account_upsert(p_secret, p_payload)` memvalidasi payload, tidak menurunkan role moderator/admin, dan tidak mengubah provider akun yang sudah ada.
+
 ## Pertanyaan terbuka (perlu keputusan pemilik sebelum rilis produksi)
 
 1. **Nama produk final** — saat ini memakai nama kerja **Komplain Jabar** (kandidat: LaporJabar, WargaJabar, Suara Jabar).

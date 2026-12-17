@@ -209,6 +209,15 @@ function toDbAccountPayload(user: StoredWebsiteUser) {
   };
 }
 
+export function extractWebsiteAccountRows(data: unknown): Array<Record<string, unknown>> {
+  if (Array.isArray(data)) return data as Array<Record<string, unknown>>;
+  if (data && typeof data === 'object') {
+    const items = (data as { items?: unknown }).items;
+    if (Array.isArray(items)) return items as Array<Record<string, unknown>>;
+  }
+  return [];
+}
+
 async function readUsersDb(): Promise<UsersDbSchema> {
   if (shouldUseSupabaseUsersBackend()) {
     const ctx = getSupabaseWriteContext();
@@ -220,7 +229,7 @@ async function readUsersDb(): Promise<UsersDbSchema> {
         logSafeError('auth-users-store:list', error, 500);
         throw new AuthStoreError('Gagal membaca akun pengguna.', 500);
       }
-      const rows = Array.isArray(data) ? (data as Array<Record<string, unknown>>) : [];
+      const rows = extractWebsiteAccountRows(data);
       return {
         version: USERS_STORE_VERSION,
         users: rows.map(mapRowToStoredUser),

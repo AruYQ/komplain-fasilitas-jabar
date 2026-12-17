@@ -89,7 +89,8 @@ laporan palsu, dan pengguna yang mencoba mengakses panel moderator."
 - [x] Akun/sesi: preferensi per akun, deteksi logout/kedaluwarsa tab lain, notifikasi anti-basi lintas akun, ganti persona last-writer-wins, avatar/banner fallback
 - [x] Search/feed/statistik: token AND tanpa cap 500, totals+pagination, daerah invalid eksplisit, hide-seed sebelum limit, statistik real-only default, seed berlabel
 - [x] Validasi payload byte-aktual + error aman tanpa bocoran Supabase, sanitasi bidi/zero-width
-- [x] Dump RPC live (auth + bridge, 2026-12-17) masuk migrasi `0011`; percobaan pertama `0011` gagal 42P13 dan rollback penuh, file diperbaiki drop-by-signature agar aman rerun
+- [x] Dump bridge live (2026-12-17) masuk migrasi `0011`; percobaan pertama `0011` gagal 42P13 dan rollback penuh, file diperbaiki drop-by-signature agar aman rerun
+- [x] RPC akun website dikanonisasi di `0011`: dump live salah kontrak (`{items}` profil publik + upsert parameter individual tanpa kredensial) diganti list array baris `private.website_accounts` + upsert `(p_secret, p_payload)`; overload lama di-drop
 - [ ] Rilis: terapkan ulang migrasi `0011`, backfill persona demo, PR/CI/preview/merge/deploy (menunggu tahap rilis)
 
 ## Fase 7 — Rilis MVP

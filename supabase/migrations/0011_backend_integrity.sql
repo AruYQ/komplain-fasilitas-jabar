@@ -22,10 +22,14 @@
 --     kfj_gc_expired_uploads, kfj_get_media, kfj_claim_profile_upload.
 --   Redefined here for payload parity: kfj_list_notifications now carries
 --     the recipient userId and actorAvatarUrl.
---   Live dump captured 2026-12-17 from project thadybwawsemdfnoddai and
---     reproduced below without behaviour change: private.is_bridge_authorized,
---     kfj_list_website_accounts, kfj_website_account_upsert. No secret
---     literal is stored; the bridge compares SHA-256 hashes only.
+--   Live dump captured 2026-12-17 from project thadybwawsemdfnoddai:
+--     private.is_bridge_authorized is reproduced below. The dumped
+--     kfj_list_website_accounts / kfj_website_account_upsert definitions had
+--     the wrong contract for the app (public-profile {items} payload and
+--     individual profile-only parameters, no credential fields), so they are
+--     replaced below with canonical bridge RPCs matching
+--     src/lib/auth-users-store.ts. No secret literal is stored; the bridge
+--     compares SHA-256 hashes only.
 
 BEGIN;
 
@@ -44,7 +48,7 @@ ALTER TABLE public.reports
 ALTER TABLE public.comments
   ADD COLUMN IF NOT EXISTS auto_hidden boolean NOT NULL DEFAULT false;
 
--- Columns the live auth RPC dump reads/writes but earlier migrations never
+-- Columns the live profile/auth data uses but earlier migrations never
 -- declared (present live, absent from the repo). Idempotent for reruns.
 ALTER TABLE public.profiles
   ADD COLUMN IF NOT EXISTS region_slug text,
@@ -83,9 +87,32 @@ CREATE TABLE IF NOT EXISTS private.website_accounts (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 ALTER TABLE private.website_accounts
+  ADD COLUMN IF NOT EXISTS email text,
+  ADD COLUMN IF NOT EXISTS username text,
+  ADD COLUMN IF NOT EXISTS display_name text,
+  ADD COLUMN IF NOT EXISTS initials text DEFAULT 'WJ',
+  ADD COLUMN IF NOT EXISTS role public.user_role DEFAULT 'user',
+  ADD COLUMN IF NOT EXISTS region_slug text DEFAULT 'kota-bandung',
+  ADD COLUMN IF NOT EXISTS region_hint text DEFAULT 'Kota Bandung',
+  ADD COLUMN IF NOT EXISTS provider text DEFAULT 'website',
+  ADD COLUMN IF NOT EXISTS password_hash text,
+  ADD COLUMN IF NOT EXISTS email_verified boolean DEFAULT false,
+  ADD COLUMN IF NOT EXISTS terms_accepted_at timestamptz DEFAULT now(),
+  ADD COLUMN IF NOT EXISTS failed_login_attempts integer DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS locked_until timestamptz,
+  ADD COLUMN IF NOT EXISTS otp_hash text,
+  ADD COLUMN IF NOT EXISTS otp_salt text,
+  ADD COLUMN IF NOT EXISTS otp_expires_at timestamptz,
+  ADD COLUMN IF NOT EXISTS otp_attempts integer DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS otp_last_sent_at timestamptz,
+  ADD COLUMN IF NOT EXISTS otp_purpose text,
   ADD COLUMN IF NOT EXISTS avatar_url text,
-  ADD COLUMN IF NOT EXISTS banner_url text;
--- The live upsert RPC carries no email; the column must accept NULL.
+  ADD COLUMN IF NOT EXISTS banner_url text,
+  ADD COLUMN IF NOT EXISTS created_at timestamptz DEFAULT now(),
+  ADD COLUMN IF NOT EXISTS updated_at timestamptz DEFAULT now();
+-- Legacy rows created by the wrong-contract live RPC may have no email.
+-- Keep the column nullable so the migration cannot fail on those rows; the
+-- canonical upsert below requires email for every new/updated account.
 DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM information_schema.columns
@@ -325,8 +352,12 @@ $$;
 ALTER TABLE public.uploaded_media ENABLE ROW LEVEL SECURITY;
 
 -- ---------------------------------------------------------------------------
--- Live RPC dump (captured 2026-12-17, project thadybwawsemdfnoddai).
--- Reproduced without behaviour change so the repo is the source of truth.
+-- Bridge authorization dump (captured 2026-12-17, project
+-- thadybwawsemdfnoddai), followed by canonical website-account RPCs.
+-- The dumped account RPCs are intentionally NOT reproduced: list returned
+-- {items:[public profiles]} while the app expects a credential-row array,
+-- and upsert took individual profile-only parameters while the app sends
+-- (p_secret, p_payload). Preserving them would keep website auth broken.
 -- ---------------------------------------------------------------------------
 DROP FUNCTION IF EXISTS private.is_bridge_authorized(text);
 CREATE FUNCTION private.is_bridge_authorized(p_secret text)
@@ -351,86 +382,194 @@ SECURITY DEFINER
 SET search_path = public, private, extensions, pg_temp
 AS $$
 BEGIN
-  IF NOT coalesce(private.is_bridge_authorized(p_secret), false) THEN
+  IF auth.role() IS DISTINCT FROM 'service_role'
+     AND NOT coalesce(private.is_bridge_authorized(p_secret), false) THEN
     RAISE insufficient_privilege USING MESSAGE = 'Unauthorized';
   END IF;
-  RETURN jsonb_build_object(
-    'items',
-    coalesce((
-      SELECT jsonb_agg(item ORDER BY item ->> 'username')
-      FROM (
-        SELECT jsonb_build_object(
-          'id', p.id,
-          'username', p.username,
-          'displayName', p.display_name,
-          'initials', p.initials,
-          'role', p.role,
-          'regionHint', p.region_hint,
-          'avatarUrl', p.avatar_url,
-          'bannerUrl', p.banner_url,
-          'bio', p.bio,
-          'isDummy', coalesce(p.is_dummy, false),
-          'createdAt', p.created_at,
-          'reportCount', (SELECT count(*) FROM public.reports r WHERE r.author_id = p.id),
-          'commentCount', (SELECT count(*) FROM public.comments c WHERE c.author_id = p.id)
-        ) AS item
-        FROM public.profiles p
-        WHERE p.provider = 'website'
-      ) sub
-    ), '[]'::jsonb)
-  );
+  -- Credential rows are returned only to the bridge-secret holder (the app
+  -- server). Explicit columns keep the contract stable for
+  -- mapRowToStoredUser even if the private table gains columns later.
+  RETURN coalesce((
+    SELECT jsonb_agg(row_json ORDER BY created_at, id)
+    FROM (
+      SELECT jsonb_build_object(
+        'id', a.id,
+        'email', a.email,
+        'username', a.username,
+        'display_name', a.display_name,
+        'initials', a.initials,
+        'avatar_url', a.avatar_url,
+        'banner_url', a.banner_url,
+        'role', a.role,
+        'region_slug', a.region_slug,
+        'region_hint', a.region_hint,
+        'provider', a.provider,
+        'password_hash', a.password_hash,
+        'email_verified', coalesce(a.email_verified, false),
+        'terms_accepted_at', a.terms_accepted_at,
+        'failed_login_attempts', coalesce(a.failed_login_attempts, 0),
+        'locked_until', a.locked_until,
+        'otp_hash', a.otp_hash,
+        'otp_salt', a.otp_salt,
+        'otp_expires_at', a.otp_expires_at,
+        'otp_attempts', coalesce(a.otp_attempts, 0),
+        'otp_last_sent_at', a.otp_last_sent_at,
+        'otp_purpose', a.otp_purpose,
+        'created_at', a.created_at,
+        'updated_at', a.updated_at
+      ) AS row_json, a.created_at, a.id
+      FROM private.website_accounts a
+      WHERE a.email IS NOT NULL AND a.username IS NOT NULL
+    ) sub
+  ), '[]'::jsonb);
 END;
 $$;
 
+-- Drop both the wrong-contract live overload and the canonical payload
+-- overload so PostgREST can never see an ambiguous upsert.
 DROP FUNCTION IF EXISTS public.kfj_website_account_upsert(text, uuid, text, text, text, text, text, text, text);
-CREATE FUNCTION public.kfj_website_account_upsert(
-  p_secret text, p_id uuid, p_username text, p_display_name text,
-  p_initials text, p_role text, p_region_slug text, p_region_hint text,
-  p_provider text
-)
+DROP FUNCTION IF EXISTS public.kfj_website_account_upsert(text, jsonb);
+CREATE FUNCTION public.kfj_website_account_upsert(p_secret text, p_payload jsonb)
 RETURNS jsonb
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public, private, extensions, pg_temp
 AS $$
 DECLARE
-  v_username text := lower(trim(coalesce(p_username, '')));
-  v_display_name text := trim(coalesce(p_display_name, ''));
-  v_initials text := upper(trim(coalesce(p_initials, '')));
-  v_role text := lower(trim(coalesce(nullif(p_role, ''), 'user')));
-  v_region_slug text := lower(trim(coalesce(nullif(p_region_slug, ''), 'kota-bandung')));
-  v_region_hint text := trim(coalesce(nullif(p_region_hint, ''), 'Kota Bandung'));
-  v_provider text := lower(trim(coalesce(nullif(p_provider, ''), 'website')));
+  v_id uuid;
+  v_email text := lower(trim(coalesce(p_payload ->> 'email', '')));
+  v_username text := lower(trim(coalesce(p_payload ->> 'username', '')));
+  v_display_name text := trim(coalesce(p_payload ->> 'display_name', ''));
+  v_initials text := upper(trim(coalesce(p_payload ->> 'initials', '')));
+  v_role text := lower(trim(coalesce(nullif(p_payload ->> 'role', ''), 'user')));
+  v_region_slug text := lower(trim(coalesce(nullif(p_payload ->> 'region_slug', ''), 'kota-bandung')));
+  v_region_hint text := trim(coalesce(nullif(p_payload ->> 'region_hint', ''), 'Kota Bandung'));
+  v_provider text := lower(trim(coalesce(nullif(p_payload ->> 'provider', ''), 'website')));
+  v_password_hash text := nullif(p_payload ->> 'password_hash', '');
+  v_email_verified boolean;
+  v_terms_accepted_at timestamptz;
+  v_failed_login_attempts integer;
+  v_locked_until timestamptz;
+  v_otp_hash text := nullif(p_payload ->> 'otp_hash', '');
+  v_otp_salt text := nullif(p_payload ->> 'otp_salt', '');
+  v_otp_expires_at timestamptz;
+  v_otp_attempts integer;
+  v_otp_last_sent_at timestamptz;
+  v_otp_purpose text := nullif(lower(trim(coalesce(p_payload ->> 'otp_purpose', ''))), '');
+  v_created_at timestamptz;
   v_existing_provider text;
   v_existing_role public.user_role;
-  v_row public.profiles%ROWTYPE;
+  v_effective_role public.user_role;
+  v_account private.website_accounts%ROWTYPE;
 BEGIN
-  IF NOT coalesce(private.is_bridge_authorized(p_secret), false) THEN
+  IF auth.role() IS DISTINCT FROM 'service_role'
+     AND NOT coalesce(private.is_bridge_authorized(p_secret), false) THEN
     RAISE insufficient_privilege USING MESSAGE = 'Unauthorized';
   END IF;
-  IF v_username !~ '^[a-z0-9][a-z0-9._-]{2,31}$' THEN
-    RAISE invalid_parameter_value USING MESSAGE = 'Username tidak valid.';
+  IF p_payload IS NULL OR jsonb_typeof(p_payload) <> 'object' THEN
+    RAISE invalid_parameter_value USING MESSAGE = 'Payload akun tidak valid.';
   END IF;
-  IF char_length(v_display_name) NOT BETWEEN 1 AND 80 THEN
-    RAISE invalid_parameter_value USING MESSAGE = 'Nama tampilan tidak valid.';
-  END IF;
-  IF v_initials !~ '^[A-Z0-9]{1,4}$' THEN
-    RAISE invalid_parameter_value USING MESSAGE = 'Inisial tidak valid.';
-  END IF;
-  IF v_role NOT IN ('user', 'moderator', 'admin') THEN
-    RAISE invalid_parameter_value USING MESSAGE = 'Role tidak valid.';
+
+  BEGIN
+    v_id := (p_payload ->> 'id')::uuid;
+    v_email_verified := coalesce((p_payload ->> 'email_verified')::boolean, false);
+    v_terms_accepted_at := coalesce((p_payload ->> 'terms_accepted_at')::timestamptz, now());
+    v_failed_login_attempts := coalesce((p_payload ->> 'failed_login_attempts')::integer, 0);
+    v_locked_until := (p_payload ->> 'locked_until')::timestamptz;
+    v_otp_expires_at := (p_payload ->> 'otp_expires_at')::timestamptz;
+    v_otp_attempts := coalesce((p_payload ->> 'otp_attempts')::integer, 0);
+    v_otp_last_sent_at := (p_payload ->> 'otp_last_sent_at')::timestamptz;
+    v_created_at := coalesce((p_payload ->> 'created_at')::timestamptz, now());
+  EXCEPTION WHEN invalid_text_representation OR datetime_field_overflow THEN
+    RAISE invalid_parameter_value USING MESSAGE = 'Payload akun tidak valid.';
+  END;
+
+  IF v_id IS NULL
+     OR char_length(v_email) NOT BETWEEN 3 AND 254
+     OR v_email !~ '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$'
+     OR v_username !~ '^[a-z0-9][a-z0-9._-]{2,31}$'
+     OR char_length(v_display_name) NOT BETWEEN 1 AND 80
+     OR v_initials !~ '^[A-Z0-9]{1,4}$'
+     OR v_role NOT IN ('user', 'moderator', 'admin')
+     OR v_provider NOT IN ('website', 'google')
+     OR v_region_slug !~ '^[a-z0-9]+(-[a-z0-9]+)*$'
+     OR char_length(v_region_hint) NOT BETWEEN 1 AND 120
+     OR v_failed_login_attempts NOT BETWEEN 0 AND 1000000
+     OR v_otp_attempts NOT BETWEEN 0 AND 1000000
+     OR (v_otp_purpose IS NOT NULL AND v_otp_purpose NOT IN ('register', 'login'))
+     OR (v_password_hash IS NOT NULL AND char_length(v_password_hash) > 1024)
+     OR (v_otp_hash IS NOT NULL AND char_length(v_otp_hash) > 1024)
+     OR (v_otp_salt IS NOT NULL AND char_length(v_otp_salt) > 1024) THEN
+    RAISE invalid_parameter_value USING MESSAGE = 'Payload akun tidak valid.';
   END IF;
 
   SELECT provider, role INTO v_existing_provider, v_existing_role
-  FROM public.profiles WHERE id = p_id;
-  IF FOUND AND coalesce(v_existing_provider, 'website') <> 'website' THEN
-    RAISE invalid_parameter_value USING MESSAGE = 'Akun ini bukan akun website.';
+  FROM public.profiles WHERE id = v_id
+  FOR UPDATE;
+  IF FOUND AND coalesce(v_existing_provider, 'website') NOT IN ('website', 'google') THEN
+    RAISE insufficient_privilege USING MESSAGE = 'Profil ini bukan akun website/Google.';
   END IF;
+  IF FOUND AND coalesce(v_existing_provider, 'website') <> v_provider THEN
+    RAISE insufficient_privilege USING MESSAGE = 'Provider akun tidak dapat diubah lewat sinkronisasi.';
+  END IF;
+
+  -- A stale app payload must never downgrade a moderator/admin role that
+  -- was granted in the database (the dumped RPC ignored its existing-role
+  -- lookup; this canonical version enforces it).
+  v_effective_role := CASE
+    WHEN v_existing_role = 'admin' THEN 'admin'::public.user_role
+    WHEN v_existing_role = 'moderator' AND v_role = 'user' THEN 'moderator'::public.user_role
+    ELSE v_role::public.user_role
+  END;
+
+  INSERT INTO private.website_accounts (
+    id, email, username, display_name, initials, role, region_slug,
+    region_hint, provider, password_hash, email_verified, terms_accepted_at,
+    failed_login_attempts, locked_until, otp_hash, otp_salt, otp_expires_at,
+    otp_attempts, otp_last_sent_at, otp_purpose, avatar_url, banner_url,
+    created_at, updated_at
+  ) VALUES (
+    v_id, v_email, v_username, v_display_name, v_initials, v_effective_role,
+    v_region_slug, v_region_hint, v_provider, v_password_hash,
+    v_email_verified, v_terms_accepted_at, v_failed_login_attempts,
+    v_locked_until, v_otp_hash, v_otp_salt, v_otp_expires_at, v_otp_attempts,
+    v_otp_last_sent_at, v_otp_purpose,
+    nullif(p_payload ->> 'avatar_url', ''), nullif(p_payload ->> 'banner_url', ''),
+    v_created_at, now()
+  )
+  ON CONFLICT (id) DO UPDATE SET
+    email = EXCLUDED.email,
+    username = EXCLUDED.username,
+    display_name = EXCLUDED.display_name,
+    initials = EXCLUDED.initials,
+    role = EXCLUDED.role,
+    region_slug = EXCLUDED.region_slug,
+    region_hint = EXCLUDED.region_hint,
+    provider = EXCLUDED.provider,
+    password_hash = EXCLUDED.password_hash,
+    email_verified = EXCLUDED.email_verified,
+    terms_accepted_at = EXCLUDED.terms_accepted_at,
+    failed_login_attempts = EXCLUDED.failed_login_attempts,
+    locked_until = EXCLUDED.locked_until,
+    otp_hash = EXCLUDED.otp_hash,
+    otp_salt = EXCLUDED.otp_salt,
+    otp_expires_at = EXCLUDED.otp_expires_at,
+    otp_attempts = EXCLUDED.otp_attempts,
+    otp_last_sent_at = EXCLUDED.otp_last_sent_at,
+    otp_purpose = EXCLUDED.otp_purpose,
+    -- The app payload omits avatar/banner; preserve profile-managed media
+    -- unless a future payload explicitly carries the keys.
+    avatar_url = CASE WHEN p_payload ? 'avatar_url'
+                      THEN EXCLUDED.avatar_url ELSE private.website_accounts.avatar_url END,
+    banner_url = CASE WHEN p_payload ? 'banner_url'
+                      THEN EXCLUDED.banner_url ELSE private.website_accounts.banner_url END,
+    updated_at = now()
+  RETURNING * INTO v_account;
 
   INSERT INTO public.profiles
     (id, username, display_name, role, region_hint, initials, provider, region_slug)
   VALUES
-    (p_id, v_username, v_display_name, v_role::public.user_role,
+    (v_id, v_username, v_display_name, v_effective_role,
      v_region_hint, v_initials, v_provider, v_region_slug)
   ON CONFLICT (id) DO UPDATE SET
     username = EXCLUDED.username,
@@ -439,25 +578,9 @@ BEGIN
     region_hint = EXCLUDED.region_hint,
     initials = EXCLUDED.initials,
     provider = EXCLUDED.provider,
-    region_slug = EXCLUDED.region_slug
-  RETURNING * INTO v_row;
+    region_slug = EXCLUDED.region_slug;
 
-  INSERT INTO private.website_accounts
-    (id, username, display_name, initials, role, region_slug, region_hint, provider)
-  VALUES
-    (p_id, v_username, v_display_name, v_initials, v_role::public.user_role,
-     v_region_slug, v_region_hint, v_provider)
-  ON CONFLICT (id) DO UPDATE SET
-    username = EXCLUDED.username,
-    display_name = EXCLUDED.display_name,
-    initials = EXCLUDED.initials,
-    role = EXCLUDED.role,
-    region_slug = EXCLUDED.region_slug,
-    region_hint = EXCLUDED.region_hint,
-    provider = EXCLUDED.provider,
-    updated_at = now();
-
-  RETURN to_jsonb(v_row);
+  RETURN to_jsonb(v_account);
 END;
 $$;
 
@@ -1242,7 +1365,7 @@ BEGIN
     'kfj_claim_profile_upload(text, uuid, text, text)',
     'kfj_list_notifications(text, uuid, integer)',
     'kfj_list_website_accounts(text)',
-    'kfj_website_account_upsert(text, uuid, text, text, text, text, text, text, text)'
+    'kfj_website_account_upsert(text, jsonb)'
   ] LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION public.%s FROM PUBLIC, authenticated', fn);
     EXECUTE format('GRANT EXECUTE ON FUNCTION public.%s TO anon, service_role', fn);
