@@ -94,18 +94,43 @@ export interface ReportFeedItem {
   viewerVote: VoteValue;
 }
 
+/** One desired initial ('awal') photo in a create/edit payload. */
+export interface ReportPhotoInput {
+  storagePath: string;
+  thumbPath: string;
+  blurDataUrl?: string;
+}
+
 export interface UpdateReportContentInput {
   reportId: string;
   actorId: string;
   expectedUpdatedAt: string;
   title: string;
   body: string;
+  /**
+   * Desired final set of initial ('awal') photos, max 3 like create.
+   * Entries matching a current photo of this report are kept; any other
+   * entry must be an unused upload owned by the actor and is claimed on
+   * save. `null`/omitted leaves the photos unchanged.
+   */
+  photos?: ReportPhotoInput[] | null;
 }
 
 export type ReportContent = Pick<
   ReportFeedItem,
-  'title' | 'body' | 'updatedAt' | 'editedAt' | 'editCount'
->;
+  | 'title'
+  | 'body'
+  | 'status'
+  | 'updatedAt'
+  | 'editedAt'
+  | 'editCount'
+  | 'voteCount'
+  | 'hasPhoto'
+  | 'primaryPhoto'
+> & {
+  /** All photos of the report after the edit (every kind). */
+  photos: ReportPhotoItem[];
+};
 
 export interface RegionRatingSummary {
   regionSlug: string;

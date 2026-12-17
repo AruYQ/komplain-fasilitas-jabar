@@ -397,8 +397,9 @@
 .bannerPreview {
   position: relative;
   width: 100%;
+  /* True 3.2 preview of the existing/new banner; a max-height cap would
+     silently break the ratio on wide edit panels. */
   aspect-ratio: 3.2;
-  max-height: 132px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border);
   overflow: hidden;

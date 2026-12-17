@@ -10,6 +10,39 @@ export function getRegionBySlug(slug: string): RegionOption | undefined {
   return WEST_JAVA_REGIONS.find((region) => region.slug === slug);
 }
 
+/** Province-wide placeholder stored before a user's kab/kota was known. */
+export const GENERIC_REGION_HINT = 'Jawa Barat';
+
+export function isGenericRegionHint(regionHint: string | null | undefined): boolean {
+  const hint = regionHint?.trim().toLowerCase();
+  return !hint || hint === GENERIC_REGION_HINT.toLowerCase();
+}
+
+/**
+ * Display name for a profile's home region. A real stored hint wins; a
+ * missing/generic ('Jawa Barat') hint is derived from region_slug so legacy
+ * profiles whose hint was reset by session sync still show their kab/kota
+ * without needing a data migration first.
+ */
+export function resolveRegionDisplayName(
+  regionHint: string | null | undefined,
+  regionSlug: string | null | undefined,
+  fallback: string = GENERIC_REGION_HINT,
+): string {
+  if (!isGenericRegionHint(regionHint)) return regionHint!.trim();
+  const slug = regionSlug?.trim().toLowerCase();
+  return (slug ? getRegionBySlug(slug)?.displayName : undefined) ?? fallback;
+}
+
+/**
+ * Value safe to send to kfj_ensure_profile: a real hint, or null when the
+ * caller does not actually know the user's kab/kota. Never send the generic
+ * placeholder — it used to overwrite the stored location on every sync.
+ */
+export function regionHintForEnsureProfile(regionHint: string | null | undefined): string | null {
+  return isGenericRegionHint(regionHint) ? null : regionHint!.trim();
+}
+
 export function getCategoryBySlug(slug: string): CategoryOption | undefined {
   return FACILITY_CATEGORIES.find((cat) => cat.slug === slug);
 }

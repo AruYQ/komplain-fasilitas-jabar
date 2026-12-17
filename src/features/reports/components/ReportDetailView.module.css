@@ -96,6 +96,7 @@
 }
 
 .authorByline {
+  margin-top: 0.15rem;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -1276,5 +1277,23 @@
 
 .editError {
   margin: 0;
+  color: var(--accent);
+}
+
+.editPhotoSection {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.editPhotoLabel {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.editPhotoNote {
+  margin: 0;
+  font-size: 0.78rem;
+  line-height: 1.45;
   color: var(--accent);
 }

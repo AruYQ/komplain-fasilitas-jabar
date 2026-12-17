@@ -1,5 +1,10 @@
 import { FACILITY_CATEGORIES, WEST_JAVA_REGIONS, type CategorySlug } from '@/lib/constants';
-import { graphemeLength, sanitizePlainText } from '@/lib/security/input-sanitizer';
+import {
+  graphemeLength,
+  isAllowedReportMediaUrl,
+  sanitizeBlurDataUrl,
+  sanitizePlainText,
+} from '@/lib/security/input-sanitizer';
 import type { ReportStatus } from '@/lib/constants';
 import { getCategoryBySlug, getRegionBySlug } from '@/lib/format';
 import type {
@@ -8,6 +13,7 @@ import type {
   RegionRatingSummary,
   RegionStatsItem,
   ReportFeedItem,
+  ReportPhotoInput,
   SearchProfileItem,
   SearchResultsPayload,
   SearchScope,
@@ -125,6 +131,59 @@ export function validateReportContentEdit(input: { title: string; body: string }
     throw new RepositoryError(reason, 422);
   }
   return { title, body };
+}
+
+/** Initial ('awal') photos per report; create and edit share the cap. */
+export const MAX_REPORT_PHOTOS = 3;
+
+export interface SanitizedReportPhoto {
+  storagePath: string;
+  thumbPath: string;
+  blurDataUrl: string | undefined;
+}
+
+/**
+ * Shape/URL validation for report photo payloads, identical for create
+ * and edit: max 3, no seed/example or duplicate paths, official upload
+ * paths only, blur placeholder sanitized. Upload ownership itself is
+ * enforced separately by the registry claim in each store (format, size
+ * and EXIF/PII stripping already happened in /api/upload before the
+ * upload was registered).
+ */
+export function validateReportPhotoInputs(
+  photos: ReportPhotoInput[] | null | undefined,
+): SanitizedReportPhoto[] {
+  if (photos && photos.length > MAX_REPORT_PHOTOS) {
+    throw new RepositoryError('Maksimal 3 foto awal per laporan.', 400);
+  }
+  const seenPhotoPaths = new Set<string>();
+  return (photos ?? []).map((photo) => {
+    if (
+      !photo ||
+      typeof photo.storagePath !== 'string' ||
+      typeof photo.thumbPath !== 'string' ||
+      photo.storagePath.startsWith('/examples/') ||
+      photo.thumbPath.startsWith('/examples/') ||
+      seenPhotoPaths.has(photo.storagePath)
+    ) {
+      throw new RepositoryError(
+        'Foto contoh atau foto duplikat tidak dapat dipakai sebagai bukti laporan.',
+        400,
+      );
+    }
+    seenPhotoPaths.add(photo.storagePath);
+    if (!isAllowedReportMediaUrl(photo.storagePath) || !isAllowedReportMediaUrl(photo.thumbPath)) {
+      throw new RepositoryError(
+        'Tautan foto tidak valid atau tidak melalui jalur unggah resmi.',
+        400,
+      );
+    }
+    return {
+      storagePath: photo.storagePath,
+      thumbPath: photo.thumbPath,
+      blurDataUrl: sanitizeBlurDataUrl(photo.blurDataUrl),
+    };
+  });
 }
 
 export function computeMedian(values: number[]): number | null {

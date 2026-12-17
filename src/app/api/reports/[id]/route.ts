@@ -64,6 +64,38 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
     return NextResponse.json({ error: 'Data perubahan laporan tidak valid.' }, { status: 400 });
   }
 
+  // photos omitted/null = unchanged; an array is the desired final set of
+  // initial photos. Shape checks mirror create; ownership of new entries
+  // is enforced by the upload-registry claim inside the store/RPC, and
+  // entries that are already this report's photos are kept as-is.
+  let photos: Array<{ storagePath: string; thumbPath: string; blurDataUrl?: string }> | null = null;
+  if (parsed.body.photos !== undefined && parsed.body.photos !== null) {
+    if (!Array.isArray(parsed.body.photos)) {
+      return NextResponse.json({ error: 'Field photos harus berupa array.' }, { status: 400 });
+    }
+    if (parsed.body.photos.length > 3) {
+      return NextResponse.json({ error: 'Maksimal 3 foto awal per laporan.' }, { status: 400 });
+    }
+    photos = [];
+    for (const photo of parsed.body.photos as unknown[]) {
+      if (!photo || typeof photo !== 'object' || Array.isArray(photo)) {
+        return NextResponse.json({ error: 'Setiap foto harus berupa objek.' }, { status: 400 });
+      }
+      const record = photo as Record<string, unknown>;
+      if (typeof record.storagePath !== 'string' || typeof record.thumbPath !== 'string') {
+        return NextResponse.json({ error: 'Path foto tidak valid.' }, { status: 400 });
+      }
+      if (record.blurDataUrl !== undefined && typeof record.blurDataUrl !== 'string') {
+        return NextResponse.json({ error: 'Blur foto tidak valid.' }, { status: 400 });
+      }
+      photos.push({
+        storagePath: record.storagePath,
+        thumbPath: record.thumbPath,
+        blurDataUrl: record.blurDataUrl as string | undefined,
+      });
+    }
+  }
+
   const { id } = await context.params;
   try {
     const content = await updateReportContent({
@@ -72,6 +104,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
       expectedUpdatedAt,
       title,
       body,
+      photos,
     });
     return NextResponse.json(content);
   } catch (error) {

@@ -3,7 +3,12 @@ import type { ActiveSession } from '@/lib/auth-session';
 import { getWebsiteUserByUsername } from '@/lib/auth-users-store';
 import { type CategorySlug, type ReportStatus } from '@/lib/constants';
 import { DUMMY_PERSONAS, isModeratorRole } from '@/lib/dummy-personas-utils';
-import { getCategoryBySlug, getRegionBySlug } from '@/lib/format';
+import {
+  getCategoryBySlug,
+  getRegionBySlug,
+  regionHintForEnsureProfile,
+  resolveRegionDisplayName,
+} from '@/lib/format';
 import {
   graphemeLength,
   isAllowedReportMediaUrl,
@@ -38,6 +43,7 @@ import {
   normalizeSearchPagination,
   searchTokens,
   validateReportContentEdit,
+  validateReportPhotoInputs,
   validateReportText,
   type SearchProfileCandidate,
 } from './shared';
@@ -97,6 +103,7 @@ interface ProfileRow {
   display_name: string;
   role: UserRole;
   region_hint: string | null;
+  region_slug?: string | null;
   initials: string | null;
   provider: string | null;
   avatar_url?: string | null;
@@ -230,7 +237,7 @@ async function ensureSessionProfile(actor: ActiveSession): Promise<string> {
     p_username: sanitizeIdentityText(actor.username, 40),
     p_display_name: sanitizeIdentityText(actor.displayName, 80),
     p_role: actor.role,
-    p_region_hint: 'Jawa Barat',
+    p_region_hint: regionHintForEnsureProfile(actor.regionHint),
     p_initials: buildInitials(actor.displayName),
     p_provider: actor.mode,
   });
@@ -249,6 +256,7 @@ async function ensureUserUuidProfile(rawUserId: string): Promise<string> {
       displayName: persona.displayName,
       role: persona.role,
       mode: 'dummy',
+      regionHint: persona.regionHint,
     });
   }
   const userUuid = toSupabaseUserUuid(rawUserId);
@@ -267,7 +275,7 @@ async function ensureUserUuidProfile(rawUserId: string): Promise<string> {
     p_username: `warga_${suffix}`,
     p_display_name: 'Warga Jabar',
     p_role: 'user',
-    p_region_hint: 'Jawa Barat',
+    p_region_hint: regionHintForEnsureProfile(null),
     p_initials: 'WJ',
     p_provider: 'website',
   });
@@ -709,6 +717,19 @@ export async function getReportDetail(
 
 export async function updateReportContent(input: UpdateReportContentInput): Promise<ReportContent> {
   const { title, body } = validateReportContentEdit(input);
+  // null/omitted photos = unchanged; an array is the desired final set of
+  // initial photos (max 3, same validation as create). The RPC keeps
+  // entries that are already this report's photos and claims the rest
+  // from the upload registry atomically (migration 0014; the app and the
+  // new RPC signature roll out together, see that migration's header).
+  const desiredPhotos =
+    input.photos === null || input.photos === undefined
+      ? null
+      : validateReportPhotoInputs(input.photos).map((photo) => ({
+          storage_path: photo.storagePath,
+          thumb_path: photo.thumbPath,
+          blur_data_url: photo.blurDataUrl ?? null,
+        }));
   const reportId = normalizeReportId(input.reportId);
   if (!reportId) throw new RepositoryError('Laporan tidak ditemukan.', 404);
 
@@ -720,18 +741,28 @@ export async function updateReportContent(input: UpdateReportContentInput): Prom
     p_expected_updated_at: input.expectedUpdatedAt,
     p_title: title,
     p_body: body,
+    p_photos: desiredPhotos,
   });
 
   if (error || !data) {
     throw mapSupabaseError('edit_report', error, 'Gagal menyimpan perubahan laporan.');
   }
   const row = data as Partial<ReportContent>;
+  const photos = (Array.isArray(row.photos) ? row.photos : []).map((photo) => ({
+    ...photo,
+    blurDataUrl: photo.blurDataUrl ?? undefined,
+  }));
   return {
     title: String(row.title ?? title),
     body: String(row.body ?? body),
+    status: row.status ?? 'baru',
     updatedAt: String(row.updatedAt ?? input.expectedUpdatedAt),
     editedAt: row.editedAt ?? null,
     editCount: Number(row.editCount ?? 0),
+    voteCount: Number(row.voteCount ?? 0),
+    hasPhoto: Boolean(row.hasPhoto ?? photos.length > 0),
+    primaryPhoto: row.primaryPhoto ?? photos.find((photo) => photo.kind === 'awal') ?? null,
+    photos,
   };
 }
 
@@ -782,39 +813,12 @@ export async function createReport(input: {
   if (sensitiveReason) {
     throw new RepositoryError(sensitiveReason, 422);
   }
-  if (input.photos && input.photos.length > 3) {
-    throw new RepositoryError('Maksimal 3 foto awal per laporan.', 400);
-  }
-
-  const seenPhotoPaths = new Set<string>();
-  const sanitizedPhotos = (input.photos ?? []).map((photo) => {
-    if (
-      !photo ||
-      typeof photo.storagePath !== 'string' ||
-      typeof photo.thumbPath !== 'string' ||
-      photo.storagePath.startsWith('/examples/') ||
-      photo.thumbPath.startsWith('/examples/') ||
-      seenPhotoPaths.has(photo.storagePath)
-    ) {
-      throw new RepositoryError(
-        'Foto contoh atau foto duplikat tidak dapat dipakai sebagai bukti laporan.',
-        400,
-      );
-    }
-    seenPhotoPaths.add(photo.storagePath);
-    if (!isAllowedReportMediaUrl(photo.storagePath) || !isAllowedReportMediaUrl(photo.thumbPath)) {
-      throw new RepositoryError(
-        'Tautan foto tidak valid atau tidak melalui jalur unggah resmi.',
-        400,
-      );
-    }
-    return {
-      storage_path: photo.storagePath,
-      thumb_path: photo.thumbPath,
-      blur_data_url: sanitizeBlurDataUrl(photo.blurDataUrl) ?? null,
-      kind: 'awal',
-    };
-  });
+  const sanitizedPhotos = validateReportPhotoInputs(input.photos).map((photo) => ({
+    storage_path: photo.storagePath,
+    thumb_path: photo.thumbPath,
+    blur_data_url: photo.blurDataUrl ?? null,
+    kind: 'awal',
+  }));
 
   const { client, secret } = getWriteCtx();
   const authorUuid = await ensureSessionProfile(input.author);
@@ -1733,7 +1737,9 @@ async function fetchSupabaseProfileCandidates(
   const client = getReadClient();
   let profileQuery = client
     .from('profiles')
-    .select('id, username, display_name, role, region_hint, initials, avatar_url, provider');
+    .select(
+      'id, username, display_name, role, region_hint, region_slug, initials, avatar_url, provider',
+    );
   for (const token of tokens) {
     const pattern = `%${escapeIlikeValue(token)}%`;
     profileQuery = profileQuery.or(`username.ilike.${pattern},display_name.ilike.${pattern}`);
@@ -1779,7 +1785,10 @@ async function fetchSupabaseProfileCandidates(
         username,
         displayName,
         role: (row.role as UserRole) ?? 'user',
-        regionHint: String(row.region_hint ?? 'Jawa Barat'),
+        regionHint: resolveRegionDisplayName(
+          row.region_hint as string | null | undefined,
+          row.region_slug as string | null | undefined,
+        ),
         initials: String(row.initials ?? buildInitials(displayName)),
         avatarUrl: (row.avatar_url as string | null) ?? null,
         reportCount: reportCountByAuthor.get(String(row.id)) ?? 0,
@@ -1992,7 +2001,7 @@ export async function getPublicUserProfile(
     client
       .from('profiles')
       .select(
-        'id, username, display_name, role, region_hint, initials, provider, avatar_url, banner_url',
+        'id, username, display_name, role, region_hint, region_slug, initials, provider, avatar_url, banner_url',
       )
       .ilike('username', escapeIlikePattern(normalized))
       .maybeSingle(),
@@ -2129,11 +2138,15 @@ export async function getPublicUserProfile(
     profileRow?.display_name ??
     normalized;
   const role: UserRole = registeredUser?.role ?? dummyPersona?.role ?? profileRow?.role ?? 'user';
+  // Legacy rows may carry the generic hint next to a real region_slug
+  // (reset by the old ensure-profile sync); derive the kab/kota from the
+  // slug instead of surfacing 'Jawa Barat'. A generic-only source falls
+  // through to the next one rather than masking a real location.
   const regionHint =
-    registeredUser?.regionHint ??
-    dummyPersona?.regionHint ??
-    profileRow?.region_hint ??
-    reports[0]?.regionDisplayName ??
+    (registeredUser ? resolveRegionDisplayName(registeredUser.regionHint, null, '') : '') ||
+    dummyPersona?.regionHint ||
+    resolveRegionDisplayName(profileRow?.region_hint, profileRow?.region_slug, '') ||
+    reports[0]?.regionDisplayName ||
     'Jawa Barat';
 
   const totalVotesReceived = reports.reduce((sum, r) => sum + r.voteCount, 0);

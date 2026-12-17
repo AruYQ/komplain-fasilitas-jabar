@@ -61,7 +61,7 @@ export async function GET(request: Request) {
                 p_username: username,
                 p_display_name: metaName,
                 p_role: initialRole,
-                p_region_hint: 'Jawa Barat',
+                p_region_hint: null,
                 p_initials: initials,
                 p_provider: 'google',
               });

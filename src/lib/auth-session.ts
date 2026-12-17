@@ -1,6 +1,6 @@
 import { cookies } from 'next/headers';
 import { getWebsiteUserById } from './auth-users-store';
-import { normalizeMediaUrlOrNull } from './media/media-url';
+import { resolveRegionDisplayName } from './format';
 import { DUMMY_AUTH_COOKIE_NAME, findDummyPersonaById } from './dummy-personas-utils';
 import { isAdminBootstrapEmail } from './security/admin-bootstrap';
 import { sanitizeDisplayName, sanitizeUsernameInput } from './security/payload-validation';
@@ -55,7 +55,7 @@ export async function getServerSession(): Promise<ActiveSession | null> {
       if (!error && user) {
         const { data: profile } = await supabase
           .from('profiles')
-          .select('username, display_name, role, avatar_url, banner_url, region_hint')
+          .select('username, display_name, role, avatar_url, banner_url, region_hint, region_slug')
           .eq('id', user.id)
           .maybeSingle();
 
@@ -86,9 +86,12 @@ export async function getServerSession(): Promise<ActiveSession | null> {
           displayName: sanitizeDisplayName(profile?.display_name ?? '') || 'Warga Jabar',
           role,
           mode: 'supabase',
-          avatarUrl: normalizeMediaUrlOrNull(profile?.avatar_url as string | null | undefined),
-          bannerUrl: normalizeMediaUrlOrNull(profile?.banner_url as string | null | undefined),
-          regionHint: (profile?.region_hint as string | undefined) ?? 'Jawa Barat',
+          avatarUrl: (profile?.avatar_url as string | null | undefined) ?? null,
+          bannerUrl: (profile?.banner_url as string | null | undefined) ?? null,
+          regionHint: resolveRegionDisplayName(
+            profile?.region_hint as string | null | undefined,
+            profile?.region_slug as string | null | undefined,
+          ),
         };
       }
     }
@@ -109,8 +112,8 @@ export async function getServerSession(): Promise<ActiveSession | null> {
       displayName: sanitizeDisplayName(liveUser.displayName) || 'Warga Jabar',
       role: liveUser.role,
       mode: verified.provider,
-      avatarUrl: normalizeMediaUrlOrNull(liveUser.avatarUrl),
-      bannerUrl: normalizeMediaUrlOrNull(liveUser.bannerUrl),
+      avatarUrl: liveUser.avatarUrl ?? null,
+      bannerUrl: liveUser.bannerUrl ?? null,
       regionHint: liveUser.regionHint,
     };
   }
