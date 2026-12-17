@@ -4,6 +4,21 @@
   gap: 0.25rem;
 }
 
+.loadMoreError {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.7rem;
+  margin-top: 0.8rem;
+  padding: 0.8rem 1rem;
+  border: 1px solid var(--border-card, var(--border));
+  border-radius: var(--radius-md);
+  background-color: var(--surface);
+  color: var(--text);
+  font-size: 0.88rem;
+}
+
 /* Eye-Catching "Trending di Jawa Barat" Horizontal Visual Carousel */
 .trendingSection {
   display: flex;

@@ -10,7 +10,7 @@ import type { PublicProfileCommentItem, PublicUserProfile } from '@/features/rep
 import { WEST_JAVA_REGIONS } from '@/lib/constants';
 import { setAuthenticatedClientUser, useDummyUser, type ClientAuthUser } from '@/lib/dummy-auth';
 import { formatRelativeTime } from '@/lib/format';
-import { useI18n, usePreferences } from '@/lib/preferences-store';
+import { authorIdOf, initialsForName, useI18n, usePreferences } from '@/lib/preferences-store';
 import { pushToast } from '@/lib/toast-store';
 import styles from './UserProfileView.module.css';
 
@@ -96,7 +96,7 @@ export function UserProfileView({ profile }: UserProfileViewProps) {
   const router = useRouter();
   const viewer = useDummyUser();
   const prefs = usePreferences();
-  const { locale } = useI18n();
+  const { locale, t } = useI18n();
   const isEn = locale === 'en';
   const [activeTab, setActiveTab] = useState<ProfileTab>('overview');
 
@@ -125,12 +125,18 @@ export function UserProfileView({ profile }: UserProfileViewProps) {
     src: string;
   } | null>(null);
   const [savingProfile, setSavingProfile] = useState(false);
+  const [brokenAvatarSrc, setBrokenAvatarSrc] = useState<string | null>(null);
+  const [brokenBannerSrc, setBrokenBannerSrc] = useState<string | null>(null);
   const [editError, setEditError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const bannerFileInputRef = useRef<HTMLInputElement>(null);
 
+  const profileAuthorId = authorIdOf(profile);
   const isOwner =
-    viewer !== null && viewer.username.toLowerCase() === profile.username.toLowerCase();
+    viewer !== null &&
+    (profileAuthorId
+      ? viewer.id === profileAuthorId
+      : viewer.username.toLowerCase() === profile.username.toLowerCase());
   const isModOrAdmin = profile.role === 'moderator' || profile.role === 'admin';
 
   const roleLabel =
@@ -378,7 +384,9 @@ export function UserProfileView({ profile }: UserProfileViewProps) {
       : (draftBannerUrl ?? null)
     : profileBannerUrl;
   const bannerIsImage =
-    Boolean(displayedBannerValue) && !String(displayedBannerValue).startsWith('preset:');
+    Boolean(displayedBannerValue) &&
+    !String(displayedBannerValue).startsWith('preset:') &&
+    brokenBannerSrc !== displayedBannerValue;
   const bannerPresetClass = resolveBannerPresetClass(displayedBannerValue);
 
   const overviewReports = profile.reports.slice(0, 4);
@@ -394,22 +402,32 @@ export function UserProfileView({ profile }: UserProfileViewProps) {
         >
           {bannerIsImage && displayedBannerValue ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={displayedBannerValue} alt="" className={styles.bannerImg} />
+            <img
+              src={displayedBannerValue}
+              alt=""
+              className={styles.bannerImg}
+              onError={() => setBrokenBannerSrc(displayedBannerValue)}
+            />
           ) : null}
           <div className={styles.bannerScrim} />
         </div>
 
         <div className={styles.profileBody}>
           <div className={styles.avatarRow}>
-            {displayedAvatarUrl ? (
+            {displayedAvatarUrl && brokenAvatarSrc !== displayedAvatarUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={displayedAvatarUrl} alt={profileDisplayName} className={styles.avatarImg} />
+              <img
+                src={displayedAvatarUrl}
+                alt={profileDisplayName}
+                className={styles.avatarImg}
+                onError={() => setBrokenAvatarSrc(displayedAvatarUrl)}
+              />
             ) : (
               <span
                 className={`${styles.avatar} ${isModOrAdmin ? styles.avatarMod : ''} mono`}
                 aria-hidden="true"
               >
-                {profileInitials}
+                {profileInitials || initialsForName(profileDisplayName)}
               </span>
             )}
 
@@ -432,7 +450,9 @@ export function UserProfileView({ profile }: UserProfileViewProps) {
 
           <div className={styles.identityBlock}>
             <div className={styles.nameRow}>
-              <h1 className={styles.displayName}>{profileDisplayName}</h1>
+              <h1 className={styles.displayName} style={{ overflowWrap: 'anywhere' }}>
+                {profileDisplayName}
+              </h1>
               {profile.isVerifiedAccount ? (
                 <span className={styles.verifiedBadge}>
                   <svg
@@ -455,7 +475,12 @@ export function UserProfileView({ profile }: UserProfileViewProps) {
             </div>
 
             <div className={styles.metaRow}>
-              <span className={`${styles.handle} mono`}>u/{profile.username}</span>
+              <span className={`${styles.handle} mono`} style={{ overflowWrap: 'anywhere' }}>
+                u/{profile.username}
+              </span>
+              {profile.reports.some((r) => r.isSeed) ? (
+                <span className={styles.roleBadge}>{t.feed.seedExample}</span>
+              ) : null}
               <span className={styles.dot} aria-hidden="true">
                 ·
               </span>
@@ -524,16 +549,17 @@ export function UserProfileView({ profile }: UserProfileViewProps) {
           ) : null}
 
           <div className={styles.avatarEditRow}>
-            {!clearAvatar && draftAvatarUrl ? (
+            {!clearAvatar && draftAvatarUrl && brokenAvatarSrc !== draftAvatarUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img
                 src={draftAvatarUrl}
                 alt={draftName || profileDisplayName}
                 className={styles.avatarPreviewImg}
+                onError={() => setBrokenAvatarSrc(draftAvatarUrl)}
               />
             ) : (
               <span className={`${styles.avatarPreviewFallback} mono`} aria-hidden="true">
-                {profileInitials}
+                {profileInitials || initialsForName(profileDisplayName)}
               </span>
             )}
 

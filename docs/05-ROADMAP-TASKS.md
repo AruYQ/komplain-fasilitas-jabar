@@ -80,6 +80,17 @@ benar di kedua tema, desktop dan mobile."
 Prompt: "Kerjakan Fase 6: moderasi dan keamanan. Uji skenario spam,
 laporan palsu, dan pengguna yang mencoba mengakses panel moderator."
 
+## Fase 6b — Perbaikan adversarial menyeluruh (17 Desember 2026)
+
+- [x] Keamanan: demo produksi opt-in/mati default, Google sandbox ditolak produksi, username reserved, guard PII sebelum terbit, rate limit subject anti-rotasi IP + fail-closed route sensitif
+- [x] Integritas laporan: state machine status, bukti selesai terikat transisi, auto-verify tanpa auto-vote penulis + flag terbuka menahan, edit tercatat (editedAt/riwayat) + edit substantif reset dukungan/re-verifikasi, seed/selesai terkunci, net vote lantai 0
+- [x] Media: registry kepemilikan upload + TTL/GC, foto laporan tersembunyi tidak publik, bucket privat/signed URL (migrasi `0011`)
+- [x] Flag/audit: ambang auto-hide, re-flag setelah dismissed, flag sendiri ditolak, audit append-only, unhide beralasan
+- [x] Akun/sesi: preferensi per akun, deteksi logout/kedaluwarsa tab lain, notifikasi anti-basi lintas akun, ganti persona last-writer-wins, avatar/banner fallback
+- [x] Search/feed/statistik: token AND tanpa cap 500, totals+pagination, daerah invalid eksplisit, hide-seed sebelum limit, statistik real-only default, seed berlabel
+- [x] Validasi payload byte-aktual + error aman tanpa bocoran Supabase, sanitasi bidi/zero-width
+- [ ] Rilis: dump RPC live (auth + bridge) ke repo, terapkan migrasi `0011`, backfill persona demo, PR/CI/preview/merge/deploy (menunggu tahap rilis)
+
 ## Fase 7 — Rilis MVP
 
 - [ ] Checklist `docs/06-QA-AND-RELEASE.md` hijau semua

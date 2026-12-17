@@ -1,7 +1,11 @@
 import { NextResponse } from 'next/server';
 import { RepositoryError, addComment } from '@/features/reports/repository';
 import { getServerSession } from '@/lib/auth-session';
-import { assertSameOriginRequest, checkDistributedRateLimit } from '@/lib/security/request-guard';
+import {
+  assertSameOriginRequest,
+  checkDistributedRateLimit,
+  readJsonObjectBody,
+} from '@/lib/security/request-guard';
 
 export const runtime = 'nodejs';
 
@@ -26,11 +30,18 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   );
   if (rateError) return rateError;
 
-  let payload: Record<string, unknown>;
-  try {
-    payload = (await request.json()) as Record<string, unknown>;
-  } catch {
-    return NextResponse.json({ error: 'Payload komentar tidak valid.' }, { status: 400 });
+  const parsed = await readJsonObjectBody(request, 16 * 1024);
+  if (!parsed.ok) return parsed.response;
+  const payload = parsed.body;
+  if (typeof payload.body !== 'string') {
+    return NextResponse.json({ error: 'Isi komentar wajib berupa teks.' }, { status: 400 });
+  }
+  if (
+    payload.parentId !== undefined &&
+    payload.parentId !== null &&
+    typeof payload.parentId !== 'string'
+  ) {
+    return NextResponse.json({ error: 'Komentar induk tidak valid.' }, { status: 400 });
   }
 
   const { id } = await context.params;
@@ -38,7 +49,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     const created = await addComment({
       reportId: id,
       author: session,
-      body: String(payload.body ?? ''),
+      body: payload.body,
       parentId: typeof payload.parentId === 'string' ? payload.parentId : null,
     });
     return NextResponse.json(created, { status: 201 });

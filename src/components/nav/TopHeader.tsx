@@ -5,9 +5,24 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { SearchResultsPayload, SearchScope } from '@/features/reports/types';
 import { WEST_JAVA_REGIONS, type RegionOption } from '@/lib/constants';
-import { signOutEverywhere, useDummyUser } from '@/lib/dummy-auth';
+import {
+  AUTH_CHANGE_EVENT,
+  getCurrentAuthUserId,
+  signOutEverywhere,
+  useDummyUser,
+} from '@/lib/dummy-auth';
 import { isModeratorRole } from '@/lib/dummy-personas-utils';
-import { useI18n } from '@/lib/preferences-store';
+import {
+  MAX_SEARCH_QUERY_LENGTH,
+  authorIdOf,
+  clampSearchQuery,
+  initialsForName,
+  nextRecentSearches,
+  recentSearchStorageKeyFor,
+  resolvePreferencesRaw,
+  sanitizeRecentSearches,
+  useI18n,
+} from '@/lib/preferences-store';
 import { applyTheme, useTheme } from '@/lib/theme-store';
 import { pushToast } from '@/lib/toast-store';
 import { BrandLogo } from './BrandLogo';
@@ -19,8 +34,7 @@ interface TopHeaderProps {
   onOpenMobileMenu: () => void;
 }
 
-const RECENT_SEARCH_KEY = 'kfj-recent-searches-v1';
-const MAX_RECENT_SEARCHES = 6;
+const RECENT_SEARCH_LEGACY_KEY = 'kfj-recent-searches-v1';
 const EMPTY_RECENT: string[] = [];
 
 const POPULAR_SEARCHES: readonly string[] = [
@@ -35,7 +49,7 @@ const POPULAR_SEARCHES: readonly string[] = [
 ];
 
 const recentSearchListeners = new Set<() => void>();
-let cachedRecentRaw: string | null | undefined;
+let cachedRecentKey: string | null | undefined;
 let cachedRecentList: string[] = EMPTY_RECENT;
 
 function emitRecentSearchChange() {
@@ -44,24 +58,25 @@ function emitRecentSearchChange() {
   }
 }
 
+/** Recent searches are scoped per account; the legacy unscoped key is
+ * only ever read for the guest scope. */
 function readRecentSearches(): string[] {
   if (typeof window === 'undefined') return EMPTY_RECENT;
   try {
-    const raw = window.localStorage.getItem(RECENT_SEARCH_KEY);
-    if (raw === cachedRecentRaw) return cachedRecentList;
-    cachedRecentRaw = raw;
+    const userId = getCurrentAuthUserId();
+    const raw = resolvePreferencesRaw({
+      userId,
+      scopedRaw: window.localStorage.getItem(recentSearchStorageKeyFor(userId)),
+      legacyRaw: window.localStorage.getItem(RECENT_SEARCH_LEGACY_KEY),
+    });
+    const cacheKey = `${userId ?? 'guest'}::${raw ?? ''}`;
+    if (cacheKey === cachedRecentKey) return cachedRecentList;
+    cachedRecentKey = cacheKey;
     if (!raw) {
       cachedRecentList = EMPTY_RECENT;
       return cachedRecentList;
     }
-    const parsed = JSON.parse(raw) as unknown;
-    if (!Array.isArray(parsed)) {
-      cachedRecentList = EMPTY_RECENT;
-      return cachedRecentList;
-    }
-    cachedRecentList = parsed
-      .filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
-      .slice(0, MAX_RECENT_SEARCHES);
+    cachedRecentList = sanitizeRecentSearches(JSON.parse(raw) as unknown);
     return cachedRecentList;
   } catch {
     cachedRecentList = EMPTY_RECENT;
@@ -72,10 +87,11 @@ function readRecentSearches(): string[] {
 function writeRecentSearches(entries: string[]) {
   if (typeof window === 'undefined') return;
   try {
-    const trimmed = entries.slice(0, MAX_RECENT_SEARCHES);
+    const userId = getCurrentAuthUserId();
+    const trimmed = sanitizeRecentSearches(entries);
     const serialized = JSON.stringify(trimmed);
-    window.localStorage.setItem(RECENT_SEARCH_KEY, serialized);
-    cachedRecentRaw = serialized;
+    window.localStorage.setItem(recentSearchStorageKeyFor(userId), serialized);
+    cachedRecentKey = `${userId ?? 'guest'}::${serialized}`;
     cachedRecentList = trimmed;
     emitRecentSearchChange();
   } catch {
@@ -84,19 +100,13 @@ function writeRecentSearches(entries: string[]) {
 }
 
 function saveRecentSearch(query: string) {
-  const clean = query.trim();
+  const clean = clampSearchQuery(query.trim());
   if (!clean) return;
-  const current = readRecentSearches();
-  const next = [
-    clean,
-    ...current.filter((item) => item.toLowerCase() !== clean.toLowerCase()),
-  ].slice(0, MAX_RECENT_SEARCHES);
-  writeRecentSearches(next);
+  writeRecentSearches(nextRecentSearches(readRecentSearches(), clean));
 }
 
 function removeRecentSearch(query: string) {
-  const current = readRecentSearches();
-  writeRecentSearches(current.filter((item) => item !== query));
+  writeRecentSearches(readRecentSearches().filter((item) => item !== query));
 }
 
 function clearRecentSearches() {
@@ -106,18 +116,24 @@ function clearRecentSearches() {
 function subscribeRecentSearches(listener: () => void): () => void {
   recentSearchListeners.add(listener);
   const handleStorage = (event: StorageEvent) => {
-    if (event.key === RECENT_SEARCH_KEY) {
-      cachedRecentRaw = undefined;
+    if (event.key === null || event.key.startsWith(RECENT_SEARCH_LEGACY_KEY)) {
+      cachedRecentKey = undefined;
       listener();
     }
   };
+  const handleAuthChange = () => {
+    cachedRecentKey = undefined;
+    listener();
+  };
   if (typeof window !== 'undefined') {
     window.addEventListener('storage', handleStorage);
+    window.addEventListener(AUTH_CHANGE_EVENT, handleAuthChange);
   }
   return () => {
     recentSearchListeners.delete(listener);
     if (typeof window !== 'undefined') {
       window.removeEventListener('storage', handleStorage);
+      window.removeEventListener(AUTH_CHANGE_EVENT, handleAuthChange);
     }
   };
 }
@@ -162,6 +178,9 @@ export function TopHeader({ onOpenAuth, onOpenMobileMenu }: TopHeaderProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [dismissedScopePath, setDismissedScopePath] = useState<string | null>(null);
   const [activeIndex, setActiveIndex] = useState(-1);
+  const [searchRetryNonce, setSearchRetryNonce] = useState(0);
+  const [brokenAvatarSrc, setBrokenAvatarSrc] = useState<string | null>(null);
+  const [brokenProfileAvatars, setBrokenProfileAvatars] = useState<Set<string>>(new Set());
   const [fetchedResult, setFetchedResult] = useState<{
     key: string;
     payload: SearchResultsPayload | null;
@@ -177,12 +196,18 @@ export function TopHeader({ onOpenAuth, onOpenMobileMenu }: TopHeaderProps) {
   const isMod = isModeratorRole(user?.role);
 
   const routeRegion = useMemo(() => findRouteRegion(pathname), [pathname]);
+  const invalidRouteRegionSlug =
+    pathname.startsWith('/daerah/') && !routeRegion
+      ? pathname.slice('/daerah/'.length).split('/')[0] || null
+      : null;
   const scopedRegion = routeRegion && dismissedScopePath !== pathname ? routeRegion : null;
-  const trimmedQuery = searchValue.trim();
-  const requestKey = `${trimmedQuery}::${scopedRegion?.slug ?? ''}::${searchScope}`;
+  const trimmedQuery = clampSearchQuery(searchValue.trim());
+  const requestKey = `${trimmedQuery}::${scopedRegion?.slug ?? ''}::${searchScope}::${searchRetryNonce}`;
   const isFetching = trimmedQuery.length >= 1 && fetchedResult?.key !== requestKey;
   const livePayload =
     trimmedQuery.length >= 1 && fetchedResult?.key === requestKey ? fetchedResult.payload : null;
+  const searchFailed =
+    trimmedQuery.length >= 1 && fetchedResult?.key === requestKey && fetchedResult.error;
 
   const searchPlaceholder = scopedRegion
     ? locale === 'en'
@@ -205,7 +230,7 @@ export function TopHeader({ onOpenAuth, onOpenMobileMenu }: TopHeaderProps) {
   const buildSearchUrl = useCallback(
     (q: string) => {
       const params = new URLSearchParams();
-      const clean = q.trim();
+      const clean = clampSearchQuery(q.trim());
       if (clean) params.set('q', clean);
       params.set('jenis', searchScope);
       if (scopedRegion) params.set('daerah', scopedRegion.slug);
@@ -216,7 +241,7 @@ export function TopHeader({ onOpenAuth, onOpenMobileMenu }: TopHeaderProps) {
 
   const executeSearch = useCallback(
     (q: string) => {
-      const clean = q.trim();
+      const clean = clampSearchQuery(q.trim());
       if (clean) {
         saveRecentSearch(clean);
       }
@@ -271,6 +296,17 @@ export function TopHeader({ onOpenAuth, onOpenMobileMenu }: TopHeaderProps) {
       controller.abort();
     };
   }, [trimmedQuery, scopedRegion, searchScope, requestKey]);
+
+  // Account switch/logout closes account-bound popovers immediately.
+  const [prevUserId, setPrevUserId] = useState<string | null | undefined>(undefined);
+  if (prevUserId !== (user?.id ?? null)) {
+    setPrevUserId(user?.id ?? null);
+    setMenuOpen(false);
+    setDropdownOpen(false);
+    setMobileSearchOpen(false);
+    setFetchedResult(null);
+    setBrokenAvatarSrc(null);
+  }
 
   // Global keyboard shortcuts ('/' to focus search, 'Escape' to close popovers)
   useEffect(() => {
@@ -349,7 +385,7 @@ export function TopHeader({ onOpenAuth, onOpenMobileMenu }: TopHeaderProps) {
       }
       for (const profile of livePayload.profiles) {
         items.push({
-          id: `profile:${profile.username}`,
+          id: `profile:${authorIdOf(profile) ?? profile.username}`,
           action: () =>
             navigateToResult(`/u/${encodeURIComponent(profile.username)}`, trimmedQuery),
         });
@@ -426,7 +462,7 @@ export function TopHeader({ onOpenAuth, onOpenMobileMenu }: TopHeaderProps) {
   };
 
   const handleSearchChange = (value: string) => {
-    setSearchValue(value);
+    setSearchValue(clampSearchQuery(value));
     setDropdownOpen(true);
     setActiveIndex(-1);
   };
@@ -494,6 +530,16 @@ export function TopHeader({ onOpenAuth, onOpenMobileMenu }: TopHeaderProps) {
   );
 
   const renderDropdownContent = () => {
+    if (invalidRouteRegionSlug) {
+      return (
+        <>
+          {renderScopeChips()}
+          <p className={styles.emptyResults} role="alert">
+            {t.search.invalidRegion}
+          </p>
+        </>
+      );
+    }
     if (trimmedQuery.length === 0) {
       return (
         <>
@@ -636,6 +682,9 @@ export function TopHeader({ onOpenAuth, onOpenMobileMenu }: TopHeaderProps) {
                           className={styles.reportThumb}
                           loading="lazy"
                           decoding="async"
+                          onError={(event) => {
+                            event.currentTarget.style.display = 'none';
+                          }}
                         />
                       ) : (
                         <span className={styles.reportThumbFallback} aria-hidden="true">
@@ -675,10 +724,11 @@ export function TopHeader({ onOpenAuth, onOpenMobileMenu }: TopHeaderProps) {
             </div>
             <ul className={styles.dropdownList} role="listbox">
               {livePayload.profiles.map((profile) => {
-                const itemId = `profile:${profile.username}`;
+                const profileAuthorId = authorIdOf(profile);
+                const itemId = `profile:${profileAuthorId ?? profile.username}`;
                 const isActive = activeItemId === itemId;
                 return (
-                  <li key={profile.username}>
+                  <li key={profileAuthorId ?? profile.username}>
                     <button
                       type="button"
                       id={itemId}
@@ -690,7 +740,7 @@ export function TopHeader({ onOpenAuth, onOpenMobileMenu }: TopHeaderProps) {
                         navigateToResult(`/u/${encodeURIComponent(profile.username)}`, trimmedQuery)
                       }
                     >
-                      {profile.avatarUrl ? (
+                      {profile.avatarUrl && !brokenProfileAvatars.has(profile.username) ? (
                         // eslint-disable-next-line @next/next/no-img-element
                         <img
                           src={profile.avatarUrl}
@@ -698,10 +748,13 @@ export function TopHeader({ onOpenAuth, onOpenMobileMenu }: TopHeaderProps) {
                           className={styles.profileAvatarImg}
                           loading="lazy"
                           decoding="async"
+                          onError={() =>
+                            setBrokenProfileAvatars((prev) => new Set(prev).add(profile.username))
+                          }
                         />
                       ) : (
                         <span className={`${styles.profileAvatar} mono`} aria-hidden="true">
-                          {profile.initials}
+                          {profile.initials || initialsForName(profile.displayName)}
                         </span>
                       )}
                       <span className={styles.itemBody}>
@@ -800,7 +853,21 @@ export function TopHeader({ onOpenAuth, onOpenMobileMenu }: TopHeaderProps) {
           </div>
         ) : null}
 
-        {!hasAnyLiveResults ? <p className={styles.emptyResults}>{t.search.noResults}</p> : null}
+        {searchFailed ? (
+          <div className={styles.emptyResults} role="alert">
+            <p>{t.search.searchError}</p>
+            <button
+              type="button"
+              className={styles.clearHistoryBtn}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => setSearchRetryNonce((n) => n + 1)}
+            >
+              {t.errors.retry}
+            </button>
+          </div>
+        ) : !hasAnyLiveResults ? (
+          <p className={styles.emptyResults}>{t.search.noResults}</p>
+        ) : null}
 
         <div className={styles.viewAllRow}>
           <button
@@ -908,6 +975,7 @@ export function TopHeader({ onOpenAuth, onOpenMobileMenu }: TopHeaderProps) {
               type="text"
               inputMode="search"
               autoComplete="off"
+              maxLength={MAX_SEARCH_QUERY_LENGTH}
               className={styles.searchInput}
               placeholder={searchPlaceholder}
               value={searchValue}
@@ -1003,11 +1071,18 @@ export function TopHeader({ onOpenAuth, onOpenMobileMenu }: TopHeaderProps) {
               aria-label={user ? `${user.displayName} (${roleLabel})` : t.auth.signIn}
             >
               {user ? (
-                user.avatarUrl ? (
+                user.avatarUrl && brokenAvatarSrc !== user.avatarUrl ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={user.avatarUrl} alt={user.displayName} className={styles.avatarImg} />
+                  <img
+                    src={user.avatarUrl}
+                    alt={user.displayName}
+                    className={styles.avatarImg}
+                    onError={() => setBrokenAvatarSrc(user.avatarUrl ?? null)}
+                  />
                 ) : (
-                  <span className={`${styles.avatar} mono`}>{user.initials}</span>
+                  <span className={`${styles.avatar} mono`}>
+                    {user.initials || initialsForName(user.displayName)}
+                  </span>
                 )
               ) : (
                 <>
@@ -1040,15 +1115,18 @@ export function TopHeader({ onOpenAuth, onOpenMobileMenu }: TopHeaderProps) {
                       role="menuitem"
                       onClick={() => setMenuOpen(false)}
                     >
-                      {user.avatarUrl ? (
+                      {user.avatarUrl && brokenAvatarSrc !== user.avatarUrl ? (
                         // eslint-disable-next-line @next/next/no-img-element
                         <img
                           src={user.avatarUrl}
                           alt={user.displayName}
                           className={styles.avatarLgImg}
+                          onError={() => setBrokenAvatarSrc(user.avatarUrl ?? null)}
                         />
                       ) : (
-                        <span className={`${styles.avatarLg} mono`}>{user.initials}</span>
+                        <span className={`${styles.avatarLg} mono`}>
+                          {user.initials || initialsForName(user.displayName)}
+                        </span>
                       )}
                       <div className={styles.userMeta}>
                         <span className={styles.userName}>{user.displayName}</span>
@@ -1197,9 +1275,19 @@ export function TopHeader({ onOpenAuth, onOpenMobileMenu }: TopHeaderProps) {
                         className={`${styles.menuItem} ${styles.menuItemDanger}`}
                         role="menuitem"
                         onClick={() => {
-                          void signOutEverywhere();
                           setMenuOpen(false);
-                          pushToast(locale === 'en' ? 'Signed out.' : 'Berhasil keluar.');
+                          void signOutEverywhere().then((ok) => {
+                            pushToast(
+                              ok
+                                ? locale === 'en'
+                                  ? 'Signed out.'
+                                  : 'Berhasil keluar.'
+                                : locale === 'en'
+                                  ? 'Signed out on this device; server session could not be confirmed.'
+                                  : 'Keluar di perangkat ini; sesi server belum terkonfirmasi.',
+                              ok ? 'neutral' : 'accent',
+                            );
+                          });
                         }}
                       >
                         {t.auth.signOut}
@@ -1266,6 +1354,7 @@ export function TopHeader({ onOpenAuth, onOpenMobileMenu }: TopHeaderProps) {
                 type="text"
                 inputMode="search"
                 autoComplete="off"
+                maxLength={MAX_SEARCH_QUERY_LENGTH}
                 className={styles.mobileSearchInput}
                 placeholder={searchPlaceholder}
                 value={searchValue}

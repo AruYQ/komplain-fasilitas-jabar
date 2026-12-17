@@ -2,7 +2,11 @@ import { NextResponse } from 'next/server';
 import { RepositoryError, updateReportStatus } from '@/features/reports/repository';
 import { getServerSession } from '@/lib/auth-session';
 import type { ReportStatus } from '@/lib/constants';
-import { assertSameOriginRequest, checkIpRateLimit } from '@/lib/security/request-guard';
+import {
+  assertSameOriginRequest,
+  checkDistributedRateLimit,
+  readJsonObjectBody,
+} from '@/lib/security/request-guard';
 
 export const runtime = 'nodejs';
 
@@ -18,36 +22,56 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
   const csrfError = assertSameOriginRequest(request);
   if (csrfError) return csrfError;
 
-  const rateError = checkIpRateLimit(request, 'mod-status', 60, 15 * 60 * 1000);
-  if (rateError) return rateError;
-
   const session = await getServerSession();
   if (!session) {
     return NextResponse.json({ error: 'Autentikasi diperlukan.' }, { status: 401 });
   }
+  const rateError = await checkDistributedRateLimit(
+    request,
+    'mod-status',
+    30,
+    15 * 60 * 1000,
+    session.userId,
+    { sensitive: true },
+  );
+  if (rateError) return rateError;
 
-  let payload: Record<string, unknown>;
-  try {
-    payload = (await request.json()) as Record<string, unknown>;
-  } catch {
-    return NextResponse.json({ error: 'Payload tidak valid.' }, { status: 400 });
+  const parsed = await readJsonObjectBody(request, 16 * 1024);
+  if (!parsed.ok) return parsed.response;
+  const payload = parsed.body;
+  if (payload.note !== undefined && payload.note !== null && typeof payload.note !== 'string') {
+    return NextResponse.json({ error: 'Catatan status tidak valid.' }, { status: 400 });
+  }
+  if (
+    payload.proofPhoto !== undefined &&
+    payload.proofPhoto !== null &&
+    (typeof payload.proofPhoto !== 'object' || Array.isArray(payload.proofPhoto))
+  ) {
+    return NextResponse.json({ error: 'Foto bukti tidak valid.' }, { status: 400 });
   }
 
-  const toStatus = String(payload.toStatus ?? '') as ReportStatus;
+  const toStatus = (typeof payload.toStatus === 'string' ? payload.toStatus : '') as ReportStatus;
   if (!VALID_STATUSES.has(toStatus)) {
     return NextResponse.json({ error: 'Status tujuan tidak valid.' }, { status: 400 });
   }
 
   const { id } = await context.params;
   const rawProof = payload.proofPhoto as Record<string, unknown> | null | undefined;
-  const proofPhoto =
-    rawProof && typeof rawProof.storagePath === 'string' && typeof rawProof.thumbPath === 'string'
-      ? {
-          storagePath: rawProof.storagePath,
-          thumbPath: rawProof.thumbPath,
-          blurDataUrl: typeof rawProof.blurDataUrl === 'string' ? rawProof.blurDataUrl : undefined,
-        }
-      : null;
+  if (
+    rawProof &&
+    (typeof rawProof.storagePath !== 'string' ||
+      typeof rawProof.thumbPath !== 'string' ||
+      (rawProof.blurDataUrl !== undefined && typeof rawProof.blurDataUrl !== 'string'))
+  ) {
+    return NextResponse.json({ error: 'Foto bukti tidak valid.' }, { status: 400 });
+  }
+  const proofPhoto = rawProof
+    ? {
+        storagePath: rawProof.storagePath as string,
+        thumbPath: rawProof.thumbPath as string,
+        blurDataUrl: rawProof.blurDataUrl as string | undefined,
+      }
+    : null;
 
   try {
     const updated = await updateReportStatus({

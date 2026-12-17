@@ -1,0 +1,948 @@
+-- 0011_backend_integrity.sql
+-- Backend integrity hardening (local migration only; coordinator applies it
+-- at release after dumping live definitions).
+--
+-- RPC inventory (called from src/** at time of writing):
+--   Defined in earlier migrations: kfj_admin_set_profile_role,
+--     kfj_consume_rate_limit, kfj_create_notification, kfj_edit_report_content,
+--     kfj_get_region_follows, kfj_list_non_dummy_profiles, kfj_list_notifications,
+--     kfj_mark_notifications_read, kfj_notify_region_followers,
+--     kfj_set_region_follows, kfj_update_profile.
+--   Missing canonical definitions, defined here: kfj_add_comment,
+--     kfj_create_content_flag, kfj_create_report, kfj_ensure_profile,
+--     kfj_hide_comment, kfj_list_moderation_data, kfj_mark_system_verified,
+--     kfj_review_content_flag, kfj_store_media, kfj_submit_region_rating,
+--     kfj_toggle_vote, kfj_update_report_status, plus new kfj_register_upload,
+--     kfj_gc_expired_uploads, kfj_get_media, kfj_claim_profile_upload.
+--   Redefined here for payload parity: kfj_list_notifications now carries
+--     the recipient userId and actorAvatarUrl.
+--   NOT reconstructible without a live dump (auth domain, credential
+--     semantics must not be guessed): kfj_list_website_accounts,
+--     kfj_website_account_upsert, and the exact live body of
+--     private.is_bridge_authorized (created here only when absent).
+
+BEGIN;
+
+CREATE EXTENSION IF NOT EXISTS pgcrypto;
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
+
+-- ---------------------------------------------------------------------------
+-- Schema additions
+-- ---------------------------------------------------------------------------
+ALTER TABLE public.reports
+  ADD COLUMN IF NOT EXISTS edited_at timestamptz,
+  ADD COLUMN IF NOT EXISTS edit_count integer NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS status_before_hide public.report_status,
+  ADD COLUMN IF NOT EXISTS auto_hidden boolean NOT NULL DEFAULT false;
+
+ALTER TABLE public.comments
+  ADD COLUMN IF NOT EXISTS auto_hidden boolean NOT NULL DEFAULT false;
+
+ALTER TABLE public.report_photos
+  ADD COLUMN IF NOT EXISTS status_history_id uuid REFERENCES public.status_history(id) ON DELETE SET NULL;
+
+CREATE TABLE IF NOT EXISTS public.report_edit_history (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  report_id uuid NOT NULL REFERENCES public.reports(id) ON DELETE CASCADE,
+  editor_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE RESTRICT,
+  previous_title text NOT NULL,
+  previous_body text NOT NULL,
+  new_title text NOT NULL,
+  new_body text NOT NULL,
+  substantive boolean NOT NULL DEFAULT false,
+  reset_vote_count integer NOT NULL DEFAULT 0,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_report_edit_history_report
+  ON public.report_edit_history (report_id, created_at DESC);
+ALTER TABLE public.report_edit_history ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "report_edit_history_moderator_read" ON public.report_edit_history;
+CREATE POLICY "report_edit_history_moderator_read"
+  ON public.report_edit_history FOR SELECT TO authenticated
+  USING (public.is_moderator());
+
+CREATE TABLE IF NOT EXISTS public.upload_registry (
+  storage_path text PRIMARY KEY,
+  thumb_path text NOT NULL,
+  owner_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  purpose text NOT NULL CHECK (purpose IN ('awal', 'susulan', 'bukti_selesai', 'avatar', 'banner')),
+  used_at timestamptz,
+  used_by_report_id uuid REFERENCES public.reports(id) ON DELETE SET NULL,
+  expires_at timestamptz NOT NULL DEFAULT (now() + interval '24 hours'),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_upload_registry_owner_unused
+  ON public.upload_registry (owner_id, expires_at) WHERE used_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_upload_registry_thumb ON public.upload_registry (thumb_path);
+ALTER TABLE public.upload_registry ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "upload_registry_owner_read" ON public.upload_registry;
+CREATE POLICY "upload_registry_owner_read"
+  ON public.upload_registry FOR SELECT TO authenticated
+  USING (auth.uid() = owner_id OR public.is_moderator());
+
+CREATE TABLE IF NOT EXISTS public.moderation_audit (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  actor_id uuid,
+  action text NOT NULL,
+  target_type text NOT NULL,
+  target_id uuid NOT NULL,
+  reason text,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_moderation_audit_target
+  ON public.moderation_audit (target_type, target_id, created_at DESC);
+ALTER TABLE public.moderation_audit ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "moderation_audit_moderator_read" ON public.moderation_audit;
+CREATE POLICY "moderation_audit_moderator_read"
+  ON public.moderation_audit FOR SELECT TO authenticated
+  USING (public.is_moderator());
+
+CREATE OR REPLACE FUNCTION public.prevent_moderation_audit_mutation()
+RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  RAISE EXCEPTION 'moderation_audit is append-only';
+END;
+$$;
+DROP TRIGGER IF EXISTS trg_moderation_audit_append_only ON public.moderation_audit;
+CREATE TRIGGER trg_moderation_audit_append_only
+  BEFORE UPDATE OR DELETE ON public.moderation_audit
+  FOR EACH ROW EXECUTE FUNCTION public.prevent_moderation_audit_mutation();
+
+-- Re-flagging after dismissal must be possible: uniqueness only among OPEN flags.
+ALTER TABLE public.content_reports
+  DROP CONSTRAINT IF EXISTS content_reports_reporter_id_target_type_target_id_key;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_content_reports_open_unique
+  ON public.content_reports (reporter_id, target_type, target_id)
+  WHERE state = 'open';
+
+-- Search indexes (token-AND ILIKE at DB level).
+CREATE INDEX IF NOT EXISTS idx_reports_title_trgm ON public.reports USING gin (title gin_trgm_ops);
+CREATE INDEX IF NOT EXISTS idx_reports_body_trgm ON public.reports USING gin (body gin_trgm_ops);
+CREATE INDEX IF NOT EXISTS idx_profiles_username_trgm ON public.profiles USING gin (username gin_trgm_ops);
+CREATE INDEX IF NOT EXISTS idx_profiles_display_trgm ON public.profiles USING gin (display_name gin_trgm_ops);
+
+-- Public vote score floors at 0; edited fields appended to the view.
+CREATE OR REPLACE VIEW public.report_summaries
+WITH (security_invoker = true) AS
+SELECT
+  r.id, r.author_id, r.region_id, r.category_id, r.title, r.body, r.status,
+  r.district_name, r.location_label, r.is_seed, r.created_at, r.updated_at,
+  r.resolved_at,
+  GREATEST(0, COALESCE(v.vote_count, 0))::integer AS vote_count,
+  COALESCE(c.comment_count, 0)::integer AS comment_count,
+  COALESCE(p.has_photo, false) AS has_photo,
+  (
+    ln(1 + GREATEST(0, COALESCE(v.vote_count, 0))) * 2.0
+    + LEAST(GREATEST(EXTRACT(EPOCH FROM (now() - r.created_at)) / 86400.0, 0), 30.0) / 10.0
+    + CASE WHEN r.status = 'terverifikasi' THEN 1.0 ELSE 0.0 END
+    + CASE WHEN COALESCE(p.has_photo, false) THEN 0.5 ELSE 0.0 END
+  )::double precision AS urgency_score,
+  r.edited_at,
+  r.edit_count
+FROM public.reports r
+LEFT JOIN (
+  SELECT report_id, SUM(value)::integer AS vote_count FROM public.votes GROUP BY report_id
+) v ON v.report_id = r.id
+LEFT JOIN (
+  SELECT report_id, COUNT(*)::integer AS comment_count
+  FROM public.comments WHERE is_hidden = false GROUP BY report_id
+) c ON c.report_id = r.id
+LEFT JOIN (
+  SELECT report_id, true AS has_photo FROM public.report_photos GROUP BY report_id
+) p ON p.report_id = r.id;
+
+-- Private photo bucket; access goes through /api/media visibility checks or
+-- short-lived signed URLs. Uploaded-media bytes are no longer world-readable.
+UPDATE storage.buckets SET public = false WHERE id = 'report-photos';
+DROP POLICY IF EXISTS "storage_report_photos_public_read" ON storage.objects;
+DROP POLICY IF EXISTS "uploaded_media_public_read" ON public.uploaded_media;
+
+-- Bridge authorization: create ONLY when absent (live body wins; see header).
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+    WHERE n.nspname = 'private' AND p.proname = 'is_bridge_authorized'
+  ) THEN
+    EXECUTE $fn$
+      CREATE FUNCTION private.is_bridge_authorized(p_secret text)
+      RETURNS boolean LANGUAGE sql SECURITY DEFINER SET search_path = private, public, extensions
+      AS $body$
+        SELECT p_secret IS NOT NULL AND EXISTS (
+          SELECT 1 FROM private.server_secrets s
+          WHERE s.secret_sha256 = encode(digest(p_secret, 'sha256'), 'hex')
+        );
+      $body$;
+    $fn$;
+  END IF;
+END
+$$;
+
+CREATE OR REPLACE FUNCTION private.kfj_assert_bridge(p_secret text)
+RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = private, public AS $$
+BEGIN
+  IF auth.role() IS DISTINCT FROM 'service_role'
+     AND NOT coalesce(private.is_bridge_authorized(p_secret), false) THEN
+    RAISE insufficient_privilege USING MESSAGE = 'Unauthorized';
+  END IF;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION private.kfj_claim_uploads(
+  p_owner_id uuid, p_photos jsonb, p_purpose text, p_report_id uuid
+) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, private AS $$
+DECLARE
+  v_photo jsonb;
+  v_claimed integer;
+BEGIN
+  FOR v_photo IN SELECT value FROM jsonb_array_elements(coalesce(p_photos, '[]'::jsonb)) LOOP
+    UPDATE public.upload_registry
+    SET used_at = now(), used_by_report_id = p_report_id
+    WHERE storage_path = v_photo ->> 'storage_path'
+      AND thumb_path = v_photo ->> 'thumb_path'
+      AND owner_id = p_owner_id
+      AND purpose = p_purpose
+      AND used_at IS NULL
+      AND expires_at > now();
+    GET DIAGNOSTICS v_claimed = ROW_COUNT;
+    IF v_claimed <> 1 THEN
+      RAISE invalid_parameter_value USING MESSAGE = 'Foto harus berasal dari unggahan akun Anda sendiri yang belum dipakai.';
+    END IF;
+  END LOOP;
+END;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- Canonical core RPCs
+-- ---------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION public.kfj_ensure_profile(
+  p_secret text, p_id uuid, p_username text, p_display_name text, p_role text,
+  p_region_hint text, p_initials text, p_provider text
+) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, private AS $$
+DECLARE v_row public.profiles%ROWTYPE;
+BEGIN
+  PERFORM private.kfj_assert_bridge(p_secret);
+  INSERT INTO public.profiles (id, username, display_name, role, region_hint, initials, provider)
+  VALUES (p_id, p_username, p_display_name, coalesce(nullif(p_role, '')::public.user_role, 'user'),
+          coalesce(p_region_hint, 'Jawa Barat'), coalesce(p_initials, 'WJ'), coalesce(p_provider, 'website'))
+  ON CONFLICT (id) DO UPDATE SET
+    username = EXCLUDED.username,
+    display_name = EXCLUDED.display_name,
+    -- Never downgrade an existing moderator/admin via a session sync.
+    role = CASE WHEN public.profiles.role IN ('moderator', 'admin')
+                 AND EXCLUDED.role = 'user' THEN public.profiles.role ELSE EXCLUDED.role END,
+    region_hint = EXCLUDED.region_hint,
+    initials = EXCLUDED.initials,
+    provider = EXCLUDED.provider
+  RETURNING * INTO v_row;
+  RETURN to_jsonb(v_row);
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.kfj_create_report(p_secret text, p_payload jsonb)
+RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, private AS $$
+DECLARE
+  v_author uuid := (p_payload ->> 'author_id')::uuid;
+  v_region_id integer;
+  v_category_id integer;
+  v_report_id uuid;
+  v_photo jsonb;
+  v_recent integer;
+BEGIN
+  PERFORM private.kfj_assert_bridge(p_secret);
+  IF char_length(trim(coalesce(p_payload ->> 'title', ''))) NOT BETWEEN 8 AND 160
+     OR char_length(trim(coalesce(p_payload ->> 'body', ''))) NOT BETWEEN 15 AND 4000 THEN
+    RAISE invalid_parameter_value USING MESSAGE = 'Judul/deskripsi tidak valid.';
+  END IF;
+  SELECT id INTO v_region_id FROM public.regions WHERE slug = p_payload ->> 'region_slug';
+  SELECT id INTO v_category_id FROM public.categories WHERE slug = p_payload ->> 'category_slug';
+  IF v_region_id IS NULL OR v_category_id IS NULL THEN
+    RAISE invalid_parameter_value USING MESSAGE = 'Wilayah/kategori tidak valid.';
+  END IF;
+  IF jsonb_array_length(coalesce(p_payload -> 'photos', '[]'::jsonb)) > 3 THEN
+    RAISE invalid_parameter_value USING MESSAGE = 'Maksimal 3 foto awal per laporan.';
+  END IF;
+  -- Atomic hourly cap: serialize per author inside the transaction.
+  PERFORM pg_advisory_xact_lock(hashtext('kfj_create_report:' || v_author::text));
+  SELECT count(*) INTO v_recent FROM public.reports
+  WHERE author_id = v_author AND is_seed = false AND created_at >= now() - interval '1 hour';
+  IF v_recent >= 5 THEN
+    RAISE invalid_parameter_value USING MESSAGE = 'Batas aman tercapai: maksimal 5 laporan per jam.';
+  END IF;
+
+  INSERT INTO public.reports (author_id, region_id, category_id, title, body, district_name, location_label)
+  VALUES (v_author, v_region_id, v_category_id, p_payload ->> 'title', p_payload ->> 'body',
+          nullif(p_payload ->> 'district_name', ''), nullif(p_payload ->> 'location_label', ''))
+  RETURNING id INTO v_report_id;
+
+  PERFORM private.kfj_claim_uploads(v_author, p_payload -> 'photos', 'awal', v_report_id);
+  FOR v_photo IN SELECT value FROM jsonb_array_elements(coalesce(p_payload -> 'photos', '[]'::jsonb)) LOOP
+    INSERT INTO public.report_photos (report_id, uploader_id, storage_path, thumb_path, blur_data_url, kind)
+    VALUES (v_report_id, v_author, v_photo ->> 'storage_path', v_photo ->> 'thumb_path',
+            nullif(v_photo ->> 'blur_data_url', ''), 'awal');
+  END LOOP;
+
+  INSERT INTO public.votes (report_id, user_id, value) VALUES (v_report_id, v_author, 1)
+  ON CONFLICT (report_id, user_id) DO NOTHING;
+  INSERT INTO public.status_history (report_id, from_status, to_status, actor_id, actor_name, note)
+  VALUES (v_report_id, NULL, 'baru', v_author, p_payload ->> 'author_name', 'Laporan diterbitkan oleh warga.');
+  RETURN v_report_id;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.kfj_edit_report_content(
+  p_secret text, p_report_id uuid, p_author_id uuid,
+  p_expected_updated_at timestamptz, p_title text, p_body text
+) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, private AS $$
+DECLARE
+  v_report public.reports%ROWTYPE;
+  v_substantive boolean;
+  v_non_author_votes integer;
+  v_has_comments boolean;
+  v_reset integer := 0;
+  v_now timestamptz;
+BEGIN
+  PERFORM private.kfj_assert_bridge(p_secret);
+  IF p_title IS NULL OR char_length(p_title) NOT BETWEEN 8 AND 160
+     OR p_body IS NULL OR char_length(p_body) NOT BETWEEN 15 AND 4000
+     OR p_expected_updated_at IS NULL THEN
+    RAISE invalid_parameter_value USING MESSAGE = 'Invalid report content';
+  END IF;
+  SELECT * INTO v_report FROM public.reports
+  WHERE id = p_report_id AND author_id = p_author_id AND status <> 'disembunyikan'
+  FOR UPDATE;
+  IF NOT FOUND THEN RAISE no_data_found USING MESSAGE = 'Report not found'; END IF;
+  IF v_report.is_seed OR v_report.status NOT IN ('baru', 'terverifikasi')
+     OR v_report.updated_at IS DISTINCT FROM p_expected_updated_at THEN
+    RAISE serialization_failure USING MESSAGE = 'Report has changed or cannot be edited';
+  END IF;
+
+  v_substantive :=
+    lower(regexp_replace(v_report.title, '[^[:alnum:]]+', ' ', 'g'))
+      IS DISTINCT FROM lower(regexp_replace(p_title, '[^[:alnum:]]+', ' ', 'g'))
+    OR lower(regexp_replace(v_report.body, '[^[:alnum:]]+', ' ', 'g'))
+      IS DISTINCT FROM lower(regexp_replace(p_body, '[^[:alnum:]]+', ' ', 'g'));
+  SELECT count(*) INTO v_non_author_votes FROM public.votes
+  WHERE report_id = p_report_id AND user_id <> p_author_id;
+  SELECT EXISTS (SELECT 1 FROM public.comments WHERE report_id = p_report_id AND is_hidden = false)
+    INTO v_has_comments;
+
+  v_now := greatest(clock_timestamp(), v_report.updated_at + interval '1 microsecond');
+  IF v_substantive AND (v_non_author_votes > 0 OR v_has_comments) THEN
+    DELETE FROM public.votes WHERE report_id = p_report_id AND user_id <> p_author_id;
+    v_reset := v_non_author_votes;
+    IF v_report.status = 'terverifikasi' THEN
+      UPDATE public.reports SET status = 'baru' WHERE id = p_report_id;
+      INSERT INTO public.status_history (report_id, from_status, to_status, actor_id, note)
+      VALUES (p_report_id, 'terverifikasi', 'baru', p_author_id,
+              'Suntingan substantif penulis: dukungan warga direset dan laporan menunggu verifikasi ulang.');
+    END IF;
+  END IF;
+
+  INSERT INTO public.report_edit_history
+    (report_id, editor_id, previous_title, previous_body, new_title, new_body, substantive, reset_vote_count)
+  VALUES (p_report_id, p_author_id, v_report.title, v_report.body, p_title, p_body, v_substantive, v_reset);
+
+  UPDATE public.reports
+  SET title = p_title, body = p_body, updated_at = v_now,
+      edited_at = v_now, edit_count = edit_count + 1
+  WHERE id = p_report_id
+  RETURNING * INTO v_report;
+
+  RETURN jsonb_build_object(
+    'title', v_report.title, 'body', v_report.body, 'updatedAt', v_report.updated_at,
+    'editedAt', v_report.edited_at, 'editCount', v_report.edit_count
+  );
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.kfj_toggle_vote(
+  p_secret text, p_report_id uuid, p_user_id uuid, p_direction integer
+) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, private AS $$
+DECLARE
+  v_report public.reports%ROWTYPE;
+  v_existing smallint;
+  v_viewer integer;
+  v_net integer;
+BEGIN
+  PERFORM private.kfj_assert_bridge(p_secret);
+  IF p_direction NOT IN (-1, 1) THEN
+    RAISE invalid_parameter_value USING MESSAGE = 'Arah suara tidak valid.';
+  END IF;
+  SELECT * INTO v_report FROM public.reports WHERE id = p_report_id FOR UPDATE;
+  IF NOT FOUND OR v_report.status = 'disembunyikan' THEN
+    RAISE no_data_found USING MESSAGE = 'Laporan tidak ditemukan.';
+  END IF;
+  IF v_report.is_seed THEN
+    RAISE invalid_parameter_value USING MESSAGE = 'Laporan contoh tidak dapat diberi suara.';
+  END IF;
+  IF v_report.status = 'selesai' THEN
+    RAISE invalid_parameter_value USING MESSAGE = 'Laporan selesai terkunci untuk suara baru.';
+  END IF;
+  IF p_direction = -1 AND v_report.author_id = p_user_id THEN
+    RAISE insufficient_privilege USING MESSAGE = 'Penulis tidak dapat menurunkan suara laporannya sendiri.';
+  END IF;
+
+  SELECT value INTO v_existing FROM public.votes
+  WHERE report_id = p_report_id AND user_id = p_user_id;
+  IF FOUND AND v_existing = p_direction THEN
+    DELETE FROM public.votes WHERE report_id = p_report_id AND user_id = p_user_id;
+    v_viewer := 0;
+  ELSIF FOUND THEN
+    UPDATE public.votes SET value = p_direction, created_at = now()
+    WHERE report_id = p_report_id AND user_id = p_user_id;
+    v_viewer := p_direction;
+  ELSE
+    INSERT INTO public.votes (report_id, user_id, value) VALUES (p_report_id, p_user_id, p_direction);
+    v_viewer := p_direction;
+  END IF;
+  SELECT coalesce(sum(value), 0) INTO v_net FROM public.votes WHERE report_id = p_report_id;
+  RETURN jsonb_build_object('viewerVote', v_viewer, 'voteCount', greatest(0, v_net));
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.kfj_add_comment(
+  p_secret text, p_report_id uuid, p_author_id uuid, p_body text, p_parent_id uuid DEFAULT NULL
+) RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, private AS $$
+DECLARE
+  v_report public.reports%ROWTYPE;
+  v_id uuid;
+  v_recent integer;
+  v_identical integer;
+  v_depth integer := 0;
+BEGIN
+  PERFORM private.kfj_assert_bridge(p_secret);
+  IF char_length(trim(coalesce(p_body, ''))) NOT BETWEEN 2 AND 1500 THEN
+    RAISE invalid_parameter_value USING MESSAGE = 'Komentar harus antara 2 hingga 1500 karakter.';
+  END IF;
+  SELECT * INTO v_report FROM public.reports WHERE id = p_report_id FOR UPDATE;
+  IF NOT FOUND OR v_report.status = 'disembunyikan' THEN
+    RAISE no_data_found USING MESSAGE = 'Laporan tidak ditemukan.';
+  END IF;
+  IF v_report.is_seed THEN
+    RAISE invalid_parameter_value USING MESSAGE = 'Laporan contoh tidak dapat dikomentari.';
+  END IF;
+  IF v_report.status = 'selesai' THEN
+    RAISE invalid_parameter_value USING MESSAGE = 'Laporan selesai terkunci untuk komentar baru.';
+  END IF;
+  IF p_parent_id IS NOT NULL THEN
+    WITH RECURSIVE chain AS (
+      SELECT id, parent_id, is_hidden, 1 AS depth FROM public.comments
+      WHERE id = p_parent_id AND report_id = p_report_id
+      UNION ALL
+      SELECT c.id, c.parent_id, c.is_hidden, chain.depth + 1
+      FROM public.comments c JOIN chain ON c.id = chain.parent_id
+      WHERE chain.depth < 20
+    )
+    SELECT coalesce(max(depth), 0) INTO v_depth FROM chain;
+    IF v_depth = 0 OR EXISTS (
+      WITH RECURSIVE chain AS (
+        SELECT id, parent_id, is_hidden FROM public.comments
+        WHERE id = p_parent_id AND report_id = p_report_id
+        UNION ALL
+        SELECT c.id, c.parent_id, c.is_hidden
+        FROM public.comments c JOIN chain ON c.id = chain.parent_id
+      )
+      SELECT 1 FROM chain WHERE is_hidden
+    ) THEN
+      RAISE no_data_found USING MESSAGE = 'Komentar induk yang dibalas tidak ditemukan.';
+    END IF;
+    IF v_depth >= 5 THEN
+      RAISE invalid_parameter_value USING MESSAGE = 'Balasan komentar sudah mencapai kedalaman maksimum.';
+    END IF;
+  END IF;
+
+  PERFORM pg_advisory_xact_lock(hashtext('kfj_add_comment:' || p_author_id::text));
+  SELECT count(*) INTO v_recent FROM public.comments
+  WHERE author_id = p_author_id AND created_at >= now() - interval '1 hour';
+  IF v_recent >= 15 THEN
+    RAISE invalid_parameter_value USING MESSAGE = 'Batas aman tercapai: maksimal 15 komentar per jam.';
+  END IF;
+  SELECT count(*) INTO v_identical FROM public.comments
+  WHERE report_id = p_report_id AND author_id = p_author_id AND is_hidden = false
+    AND lower(regexp_replace(body, '\s+', ' ', 'g')) = lower(regexp_replace(p_body, '\s+', ' ', 'g'))
+    AND created_at >= now() - interval '1 hour';
+  IF v_identical >= 2 THEN
+    RAISE invalid_parameter_value USING MESSAGE = 'Komentar yang sama berulang terlalu sering.';
+  END IF;
+
+  INSERT INTO public.comments (report_id, author_id, body, parent_id)
+  VALUES (p_report_id, p_author_id, p_body, p_parent_id)
+  RETURNING id INTO v_id;
+  RETURN v_id;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.kfj_update_report_status(
+  p_secret text, p_report_id uuid, p_actor_id uuid, p_actor_name text,
+  p_to_status text, p_note text, p_proof_photo jsonb
+) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, private AS $$
+DECLARE
+  v_report public.reports%ROWTYPE;
+  v_from public.report_status;
+  v_to public.report_status := p_to_status::public.report_status;
+  v_history_id uuid := gen_random_uuid();
+  v_allowed boolean;
+BEGIN
+  PERFORM private.kfj_assert_bridge(p_secret);
+  SELECT * INTO v_report FROM public.reports WHERE id = p_report_id FOR UPDATE;
+  IF NOT FOUND THEN RAISE no_data_found USING MESSAGE = 'Laporan tidak ditemukan.'; END IF;
+  v_from := v_report.status;
+  v_allowed := CASE v_from
+    WHEN 'baru' THEN v_to IN ('terverifikasi', 'ditangani', 'selesai', 'disembunyikan')
+    WHEN 'terverifikasi' THEN v_to IN ('ditangani', 'selesai', 'disembunyikan')
+    WHEN 'ditangani' THEN v_to IN ('terverifikasi', 'selesai', 'disembunyikan')
+    WHEN 'selesai' THEN v_to IN ('ditangani', 'disembunyikan')
+    WHEN 'disembunyikan' THEN v_to = coalesce(v_report.status_before_hide, 'baru'::public.report_status)
+    ELSE false
+  END;
+  IF v_from = v_to OR NOT v_allowed THEN
+    RAISE serialization_failure USING MESSAGE = 'Transisi status tidak diizinkan.';
+  END IF;
+  IF (v_to = 'disembunyikan' OR v_from = 'disembunyikan'
+      OR (v_from = 'selesai' AND v_to = 'ditangani'))
+     AND char_length(trim(coalesce(p_note, ''))) < 5 THEN
+    RAISE invalid_parameter_value USING MESSAGE = 'Alasan wajib diisi (min. 5 karakter).';
+  END IF;
+  IF p_proof_photo IS NOT NULL AND v_to <> 'selesai' THEN
+    RAISE invalid_parameter_value USING MESSAGE = 'Foto bukti hanya untuk transisi selesai.';
+  END IF;
+  IF v_to = 'selesai' AND p_proof_photo IS NULL THEN
+    RAISE invalid_parameter_value USING MESSAGE = 'Status Selesai wajib disertai foto bukti baru.';
+  END IF;
+
+  INSERT INTO public.status_history (id, report_id, from_status, to_status, actor_id, actor_name, note)
+  VALUES (v_history_id, p_report_id, v_from, v_to, p_actor_id, p_actor_name, nullif(trim(coalesce(p_note, '')), ''));
+
+  IF p_proof_photo IS NOT NULL THEN
+    PERFORM private.kfj_claim_uploads(
+      p_actor_id, jsonb_build_array(p_proof_photo), 'bukti_selesai', p_report_id);
+    INSERT INTO public.report_photos
+      (report_id, uploader_id, storage_path, thumb_path, blur_data_url, kind, status_history_id)
+    VALUES (p_report_id, p_actor_id, p_proof_photo ->> 'storage_path',
+            p_proof_photo ->> 'thumb_path', nullif(p_proof_photo ->> 'blur_data_url', ''),
+            'bukti_selesai', v_history_id);
+  END IF;
+
+  UPDATE public.reports SET
+    status = v_to,
+    resolved_at = CASE WHEN v_to = 'selesai' THEN now() ELSE NULL END,
+    status_before_hide = CASE
+      WHEN v_to = 'disembunyikan' THEN v_from
+      WHEN v_from = 'disembunyikan' THEN NULL
+      ELSE status_before_hide END,
+    auto_hidden = CASE WHEN v_from = 'disembunyikan' OR v_to = 'disembunyikan'
+                       THEN false ELSE auto_hidden END,
+    updated_at = now()
+  WHERE id = p_report_id
+  RETURNING * INTO v_report;
+
+  INSERT INTO public.moderation_audit (actor_id, action, target_type, target_id, reason)
+  VALUES (p_actor_id, 'report_status:' || v_from || '->' || v_to, 'report', p_report_id, p_note);
+  RETURN to_jsonb(v_report);
+END;
+$$;
+
+DROP FUNCTION IF EXISTS public.kfj_hide_comment(text, uuid, uuid, text);
+CREATE OR REPLACE FUNCTION public.kfj_hide_comment(
+  p_secret text, p_comment_id uuid, p_actor_id uuid, p_reason text,
+  p_action text DEFAULT 'hide'
+) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, private AS $$
+DECLARE v_row public.comments%ROWTYPE;
+BEGIN
+  PERFORM private.kfj_assert_bridge(p_secret);
+  IF char_length(trim(coalesce(p_reason, ''))) < 5 THEN
+    RAISE invalid_parameter_value USING MESSAGE = 'Alasan minimal 5 karakter.';
+  END IF;
+  SELECT * INTO v_row FROM public.comments WHERE id = p_comment_id FOR UPDATE;
+  IF NOT FOUND THEN RAISE no_data_found USING MESSAGE = 'Komentar tidak ditemukan.'; END IF;
+  IF p_action = 'unhide' THEN
+    IF NOT v_row.is_hidden THEN
+      RAISE serialization_failure USING MESSAGE = 'Komentar tidak sedang disembunyikan.';
+    END IF;
+    UPDATE public.comments SET is_hidden = false, auto_hidden = false,
+      hidden_reason = NULL, hidden_by = NULL, hidden_at = NULL
+    WHERE id = p_comment_id RETURNING * INTO v_row;
+  ELSE
+    IF v_row.is_hidden AND NOT v_row.auto_hidden THEN
+      RAISE serialization_failure USING MESSAGE = 'Komentar sudah disembunyikan.';
+    END IF;
+    UPDATE public.comments SET is_hidden = true, auto_hidden = false,
+      hidden_reason = p_reason, hidden_by = p_actor_id, hidden_at = now()
+    WHERE id = p_comment_id RETURNING * INTO v_row;
+  END IF;
+  INSERT INTO public.moderation_audit (actor_id, action, target_type, target_id, reason)
+  VALUES (p_actor_id, 'comment_' || p_action, 'comment', p_comment_id, p_reason);
+  RETURN to_jsonb(v_row);
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.kfj_create_content_flag(
+  p_secret text, p_reporter_id uuid, p_target_type text, p_target_id uuid, p_reason text
+) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, private AS $$
+DECLARE
+  v_row public.content_reports%ROWTYPE;
+  v_author uuid;
+  v_open_distinct integer;
+  v_report public.reports%ROWTYPE;
+BEGIN
+  PERFORM private.kfj_assert_bridge(p_secret);
+  IF p_target_type NOT IN ('report', 'comment')
+     OR char_length(trim(coalesce(p_reason, ''))) NOT BETWEEN 5 AND 500 THEN
+    RAISE invalid_parameter_value USING MESSAGE = 'Aduan tidak valid.';
+  END IF;
+  IF p_target_type = 'report' THEN
+    SELECT author_id INTO v_author FROM public.reports
+    WHERE id = p_target_id AND status <> 'disembunyikan';
+  ELSE
+    SELECT author_id INTO v_author FROM public.comments
+    WHERE id = p_target_id AND is_hidden = false;
+  END IF;
+  IF v_author IS NULL THEN
+    RAISE no_data_found USING MESSAGE = 'Konten yang dilaporkan tidak ditemukan.';
+  END IF;
+  IF v_author = p_reporter_id THEN
+    RAISE insufficient_privilege USING MESSAGE = 'Anda tidak dapat melaporkan konten sendiri.';
+  END IF;
+
+  INSERT INTO public.content_reports (reporter_id, target_type, target_id, reason)
+  VALUES (p_reporter_id, p_target_type::public.content_report_target, p_target_id, p_reason)
+  RETURNING * INTO v_row;
+
+  INSERT INTO public.moderation_audit (actor_id, action, target_type, target_id, reason)
+  VALUES (p_reporter_id, 'flag_create', p_target_type, p_target_id, p_reason);
+
+  SELECT count(DISTINCT reporter_id) INTO v_open_distinct FROM public.content_reports
+  WHERE target_type = p_target_type::public.content_report_target
+    AND target_id = p_target_id AND state = 'open';
+  IF v_open_distinct >= 3 THEN
+    IF p_target_type = 'report' THEN
+      SELECT * INTO v_report FROM public.reports WHERE id = p_target_id FOR UPDATE;
+      IF v_report.status <> 'disembunyikan' THEN
+        UPDATE public.reports SET status_before_hide = status, status = 'disembunyikan',
+          auto_hidden = true, updated_at = now() WHERE id = p_target_id;
+        INSERT INTO public.status_history (report_id, from_status, to_status, actor_name, note)
+        VALUES (p_target_id, v_report.status, 'disembunyikan', 'Sistem Moderasi Otomatis',
+                'Disembunyikan sementara: aduan warga menunggu tinjauan moderator.');
+      END IF;
+    ELSE
+      UPDATE public.comments SET is_hidden = true, auto_hidden = true,
+        hidden_reason = 'Disembunyikan sementara menunggu tinjauan aduan warga.',
+        hidden_at = now()
+      WHERE id = p_target_id AND is_hidden = false;
+    END IF;
+    INSERT INTO public.moderation_audit (actor_id, action, target_type, target_id, reason)
+    VALUES (NULL, 'flag_threshold_auto_hide', p_target_type, p_target_id,
+            v_open_distinct || ' aduan terbuka');
+  END IF;
+  RETURN to_jsonb(v_row);
+END;
+$$;
+
+DROP FUNCTION IF EXISTS public.kfj_review_content_flag(text, uuid, uuid, text);
+CREATE OR REPLACE FUNCTION public.kfj_review_content_flag(
+  p_secret text, p_flag_id uuid, p_actor_id uuid, p_state text, p_reason text DEFAULT NULL
+) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, private AS $$
+DECLARE
+  v_row public.content_reports%ROWTYPE;
+  v_report public.reports%ROWTYPE;
+BEGIN
+  PERFORM private.kfj_assert_bridge(p_secret);
+  IF p_state NOT IN ('reviewed', 'dismissed') THEN
+    RAISE invalid_parameter_value USING MESSAGE = 'Status tinjauan tidak valid.';
+  END IF;
+  SELECT * INTO v_row FROM public.content_reports WHERE id = p_flag_id FOR UPDATE;
+  IF NOT FOUND THEN RAISE no_data_found USING MESSAGE = 'Data aduan tidak ditemukan.'; END IF;
+  IF v_row.state <> 'open' THEN
+    RAISE serialization_failure USING MESSAGE = 'Aduan sudah ditinjau sebelumnya.';
+  END IF;
+  UPDATE public.content_reports SET state = p_state::public.content_report_state,
+    reviewed_by = p_actor_id, reviewed_at = now()
+  WHERE id = p_flag_id RETURNING * INTO v_row;
+
+  INSERT INTO public.moderation_audit (actor_id, action, target_type, target_id, reason)
+  VALUES (p_actor_id, 'flag_' || p_state, v_row.target_type::text, v_row.target_id, p_reason);
+
+  IF p_state = 'dismissed' AND NOT EXISTS (
+    SELECT 1 FROM public.content_reports
+    WHERE target_type = v_row.target_type AND target_id = v_row.target_id AND state = 'open'
+  ) THEN
+    IF v_row.target_type = 'report' THEN
+      SELECT * INTO v_report FROM public.reports WHERE id = v_row.target_id FOR UPDATE;
+      IF v_report.status = 'disembunyikan' AND v_report.auto_hidden THEN
+        UPDATE public.reports SET
+          status = coalesce(status_before_hide, 'baru'::public.report_status),
+          status_before_hide = NULL, auto_hidden = false, updated_at = now()
+        WHERE id = v_row.target_id;
+        INSERT INTO public.status_history (report_id, from_status, to_status, actor_id, note)
+        VALUES (v_row.target_id, 'disembunyikan',
+                coalesce(v_report.status_before_hide, 'baru'::public.report_status),
+                p_actor_id, 'Ditampilkan kembali: seluruh aduan ditolak moderator.');
+      END IF;
+    ELSE
+      UPDATE public.comments SET is_hidden = false, auto_hidden = false,
+        hidden_reason = NULL, hidden_by = NULL, hidden_at = NULL
+      WHERE id = v_row.target_id AND is_hidden = true AND auto_hidden = true;
+    END IF;
+  END IF;
+  RETURN to_jsonb(v_row);
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.kfj_list_moderation_data(p_secret text)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, private AS $$
+BEGIN
+  PERFORM private.kfj_assert_bridge(p_secret);
+  RETURN jsonb_build_object(
+    'hidden_reports', coalesce((
+      SELECT jsonb_agg(to_jsonb(r) ORDER BY r.updated_at DESC)
+      FROM public.reports r WHERE r.status = 'disembunyikan'
+    ), '[]'::jsonb),
+    'flags', coalesce((
+      SELECT jsonb_agg(to_jsonb(f) || jsonb_build_object('reporter_name', p.display_name)
+                       ORDER BY f.created_at DESC)
+      FROM public.content_reports f
+      LEFT JOIN public.profiles p ON p.id = f.reporter_id
+    ), '[]'::jsonb)
+  );
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.kfj_mark_system_verified(p_secret text, p_report_id uuid, p_note text)
+RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, private AS $$
+DECLARE
+  v_report public.reports%ROWTYPE;
+  v_net integer;
+  v_threshold integer;
+BEGIN
+  PERFORM private.kfj_assert_bridge(p_secret);
+  SELECT * INTO v_report FROM public.reports WHERE id = p_report_id FOR UPDATE;
+  IF NOT FOUND OR v_report.status <> 'baru' OR v_report.is_seed THEN RETURN false; END IF;
+  IF char_length(trim(v_report.title)) < 8 OR char_length(trim(v_report.body)) < 15 THEN
+    RETURN false;
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.content_reports
+             WHERE target_type = 'report' AND target_id = p_report_id AND state = 'open') THEN
+    RETURN false;
+  END IF;
+  SELECT coalesce(sum(value), 0) INTO v_net FROM public.votes
+  WHERE report_id = p_report_id AND user_id <> v_report.author_id;
+  v_threshold := CASE WHEN EXISTS (
+    SELECT 1 FROM public.report_photos WHERE report_id = p_report_id
+  ) THEN 5 ELSE 10 END;
+  IF v_net < v_threshold THEN RETURN false; END IF;
+  UPDATE public.reports SET status = 'terverifikasi', updated_at = now() WHERE id = p_report_id;
+  INSERT INTO public.status_history (report_id, from_status, to_status, actor_name, note)
+  VALUES (p_report_id, 'baru', 'terverifikasi', 'Sistem Verifikasi Otomatis', p_note);
+  RETURN true;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.kfj_submit_region_rating(
+  p_secret text, p_region_slug text, p_user_id uuid, p_score integer, p_note text
+) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, private AS $$
+DECLARE v_region_id integer; v_row public.region_ratings%ROWTYPE;
+BEGIN
+  PERFORM private.kfj_assert_bridge(p_secret);
+  IF p_score NOT BETWEEN 1 AND 5 THEN
+    RAISE invalid_parameter_value USING MESSAGE = 'Nilai rating harus 1 hingga 5.';
+  END IF;
+  SELECT id INTO v_region_id FROM public.regions WHERE slug = p_region_slug;
+  IF v_region_id IS NULL THEN
+    RAISE invalid_parameter_value USING MESSAGE = 'Wilayah tidak valid.';
+  END IF;
+  INSERT INTO public.region_ratings (region_id, user_id, score, note, is_seed)
+  VALUES (v_region_id, p_user_id, p_score, nullif(trim(coalesce(p_note, '')), ''), false)
+  ON CONFLICT (region_id, user_id) DO UPDATE SET
+    score = EXCLUDED.score, note = EXCLUDED.note, is_seed = false, updated_at = now()
+  RETURNING * INTO v_row;
+  RETURN to_jsonb(v_row);
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.kfj_store_media(
+  p_secret text, p_id text, p_uploader_id uuid, p_content_type text, p_data_base64 text
+) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, private AS $$
+BEGIN
+  PERFORM private.kfj_assert_bridge(p_secret);
+  INSERT INTO public.uploaded_media (id, uploader_id, content_type, data_base64)
+  VALUES (p_id, p_uploader_id, coalesce(p_content_type, 'image/webp'), p_data_base64)
+  ON CONFLICT (id) DO UPDATE SET
+    uploader_id = EXCLUDED.uploader_id,
+    content_type = EXCLUDED.content_type,
+    data_base64 = EXCLUDED.data_base64;
+  RETURN jsonb_build_object('id', p_id);
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.kfj_get_media(p_secret text, p_id text)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, private AS $$
+DECLARE v_row public.uploaded_media%ROWTYPE;
+BEGIN
+  PERFORM private.kfj_assert_bridge(p_secret);
+  SELECT * INTO v_row FROM public.uploaded_media WHERE id = p_id;
+  IF NOT FOUND THEN RETURN NULL; END IF;
+  RETURN jsonb_build_object('data_base64', v_row.data_base64, 'content_type', v_row.content_type);
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.kfj_register_upload(
+  p_secret text, p_owner_id uuid, p_storage_path text, p_thumb_path text, p_purpose text
+) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, private AS $$
+BEGIN
+  PERFORM private.kfj_assert_bridge(p_secret);
+  INSERT INTO public.upload_registry (storage_path, thumb_path, owner_id, purpose, expires_at)
+  VALUES (p_storage_path, p_thumb_path, p_owner_id, p_purpose, now() + interval '24 hours')
+  ON CONFLICT (storage_path) DO UPDATE SET
+    thumb_path = EXCLUDED.thumb_path, owner_id = EXCLUDED.owner_id,
+    purpose = EXCLUDED.purpose, used_at = NULL, used_by_report_id = NULL,
+    expires_at = EXCLUDED.expires_at;
+  RETURN jsonb_build_object('storagePath', p_storage_path);
+END;
+$$;
+
+-- Claims a registered avatar/banner upload for its owner's profile.
+-- Owner + purpose must match; the saved URL may be the storage or thumb
+-- path. Expired-unused, unknown, or other people's uploads are rejected;
+-- re-claiming your own already-claimed image is idempotent.
+CREATE OR REPLACE FUNCTION public.kfj_claim_profile_upload(
+  p_secret text, p_owner_id uuid, p_storage_path text, p_purpose text
+) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, private AS $$
+DECLARE v_claimed integer;
+BEGIN
+  PERFORM private.kfj_assert_bridge(p_secret);
+  IF p_purpose NOT IN ('avatar', 'banner') THEN
+    RAISE invalid_parameter_value USING MESSAGE = 'Tujuan unggahan profil tidak valid.';
+  END IF;
+  UPDATE public.upload_registry
+  SET used_at = coalesce(used_at, now())
+  WHERE (storage_path = p_storage_path OR thumb_path = p_storage_path)
+    AND owner_id = p_owner_id
+    AND purpose = p_purpose
+    AND (used_at IS NOT NULL OR expires_at > now());
+  GET DIAGNOSTICS v_claimed = ROW_COUNT;
+  IF v_claimed <> 1 THEN
+    RAISE invalid_parameter_value USING MESSAGE = 'Foto profil harus berasal dari unggahan akun Anda sendiri yang belum kedaluwarsa.';
+  END IF;
+  RETURN jsonb_build_object('claimed', true, 'storagePath', p_storage_path);
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.kfj_gc_expired_uploads(p_secret text)
+RETURNS integer LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, private AS $$
+DECLARE v_count integer;
+BEGIN
+  PERFORM private.kfj_assert_bridge(p_secret);
+  -- Claimed uploads (used_at set, incl. avatar/banner) are kept; expired
+  -- orphans of every purpose are collected. Legacy avatar/banner saved
+  -- before claiming existed stays protected while its owner profile
+  -- still references it.
+  WITH expired AS (
+    DELETE FROM public.upload_registry u
+    WHERE u.used_at IS NULL AND u.expires_at <= now()
+      AND NOT EXISTS (
+        SELECT 1 FROM public.profiles pr
+        WHERE pr.id = u.owner_id
+          AND (
+            (u.purpose = 'avatar' AND pr.avatar_url IN (u.storage_path, u.thumb_path))
+            OR (u.purpose = 'banner' AND pr.banner_url IN (u.storage_path, u.thumb_path))
+          )
+      )
+    RETURNING u.storage_path, u.thumb_path
+  ), media AS (
+    DELETE FROM public.uploaded_media m USING expired e
+    WHERE m.id IN (
+      replace(e.storage_path, '/api/media/', ''),
+      replace(e.thumb_path, '/api/media/', '')
+    )
+    RETURNING m.id
+  )
+  SELECT count(*) INTO v_count FROM expired;
+  RETURN v_count;
+END;
+$$;
+
+-- Notification payload parity: recipient userId + actor avatar.
+CREATE OR REPLACE FUNCTION public.kfj_list_notifications(
+  p_secret text,
+  p_recipient_id uuid,
+  p_limit integer DEFAULT 25
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, private, extensions, pg_temp
+AS $$
+DECLARE
+  v_unread integer := 0;
+  v_items jsonb := '[]'::jsonb;
+BEGIN
+  PERFORM private.kfj_assert_bridge(p_secret);
+
+  SELECT COUNT(*)::integer INTO v_unread
+  FROM public.notifications
+  WHERE recipient_id = p_recipient_id
+    AND is_read = false;
+
+  SELECT coalesce(jsonb_agg(row_json), '[]'::jsonb) INTO v_items
+  FROM (
+    SELECT jsonb_build_object(
+      'id', n.id,
+      'userId', n.recipient_id,
+      'type', n.type,
+      'actorId', n.actor_id,
+      'actorName', n.actor_name,
+      'actorUsername', n.actor_username,
+      'actorAvatarUrl', actor.avatar_url,
+      'reportId', n.report_id,
+      'reportTitle', n.report_title,
+      'commentId', n.comment_id,
+      'messagePreview', n.message_preview,
+      'regionSlug', n.region_slug,
+      'regionDisplayName', n.region_display_name,
+      'isRead', n.is_read,
+      'readAt', n.read_at,
+      'createdAt', n.created_at
+    ) AS row_json
+    FROM public.notifications n
+    LEFT JOIN public.profiles actor ON actor.id = n.actor_id
+    WHERE n.recipient_id = p_recipient_id
+    ORDER BY n.created_at DESC
+    LIMIT least(greatest(coalesce(p_limit, 25), 1), 50)
+  ) sub;
+
+  RETURN jsonb_build_object('unreadCount', v_unread, 'items', v_items);
+END;
+$$;
+
+-- Bridge pattern: functions verify the server credential internally.
+DO $$
+DECLARE fn text;
+BEGIN
+  FOREACH fn IN ARRAY ARRAY[
+    'kfj_ensure_profile(text, uuid, text, text, text, text, text, text)',
+    'kfj_create_report(text, jsonb)',
+    'kfj_edit_report_content(text, uuid, uuid, timestamptz, text, text)',
+    'kfj_toggle_vote(text, uuid, uuid, integer)',
+    'kfj_add_comment(text, uuid, uuid, text, uuid)',
+    'kfj_update_report_status(text, uuid, uuid, text, text, text, jsonb)',
+    'kfj_hide_comment(text, uuid, uuid, text, text)',
+    'kfj_create_content_flag(text, uuid, text, uuid, text)',
+    'kfj_review_content_flag(text, uuid, uuid, text, text)',
+    'kfj_list_moderation_data(text)',
+    'kfj_mark_system_verified(text, uuid, text)',
+    'kfj_submit_region_rating(text, text, uuid, integer, text)',
+    'kfj_store_media(text, text, uuid, text, text)',
+    'kfj_get_media(text, text)',
+    'kfj_register_upload(text, uuid, text, text, text)',
+    'kfj_gc_expired_uploads(text)',
+    'kfj_claim_profile_upload(text, uuid, text, text)',
+    'kfj_list_notifications(text, uuid, integer)'
+  ] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION public.%s FROM PUBLIC, authenticated', fn);
+    EXECUTE format('GRANT EXECUTE ON FUNCTION public.%s TO anon, service_role', fn);
+  END LOOP;
+END
+$$;
+
+COMMIT;

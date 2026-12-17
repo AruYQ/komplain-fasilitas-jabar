@@ -154,8 +154,13 @@ export function RightSidebar({ regions, summary }: RightSidebarProps) {
               <li key={post.id} className={styles.recentItem}>
                 <Link href={`/laporan/${post.id}`} className={styles.recentLink}>
                   <div className={styles.recentContent}>
-                    <span className={styles.recentRegion}>j/{post.regionDisplayName}</span>
-                    <span className={styles.recentTitle}>{post.title}</span>
+                    <span className={styles.recentRegion}>
+                      j/{post.regionDisplayName}
+                      {post.isSeed ? ` · ${t.feed.seedExample}` : ''}
+                    </span>
+                    <span className={styles.recentTitle} style={{ overflowWrap: 'anywhere' }}>
+                      {post.title}
+                    </span>
                     <span className={`${styles.recentMeta} mono`}>
                       <span>▲ {post.voteCount}</span>
                       <span aria-hidden="true">·</span>
@@ -172,6 +177,9 @@ export function RightSidebar({ regions, summary }: RightSidebarProps) {
                       className={styles.recentThumb}
                       loading="lazy"
                       decoding="async"
+                      onError={(event) => {
+                        event.currentTarget.style.display = 'none';
+                      }}
                     />
                   ) : null}
                 </Link>

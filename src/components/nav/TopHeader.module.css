@@ -984,3 +984,13 @@
   background-color: var(--surface-subtle);
   flex-shrink: 0;
 }
+
+/* Long unbroken usernames/titles/queries must not overflow the header. */
+.itemText,
+.reportTitle,
+.userName,
+.userHandle,
+.regionChipText {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}

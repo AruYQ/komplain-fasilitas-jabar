@@ -5,7 +5,11 @@ import {
   submitRegionRating,
 } from '@/features/reports/repository';
 import { getServerSession } from '@/lib/auth-session';
-import { assertSameOriginRequest, checkDistributedRateLimit } from '@/lib/security/request-guard';
+import {
+  assertSameOriginRequest,
+  checkDistributedRateLimit,
+  readJsonObjectBody,
+} from '@/lib/security/request-guard';
 
 export const runtime = 'nodejs';
 
@@ -48,21 +52,19 @@ export async function POST(request: Request, context: { params: Promise<{ slug: 
   if (rateError) return rateError;
 
   const { slug } = await context.params;
-  let score: number;
   let note: string | null = null;
 
-  try {
-    const body = (await request.json()) as { score?: unknown; note?: unknown };
-    if (typeof body.score !== 'number') {
-      return NextResponse.json({ error: 'Nilai rating wajib diisi (1–5).' }, { status: 400 });
-    }
-    score = body.score;
-    if (typeof body.note === 'string') {
-      note = body.note;
-    }
-  } catch {
-    return NextResponse.json({ error: 'Format payload rating tidak valid.' }, { status: 400 });
+  const parsed = await readJsonObjectBody(request, 8192);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.body;
+  if (typeof body.score !== 'number' || !Number.isFinite(body.score)) {
+    return NextResponse.json({ error: 'Nilai rating wajib diisi (1–5).' }, { status: 400 });
   }
+  const score = body.score;
+  if (body.note !== undefined && body.note !== null && typeof body.note !== 'string') {
+    return NextResponse.json({ error: 'Catatan rating tidak valid.' }, { status: 400 });
+  }
+  note = (body.note as string | null | undefined) ?? null;
 
   try {
     const summary = await submitRegionRating(slug, session.userId, score, note);

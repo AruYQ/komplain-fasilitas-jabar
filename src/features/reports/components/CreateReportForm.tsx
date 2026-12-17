@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/Primitives';
 import type { ReportFeedItem } from '@/features/reports/types';
 import { FACILITY_CATEGORIES, WEST_JAVA_REGIONS } from '@/lib/constants';
-import { useDummyUser } from '@/lib/dummy-auth';
+import { scopedStorageKey, useDummyUser } from '@/lib/dummy-auth';
 import { useI18n, usePreferences } from '@/lib/preferences-store';
 import { pushToast } from '@/lib/toast-store';
 import styles from './CreateReportForm.module.css';
@@ -52,15 +52,39 @@ export function CreateReportForm({ initialRegionSlug }: { initialRegionSlug?: st
   const [recoveredDraft, setRecoveredDraft] = useState(false);
   const [draftSavedAt, setDraftSavedAt] = useState<string | null>(null);
   const [duplicates, setDuplicates] = useState<ReportFeedItem[]>([]);
-  const hydratedRef = useRef(false);
+  // Draft autosave is scoped per account (guests get their own scope), so
+  // switching accounts never inherits another account's draft.
+  const draftKey = scopedStorageKey(DRAFT_KEY, user?.id ?? null);
+  const hydratedScopeRef = useRef<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const consentCheckboxRef = useRef<HTMLInputElement | null>(null);
 
-  // Restore saved local draft on mount (safety net against accidental refresh/disconnect)
+  // Restore this account's saved draft (safety net against refresh).
+  // Runs again whenever the account scope changes: the form resets first,
+  // then only the new scope's draft is restored.
   useEffect(() => {
     const timer = window.setTimeout(() => {
       try {
-        const raw = localStorage.getItem(DRAFT_KEY);
+        // Legacy unscoped draft has no known owner; never inherit it.
+        localStorage.removeItem(DRAFT_KEY);
+      } catch {
+        // Ignore storage error
+      }
+      setTitle('');
+      setRegionSlug(defaultRegion);
+      setCategorySlug('jalan-trotoar');
+      setDistrictName('');
+      setLocationLabel('');
+      setShowLocationFields(false);
+      setBody('');
+      setPhotos([]);
+      setConsentAccepted(false);
+      setConsentError(false);
+      setRecoveredDraft(false);
+      setDraftSavedAt(null);
+      setDuplicates([]);
+      try {
+        const raw = localStorage.getItem(draftKey);
         if (raw) {
           const parsed = JSON.parse(raw) as Partial<DraftPayload>;
           if (parsed.title || parsed.body) {
@@ -82,16 +106,27 @@ export function CreateReportForm({ initialRegionSlug }: { initialRegionSlug?: st
       } catch {
         // Ignore storage error
       } finally {
-        hydratedRef.current = true;
+        hydratedScopeRef.current = draftKey;
       }
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [initialRegionSlug]);
+    // defaultRegion is derived from initialRegionSlug/home preference.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draftKey, initialRegionSlug]);
 
-  // Debounced draft autosave
+  // Debounced draft autosave, only into the current account's scope and
+  // only after that scope's draft has been restored (no cross-account leak
+  // while the session is still resolving).
   useEffect(() => {
-    if (!hydratedRef.current) return;
-    if (!title.trim() && !body.trim() && !locationLabel.trim() && !districtName.trim()) return;
+    if (hydratedScopeRef.current !== draftKey) return;
+    if (!title.trim() && !body.trim() && !locationLabel.trim() && !districtName.trim()) {
+      try {
+        localStorage.removeItem(draftKey);
+      } catch {
+        // Ignore storage error
+      }
+      return;
+    }
 
     const timer = window.setTimeout(() => {
       try {
@@ -103,7 +138,7 @@ export function CreateReportForm({ initialRegionSlug }: { initialRegionSlug?: st
           locationLabel,
           body,
         };
-        localStorage.setItem(DRAFT_KEY, JSON.stringify(payload));
+        localStorage.setItem(draftKey, JSON.stringify(payload));
         setDraftSavedAt(
           new Date().toLocaleTimeString(locale === 'en' ? 'en-US' : 'id-ID', {
             hour: '2-digit',
@@ -116,7 +151,7 @@ export function CreateReportForm({ initialRegionSlug }: { initialRegionSlug?: st
     }, 450);
 
     return () => window.clearTimeout(timer);
-  }, [body, categorySlug, districtName, locale, locationLabel, regionSlug, title]);
+  }, [body, categorySlug, districtName, draftKey, locale, locationLabel, regionSlug, title]);
 
   // Smart duplicate check (FixMyStreet / SeeClickFix pattern)
   useEffect(() => {
@@ -157,7 +192,7 @@ export function CreateReportForm({ initialRegionSlug }: { initialRegionSlug?: st
     setRecoveredDraft(false);
     setDraftSavedAt(null);
     try {
-      localStorage.removeItem(DRAFT_KEY);
+      localStorage.removeItem(draftKey);
     } catch {
       // Ignore
     }
@@ -310,7 +345,7 @@ export function CreateReportForm({ initialRegionSlug }: { initialRegionSlug?: st
         return;
       }
       try {
-        localStorage.removeItem(DRAFT_KEY);
+        localStorage.removeItem(draftKey);
       } catch {
         // Ignore
       }

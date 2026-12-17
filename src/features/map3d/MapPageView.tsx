@@ -1,10 +1,10 @@
 'use client';
 
 import Link from 'next/link';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { SeedBadge } from '@/components/ui/Primitives';
 import { SectionErrorBoundary } from '@/components/ui/SectionErrorBoundary';
-import type { RegionStatsItem } from '@/features/reports/types';
+import type { RegionStatsItem, StatisticsPayload } from '@/features/reports/types';
 import { formatHonestResolution } from '@/lib/format';
 import { useI18n } from '@/lib/preferences-store';
 import { WestJavaTileMap3D } from './WestJavaTileMap3D';
@@ -12,17 +12,57 @@ import styles from './MapPageView.module.css';
 
 export interface MapPageViewProps {
   realRegions: RegionStatsItem[];
-  withSeedRegions: RegionStatsItem[];
+  /** Optional preloaded seed regions; when absent they load lazily on toggle. */
+  withSeedRegions?: RegionStatsItem[];
   realTotal: number;
 }
 
 export function MapPageView({ realRegions, withSeedRegions, realTotal }: MapPageViewProps) {
   const { locale, t } = useI18n();
-  // Default to seed preview when no real reports exist yet so the 3D relief map is immediately vivid
-  const [includeSeed, setIncludeSeed] = useState(realTotal === 0);
+  const isEn = locale === 'en';
+  // Default is real data only — even when empty. Examples appear only after
+  // the explicit "+ Contoh" toggle and stay labelled with the seed badge.
+  const [includeSeed, setIncludeSeed] = useState(false);
+  const [seedRegions, setSeedRegions] = useState<RegionStatsItem[] | null>(withSeedRegions ?? null);
+  const [seedLoading, setSeedLoading] = useState(false);
+  const [seedError, setSeedError] = useState(false);
+  const seedRequestRef = useRef(0);
   const [selectedSlug, setSelectedSlug] = useState<string | null>(null);
 
-  const activeRegions = includeSeed ? withSeedRegions : realRegions;
+  async function handleToggleSeed(next: boolean) {
+    if (!next) {
+      setIncludeSeed(false);
+      setSeedError(false);
+      return;
+    }
+    if (seedRegions) {
+      setIncludeSeed(true);
+      return;
+    }
+    const reqId = ++seedRequestRef.current;
+    setSeedLoading(true);
+    setSeedError(false);
+    try {
+      const res = await fetch('/api/stats?includeSeed=true', {
+        headers: { Accept: 'application/json' },
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const payload = (await res.json()) as StatisticsPayload & { seedIncluded?: boolean };
+      if (reqId !== seedRequestRef.current) return;
+      // Never label a payload as examples unless the API confirms seed scope.
+      if (!payload.includeSeed && !payload.seedIncluded) throw new Error('seed scope missing');
+      setSeedRegions(payload.regions);
+      setIncludeSeed(true);
+    } catch {
+      if (reqId !== seedRequestRef.current) return;
+      setSeedError(true);
+      setIncludeSeed(false);
+    } finally {
+      if (reqId === seedRequestRef.current) setSeedLoading(false);
+    }
+  }
+
+  const activeRegions = includeSeed && seedRegions ? seedRegions : realRegions;
 
   const rankedRegions = useMemo(
     () =>
@@ -60,20 +100,37 @@ export function MapPageView({ realRegions, withSeedRegions, realTotal }: MapPage
             type="button"
             className={`${styles.segBtn} ${!includeSeed ? styles.segBtnActive : ''}`}
             aria-pressed={!includeSeed}
-            onClick={() => setIncludeSeed(false)}
+            onClick={() => void handleToggleSeed(false)}
           >
-            {locale === 'en' ? 'Real data' : 'Data nyata'}
+            {isEn ? 'Real data' : 'Data nyata'}
           </button>
           <button
             type="button"
             className={`${styles.segBtn} ${includeSeed ? styles.segBtnActive : ''}`}
             aria-pressed={includeSeed}
-            onClick={() => setIncludeSeed(true)}
+            aria-busy={seedLoading}
+            disabled={seedLoading}
+            onClick={() => void handleToggleSeed(true)}
           >
-            {locale === 'en' ? '+ Examples' : '+ Contoh'}
+            {seedLoading ? (isEn ? 'Loading...' : 'Memuat...') : isEn ? '+ Examples' : '+ Contoh'}
           </button>
         </div>
       </header>
+
+      {includeSeed ? (
+        <p role="status">{t.map.seedPreviewNote}</p>
+      ) : realTotal === 0 ? (
+        <p role="status">{t.map.emptyRealNote}</p>
+      ) : null}
+
+      {seedError ? (
+        <p role="alert">
+          {t.map.seedLoadError}
+          <button type="button" onClick={() => void handleToggleSeed(true)}>
+            {t.errors.retry}
+          </button>
+        </p>
+      ) : null}
 
       <SectionErrorBoundary
         title={t.errors.genericTitle}

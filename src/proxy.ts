@@ -9,6 +9,7 @@ import {
   verifySessionToken,
 } from '@/lib/security/auth-crypto';
 import { hasPermission } from '@/lib/security/rbac';
+import { logSafeError } from '@/lib/security/safe-errors';
 import { checkIpRateLimit } from '@/lib/security/request-guard';
 import { getSupabasePublicConfig } from '@/lib/supabase/config';
 import type { UserRole } from '@/lib/supabase/types';
@@ -16,7 +17,16 @@ import type { UserRole } from '@/lib/supabase/types';
 const MAX_API_JSON_BYTES = 256 * 1024;
 const MAX_UPLOAD_BYTES = 6 * 1024 * 1024;
 
-function applySecurityHeaders(response: NextResponse): NextResponse {
+function applySecurityHeaders(response: NextResponse, pathname?: string): NextResponse {
+  if (
+    pathname &&
+    (pathname.startsWith('/api/auth') ||
+      pathname.startsWith('/api/profile') ||
+      pathname.startsWith('/api/notifications') ||
+      pathname.startsWith('/api/admin'))
+  ) {
+    response.headers.set('Cache-Control', 'no-store');
+  }
   response.headers.set('X-Content-Type-Options', 'nosniff');
   response.headers.set('X-Frame-Options', 'DENY');
   response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
@@ -45,6 +55,7 @@ export async function proxy(request: NextRequest) {
           { error: 'Ukuran payload permintaan melebihi batas aman server.' },
           { status: 413 },
         ),
+        pathname,
       );
     }
 
@@ -52,7 +63,7 @@ export async function proxy(request: NextRequest) {
       ? checkIpRateLimit(request, 'proxy-auth-burst', 30, 60 * 1000)
       : checkIpRateLimit(request, 'proxy-api-burst', 120, 60 * 1000);
     if (burstLimit) {
-      return applySecurityHeaders(burstLimit);
+      return applySecurityHeaders(burstLimit, pathname);
     }
   }
 
@@ -69,59 +80,67 @@ export async function proxy(request: NextRequest) {
   let activeUid: string | null = null;
   let shouldClearAuthCookie = false;
 
-  const supabaseConfig = getSupabasePublicConfig();
-  if (supabaseConfig) {
-    const supabase = createServerClient(supabaseConfig.url, supabaseConfig.anonKey, {
-      cookies: {
-        getAll() {
-          return request.cookies.getAll();
+  try {
+    const supabaseConfig = getSupabasePublicConfig();
+    if (supabaseConfig) {
+      const supabase = createServerClient(supabaseConfig.url, supabaseConfig.anonKey, {
+        cookies: {
+          getAll() {
+            return request.cookies.getAll();
+          },
+          setAll(cookiesToSet) {
+            cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value));
+            response = NextResponse.next({ request: { headers: requestHeaders } });
+            cookiesToSet.forEach(({ name, value, options }) =>
+              response.cookies.set(name, value, options),
+            );
+          },
         },
-        setAll(cookiesToSet) {
-          cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value));
-          response = NextResponse.next({ request: { headers: requestHeaders } });
-          cookiesToSet.forEach(({ name, value, options }) =>
-            response.cookies.set(name, value, options),
-          );
-        },
-      },
-    });
+      });
 
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (user) {
-      const { data: profile } = await supabase
-        .from('profiles')
-        .select('role')
-        .eq('id', user.id)
-        .maybeSingle();
-      activeUid = user.id;
-      activeRole = (profile?.role as UserRole | undefined) ?? 'user';
-    }
-  } else {
-    const rawToken = request.cookies.get(AUTH_SESSION_COOKIE_NAME)?.value;
-    if (rawToken) {
-      const verified = await verifySessionToken(rawToken);
-      if (verified) {
-        const liveUser = await getWebsiteUserById(verified.userId);
-        if (liveUser) {
-          activeUid = liveUser.id;
-          activeRole = liveUser.role;
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      if (user) {
+        const { data: profile } = await supabase
+          .from('profiles')
+          .select('role')
+          .eq('id', user.id)
+          .maybeSingle();
+        activeUid = user.id;
+        activeRole = (profile?.role as UserRole | undefined) ?? 'user';
+      }
+    } else {
+      const rawToken = request.cookies.get(AUTH_SESSION_COOKIE_NAME)?.value;
+      if (rawToken) {
+        const verified = await verifySessionToken(rawToken);
+        if (verified) {
+          const liveUser = await getWebsiteUserById(verified.userId);
+          if (liveUser) {
+            activeUid = liveUser.id;
+            activeRole = liveUser.role;
+          } else {
+            shouldClearAuthCookie = true;
+          }
         } else {
+          // Tampered or expired HMAC cookie -> force clear immediately
           shouldClearAuthCookie = true;
         }
-      } else {
-        // Tampered or expired HMAC cookie -> force clear immediately
-        shouldClearAuthCookie = true;
-      }
-    } else if (!isDemoAuthDisabled()) {
-      const dummyId = request.cookies.get(DUMMY_AUTH_COOKIE_NAME)?.value;
-      const persona = findDummyPersonaById(dummyId);
-      if (persona) {
-        activeUid = persona.id;
-        activeRole = persona.role;
+      } else if (!isDemoAuthDisabled()) {
+        const dummyId = request.cookies.get(DUMMY_AUTH_COOKIE_NAME)?.value;
+        const persona = findDummyPersonaById(dummyId);
+        if (persona) {
+          activeUid = persona.id;
+          activeRole = persona.role;
+        }
       }
     }
+  } catch (error) {
+    // A session-store/upstream failure must not 500 every page; treat the
+    // request as signed out (admin routes still fail closed below).
+    logSafeError('proxy:session', error, 500);
+    activeUid = null;
+    activeRole = null;
   }
 
   // Enforce strict per-endpoint RBAC at the proxy boundary for /api/admin/*
@@ -134,7 +153,7 @@ export async function proxy(request: NextRequest) {
       if (shouldClearAuthCookie) {
         unauth.cookies.set(AUTH_SESSION_COOKIE_NAME, '', buildSessionCookieOptions(0));
       }
-      return applySecurityHeaders(unauth);
+      return applySecurityHeaders(unauth, pathname);
     }
 
     const requiredPermission = pathname.startsWith('/api/admin/roles')
@@ -151,6 +170,7 @@ export async function proxy(request: NextRequest) {
           },
           { status: 403 },
         ),
+        pathname,
       );
     }
   }
@@ -163,7 +183,7 @@ export async function proxy(request: NextRequest) {
     response.cookies.set(DUMMY_AUTH_COOKIE_NAME, '', buildSessionCookieOptions(0));
   }
 
-  return applySecurityHeaders(response);
+  return applySecurityHeaders(response, pathname);
 }
 
 export const config = {

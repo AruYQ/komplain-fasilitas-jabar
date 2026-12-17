@@ -15,6 +15,7 @@ import {
   hideComment,
   listModerationData,
   queryFeedReports,
+  registerUpload,
   reviewContentFlag,
   searchPlatform,
   submitRegionRating,
@@ -151,7 +152,13 @@ describe('Alur End-to-End Platform Reddit-Civic Jawa Barat', () => {
       }),
     ).rejects.toThrow(RepositoryError);
 
-    // 7. Moderator succeeds with bukti_selesai photo
+    // 7. Moderator succeeds with a registered bukti_selesai upload
+    await registerUpload({
+      ownerId: MODERATOR.userId,
+      storagePath: '/api/media/test/proof.webp',
+      thumbPath: '/api/media/test/proof_thumb.webp',
+      purpose: 'bukti_selesai',
+    });
     const resolved = await updateReportStatus({
       reportId: created.id,
       actor: MODERATOR,
@@ -178,14 +185,14 @@ describe('Alur End-to-End Platform Reddit-Civic Jawa Barat', () => {
 
     // 9. Content flag deduplication + moderator review
     const flag = await createContentFlag({
-      reporter: CITIZEN_B,
+      reporter: CITIZEN_A,
       targetType: 'comment',
       targetId: rootComment.id,
       reason: 'Pengujian antrean aduan konten moderasi',
     });
     await expect(
       createContentFlag({
-        reporter: CITIZEN_B,
+        reporter: CITIZEN_A,
         targetType: 'comment',
         targetId: rootComment.id,
         reason: 'Duplikat aduan harus ditolak',
@@ -250,8 +257,8 @@ describe('Alur End-to-End Platform Reddit-Civic Jawa Barat', () => {
     expect(feed.items[0]?.regionSlug).toBe('kab-garut');
   });
 
-  it('mendukung downvote skor negatif, rating wilayah 27 kab/kota, pencarian global, dan statusBreakdown statistik', async () => {
-    // 1. Negative net score via downvotes
+  it('mendukung downvote dengan lantai skor nol, rating wilayah 27 kab/kota, pencarian global, dan statusBreakdown statistik', async () => {
+    // 1. Downvotes cannot push the public score below zero
     const feed = await queryFeedReports({ sort: 'terbaru', includeSeed: false });
     const target = feed.items[0];
     expect(target).toBeDefined();
@@ -259,7 +266,7 @@ describe('Alur End-to-End Platform Reddit-Civic Jawa Barat', () => {
       await toggleVote(target.id, 'voter-neg-1', -1);
       const neg2 = await toggleVote(target.id, 'voter-neg-2', -1);
       expect(neg2.viewerVote).toBe(-1);
-      expect(neg2.voteCount).toBeLessThan(0);
+      expect(neg2.voteCount).toBe(0);
     }
 
     // 2. Region rating: empty region has no seed ratings; seeded region has seed ratings
@@ -294,7 +301,7 @@ describe('Alur End-to-End Platform Reddit-Civic Jawa Barat', () => {
     expect(statsSeed.totalProvinceRatings).toBeGreaterThan(100);
     expect(statsSeed.averageProvinceRating).not.toBeNull();
   });
-  it('hanya mengizinkan pemilik menyunting laporan baru dengan versi terbaru', async () => {
+  it('mengizinkan pemilik menyunting laporan baru/terverifikasi dengan versi terbaru', async () => {
     const report = await createReport({
       author: CITIZEN_A,
       title: 'Contoh uji lampu jalan redup',
@@ -347,9 +354,17 @@ describe('Alur End-to-End Platform Reddit-Civic Jawa Barat', () => {
       toStatus: 'terverifikasi',
       note: 'Contoh verifikasi moderator.',
     });
-    await expect(
-      updateReportContent({ ...edit, expectedUpdatedAt: reviewed.updatedAt }),
-    ).rejects.toMatchObject({ statusCode: 409 });
+    // Edit after verification is allowed and recorded; with no non-author
+    // support to protect, verification status is retained.
+    const reverified = await updateReportContent({
+      ...edit,
+      expectedUpdatedAt: reviewed.updatedAt,
+      title: 'Contoh uji lampu jalan padam total',
+    });
+    expect(reverified.editCount).toBeGreaterThan(0);
+    expect(reverified.editedAt).not.toBeNull();
+    const afterEdit = await getReportDetail(report.id, CITIZEN_A.userId);
+    expect(afterEdit?.status).toBe('terverifikasi');
   });
 });
 

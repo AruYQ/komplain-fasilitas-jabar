@@ -86,8 +86,16 @@ export function StatsPageView({ data: initialData }: { data: StatisticsPayload }
       if (!response.ok) {
         throw new Error(`HTTP ${response.status}`);
       }
-      const payload = (await response.json()) as StatisticsPayload;
+      const payload = (await response.json()) as StatisticsPayload & {
+        seedIncluded?: boolean;
+        dataScope?: string;
+      };
       if (reqId !== requestIdRef.current) return;
+      // Only present this as example preview when the API confirms seed scope;
+      // otherwise treat it as an error instead of mislabelling real data.
+      if (!payload.includeSeed && !payload.seedIncluded) {
+        throw new Error('seed scope missing');
+      }
       previewCacheRef.current = payload;
       setActiveData(payload);
       setHoveredBarIdx(null);
@@ -323,6 +331,7 @@ export function StatsPageView({ data: initialData }: { data: StatisticsPayload }
               <span className={styles.previewBadge} role="status">
                 <span className={styles.previewDot} aria-hidden="true" />
                 {t.stats.previewSeedActive}
+                {t.stats.previewSeedSuffix}
               </span>
             ) : (
               <span className={styles.honestSummary}>

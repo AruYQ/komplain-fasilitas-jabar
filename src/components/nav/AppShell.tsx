@@ -5,7 +5,9 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { OfflineBanner } from '@/components/ui/OfflineBanner';
 import { ToastViewport } from '@/components/ui/ToastViewport';
 import type { ProvinceStatsSummary, RegionStatsItem } from '@/features/reports/types';
+import { SESSION_EXPIRED_EVENT } from '@/lib/dummy-auth';
 import { useI18n } from '@/lib/preferences-store';
+import { pushToast } from '@/lib/toast-store';
 import { BrandLogo } from './BrandLogo';
 import { DummyAuthModal } from './DummyAuthModal';
 import { LeftSidebar } from './LeftSidebar';
@@ -32,6 +34,12 @@ export function AppShell({ children, regions, summary }: AppShellProps) {
     pathname.startsWith('/masuk/') ||
     pathname === '/daftar' ||
     pathname.startsWith('/daftar/');
+
+  useEffect(() => {
+    const handleSessionExpired = () => pushToast(t.auth.sessionExpired, 'accent');
+    window.addEventListener(SESSION_EXPIRED_EVENT, handleSessionExpired);
+    return () => window.removeEventListener(SESSION_EXPIRED_EVENT, handleSessionExpired);
+  }, [t.auth.sessionExpired]);
 
   useEffect(() => {
     const handleOpenAuth = () => setAuthModalOpen(true);

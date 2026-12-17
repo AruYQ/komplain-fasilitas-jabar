@@ -1,7 +1,11 @@
 import { NextResponse } from 'next/server';
 import { RepositoryError, hideComment } from '@/features/reports/repository';
 import { getServerSession } from '@/lib/auth-session';
-import { assertSameOriginRequest, checkIpRateLimit } from '@/lib/security/request-guard';
+import {
+  assertSameOriginRequest,
+  checkDistributedRateLimit,
+  readJsonObjectBody,
+} from '@/lib/security/request-guard';
 
 export const runtime = 'nodejs';
 
@@ -9,19 +13,28 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
   const csrfError = assertSameOriginRequest(request);
   if (csrfError) return csrfError;
 
-  const rateError = checkIpRateLimit(request, 'mod-comment', 60, 15 * 60 * 1000);
-  if (rateError) return rateError;
-
   const session = await getServerSession();
   if (!session) {
     return NextResponse.json({ error: 'Autentikasi diperlukan.' }, { status: 401 });
   }
+  const rateError = await checkDistributedRateLimit(
+    request,
+    'mod-comment',
+    30,
+    15 * 60 * 1000,
+    session.userId,
+    { sensitive: true },
+  );
+  if (rateError) return rateError;
 
-  let payload: Record<string, unknown>;
-  try {
-    payload = (await request.json()) as Record<string, unknown>;
-  } catch {
-    return NextResponse.json({ error: 'Payload tidak valid.' }, { status: 400 });
+  const parsed = await readJsonObjectBody(request, 8192);
+  if (!parsed.ok) return parsed.response;
+  const payload = parsed.body;
+  if (typeof payload.reason !== 'string') {
+    return NextResponse.json({ error: 'Alasan wajib berupa teks.' }, { status: 400 });
+  }
+  if (payload.action !== undefined && payload.action !== 'hide' && payload.action !== 'unhide') {
+    return NextResponse.json({ error: 'Aksi moderasi tidak valid.' }, { status: 400 });
   }
 
   const { id } = await context.params;
@@ -29,7 +42,8 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
     const updated = await hideComment({
       commentId: id,
       actor: session,
-      reason: String(payload.reason ?? ''),
+      reason: payload.reason,
+      action: payload.action === 'unhide' ? 'unhide' : 'hide',
     });
     return NextResponse.json(updated);
   } catch (error) {
