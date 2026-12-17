@@ -194,8 +194,9 @@ describe('Auth (scrypt + OTP + Google + HMAC) & Automated Verified Consensus', (
       }),
     ).rejects.toThrow('telepon');
 
-    // Without RESEND_API_KEY, OTP falls back transparently to local sandbox delivery
+    // Explicit non-production sandbox mode shows the OTP locally
     delete process.env.RESEND_API_KEY;
+    process.env.ENABLE_OTP_SANDBOX = 'true';
     const delivery = await deliverOtpChallenge({
       email: 'warga@example.com',
       code: '123456',

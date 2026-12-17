@@ -1046,3 +1046,57 @@
     transition: none;
   }
 }
+
+/* Email domain picker: locked suffix + preset chips */
+.emailDomainWrap {
+  display: flex;
+  align-items: stretch;
+  gap: 0.4rem;
+}
+.emailLocalInput {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.emailLockedSuffix {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 0.7rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--surface-muted, var(--surface));
+  color: var(--muted);
+  font-size: 0.88rem;
+  font-weight: 600;
+  white-space: nowrap;
+  user-select: none;
+}
+.emailAtSign {
+  display: inline-flex;
+  align-items: center;
+  color: var(--muted);
+  font-weight: 700;
+}
+.emailPresetRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+.emailPresetBtn {
+  padding: 0.28rem 0.65rem;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.emailPresetBtnActive {
+  border-color: var(--brand);
+  color: var(--brand);
+  background: var(--brand-soft);
+}
+.emailErrorHint {
+  font-size: 0.73rem;
+  color: var(--danger, #b42318);
+}

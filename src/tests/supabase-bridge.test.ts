@@ -78,6 +78,7 @@ describe('Supabase UUID & shared domain helpers', () => {
 
     process.env.RESEND_API_KEY = 're_test_key';
     delete process.env.OTP_FROM_EMAIL;
+    process.env.ENABLE_OTP_SANDBOX = 'true';
     const fetchSpy = vi
       .spyOn(globalThis, 'fetch')
       .mockResolvedValue(new Response('You can only send testing emails', { status: 403 }));

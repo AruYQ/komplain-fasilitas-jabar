@@ -4,10 +4,30 @@ export interface OtpDeliveryResult {
   sandboxReason?: 'missing_api_key' | 'resend_testing_sender_limit';
 }
 
+export class OtpDeliveryError extends Error {
+  readonly code = 'otp_delivery_unavailable';
+  constructor(
+    message = 'Pengiriman email OTP belum tersedia. Coba lagi nanti atau hubungi pengelola.',
+  ) {
+    super(message);
+    this.name = 'OtpDeliveryError';
+  }
+}
+
+function isProduction(): boolean {
+  return process.env.NODE_ENV === 'production' || process.env.VERCEL_ENV === 'production';
+}
+
+/** Sandbox OTP display is only for explicit non-production demo/dev mode. */
+export function otpSandboxAllowed(): boolean {
+  return !isProduction() && process.env.ENABLE_OTP_SANDBOX === 'true';
+}
+
 /**
- * Sends a 6-digit OTP email via Resend Free API when `RESEND_API_KEY` is configured.
- * When no email provider key is configured or Resend restricts `onboarding@resend.dev`
- * to the API owner address, falls back cleanly to on-screen Sandbox OTP mode.
+ * Sends a 6-digit OTP email via Resend when `RESEND_API_KEY` and a verified
+ * `OTP_FROM_EMAIL` sender are configured. Production fails closed: the OTP
+ * is never returned to the client when email cannot be delivered. On-screen
+ * sandbox OTP exists only with ENABLE_OTP_SANDBOX=true outside production.
  */
 export async function deliverOtpChallenge(input: {
   email: string;
@@ -16,16 +36,14 @@ export async function deliverOtpChallenge(input: {
   displayName?: string;
 }): Promise<OtpDeliveryResult> {
   const apiKey = process.env.RESEND_API_KEY?.trim();
-  if (!apiKey) {
-    return {
-      delivery: 'sandbox',
-      devOtpCode: input.code,
-      sandboxReason: 'missing_api_key',
-    };
+  const fromAddress = process.env.OTP_FROM_EMAIL?.trim();
+  const senderIsTesting = !fromAddress || fromAddress.toLowerCase().includes('@resend.dev');
+  if (!apiKey || senderIsTesting) {
+    if (otpSandboxAllowed()) {
+      return { delivery: 'sandbox', devOtpCode: input.code, sandboxReason: 'missing_api_key' };
+    }
+    throw new OtpDeliveryError();
   }
-
-  const fromAddress =
-    process.env.OTP_FROM_EMAIL?.trim() || 'Komplain Jabar <onboarding@resend.dev>';
   const subject =
     input.purpose === 'login'
       ? `Kode OTP Login Komplain Jabar: ${input.code}`
@@ -62,16 +80,17 @@ export async function deliverOtpChallenge(input: {
 
   if (!res.ok) {
     const errText = await res.text().catch(() => '');
-    // Free Resend testing sender (`onboarding@resend.dev`) only permits sending to the owner's email;
-    // degrade gracefully to on-screen sandbox OTP for other test recipients instead of failing signup.
-    if (res.status === 403 && fromAddress.toLowerCase().includes('@resend.dev')) {
+    if (otpSandboxAllowed() && res.status === 403) {
       return {
         delivery: 'sandbox',
         devOtpCode: input.code,
         sandboxReason: 'resend_testing_sender_limit',
       };
     }
-    throw new Error(`Gagal mengirim email OTP (${res.status}): ${errText.slice(0, 120)}`);
+    void errText;
+    throw new OtpDeliveryError(
+      'Email OTP gagal terkirim. Periksa alamat email lalu coba kirim ulang.',
+    );
   }
 
   return {

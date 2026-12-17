@@ -5,7 +5,8 @@ import {
   buildSessionCookieOptions,
   signSessionToken,
 } from '@/lib/security/auth-crypto';
-import { deliverOtpChallenge } from '@/lib/security/otp-mailer';
+import { validateEmailAddress } from '@/lib/email-address';
+import { deliverOtpChallenge, OtpDeliveryError } from '@/lib/security/otp-mailer';
 import {
   booleanField,
   checkSubjectAndIpRateLimit,
@@ -51,6 +52,15 @@ export async function POST(request: Request) {
     failClosedWhenDistributedUnavailable: true,
   });
   if (rateError) return rateError;
+
+  const emailCheck = validateEmailAddress(email);
+  if (!emailCheck.valid) {
+    return genericErrorResponse(
+      emailCheck.error ?? 'Format alamat email tidak valid.',
+      400,
+      'email_invalid',
+    );
+  }
 
   try {
     if (isSupabaseConfigured() && process.env.NEXT_PUBLIC_USE_SUPABASE_EMAIL_AUTH === 'true') {
@@ -107,6 +117,9 @@ export async function POST(request: Request) {
     response.cookies.set(AUTH_SESSION_COOKIE_NAME, token, buildSessionCookieOptions());
     return response;
   } catch (error) {
+    if (error instanceof OtpDeliveryError) {
+      return genericErrorResponse(error.message, 503, error.code);
+    }
     if (error instanceof AuthStoreError) {
       return safeErrorResponse(error, { route: 'auth/login' });
     }

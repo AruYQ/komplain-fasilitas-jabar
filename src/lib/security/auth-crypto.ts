@@ -9,13 +9,13 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { getLocalDataDir } from '@/lib/storage-dir';
+import { validateEmailAddress } from '@/lib/email-address';
 import type { UserRole } from '@/lib/supabase/types';
 
 const scryptAsync = promisify(scryptCallback);
 
 export const AUTH_SESSION_COOKIE_NAME = 'kfj-auth-session';
 const SESSION_TTL_SECONDS = 7 * 24 * 60 * 60; // 7 days
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const USERNAME_RE = /^[a-z0-9._-]{3,24}$/;
 
 let cachedSecret: string | null = null;
@@ -57,8 +57,11 @@ export function normalizeEmail(email: string): string {
 }
 
 export function isValidEmail(email: string): boolean {
-  const clean = normalizeEmail(email);
-  return clean.length >= 5 && clean.length <= 160 && EMAIL_RE.test(clean);
+  return validateEmailAddress(email).valid;
+}
+
+export function emailValidationError(email: string): string | null {
+  return validateEmailAddress(email).error;
 }
 
 export function isValidUsername(username: string): boolean {
