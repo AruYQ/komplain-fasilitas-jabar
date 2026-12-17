@@ -62,12 +62,7 @@ export function VotePill({
     }
 
     if (direction === -1 && isOwnReport) {
-      pushToast(
-        t.feed.lockedResolved === 'Locked'
-          ? 'You cannot downvote your own report.'
-          : 'Penulis tidak dapat menurunkan suara laporannya sendiri.',
-        'accent',
-      );
+      pushToast(t.feed.ownDownvoteBlocked, 'accent');
       return;
     }
 
@@ -122,8 +117,8 @@ export function VotePill({
       if (data.autoVerified) {
         pushToast(
           t.status.terverifikasi === 'Reviewed'
-            ? 'Your vote pushed this report to Auto-Verified (Reviewed)!'
-            : 'Dukungan Anda membuat laporan ini otomatis Terverifikasi (Ditinjau)!',
+            ? 'Your vote pushed this report to Verified!'
+            : 'Dukungan Anda membuat laporan ini otomatis Terverifikasi!',
         );
       }
     } catch (error) {
@@ -186,10 +181,15 @@ export function VotePill({
         className={`${styles.voteBtn} ${styles.downBtn}`}
         onClick={(event) => handleVote(-1, event)}
         aria-pressed={vote === -1}
-        disabled={isOwnReport}
         aria-disabled={locked || isOwnReport || undefined}
         aria-label={`${vote === -1 ? t.feed.downvotedLabel : t.feed.downvoteLabel} (${count})`}
-        title={vote === -1 ? t.feed.downvotedLabel : t.feed.downvoteLabel}
+        title={
+          isOwnReport
+            ? t.feed.ownDownvoteBlocked
+            : vote === -1
+              ? t.feed.downvotedLabel
+              : t.feed.downvoteLabel
+        }
       >
         <svg
           className={`${styles.arrow} ${popDir === 'down' ? styles.arrowPopDown : ''}`}

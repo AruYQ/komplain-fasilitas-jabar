@@ -808,7 +808,7 @@ export function AuthPageView({ initialMode }: AuthPageViewProps) {
                 <span>
                   {isEn ? 'Currently active:' : 'Sedang masuk:'}{' '}
                   <strong>{activeUser.displayName}</strong>{' '}
-                  <span className="mono">(@{activeUser.username})</span>
+                  <span className="mono">(u/{activeUser.username})</span>
                 </span>
                 <span className={styles.activeSessionActions}>
                   <Link href="/" className={styles.activeSessionLink}>

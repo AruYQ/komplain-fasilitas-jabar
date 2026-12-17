@@ -124,7 +124,7 @@ export function AccountSettingsView({
                   {providerLabel ? <span className={styles.rolePill}>{providerLabel}</span> : null}
                 </div>
                 <span className={`${styles.handle} mono`}>
-                  {user ? `@${user.username}` : locale === 'en' ? 'Not signed in' : 'Belum masuk'}
+                  {user ? `u/${user.username}` : locale === 'en' ? 'Not signed in' : 'Belum masuk'}
                 </span>
               </div>
             </div>

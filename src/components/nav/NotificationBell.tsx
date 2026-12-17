@@ -253,15 +253,15 @@ export function NotificationBell({ fullPage = false }: { fullPage?: boolean }) {
       return isEn ? 'supported your report' : 'mendukung laporanmu';
     }
     if (item.type === 'comment_reply') {
-      return isEn ? 'replied to your comment' : 'membalas komentarmu';
+      return isEn ? 'replied to your comment' : 'membalas komentar Anda';
     }
     if (item.type === 'region_new_report') {
       const region = item.regionDisplayName ?? item.regionSlug ?? '';
       return isEn
         ? `posted a new report in ${region}, a region you follow`
-        : `membuat laporan baru di ${region}, wilayah yang kamu ikuti`;
+        : `membuat laporan baru di ${region}, wilayah yang Anda ikuti`;
     }
-    return isEn ? 'commented on your report' : 'mengomentari laporanmu';
+    return isEn ? 'commented on your report' : 'mengomentari laporan Anda';
   };
 
   const title = isEn ? 'Notifications' : 'Notifikasi';
@@ -380,7 +380,7 @@ export function NotificationBell({ fullPage = false }: { fullPage?: boolean }) {
                 <span>
                   {isEn
                     ? 'Support votes, new comments, and new reports in regions you follow will show up here.'
-                    : 'Dukungan warga, komentar baru, dan laporan baru di wilayah yang kamu ikuti akan muncul di sini.'}
+                    : 'Dukungan warga, komentar baru, dan laporan baru di wilayah yang Anda ikuti akan muncul di sini.'}
                 </span>
               </div>
             ) : (

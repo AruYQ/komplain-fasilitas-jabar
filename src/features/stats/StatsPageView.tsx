@@ -462,7 +462,7 @@ export function StatsPageView({ data: initialData }: { data: StatisticsPayload }
                       maximumFractionDigits: 1,
                     },
                   )}
-                  <span className={styles.kpiRatingScale}> / 5</span>
+                  <span className={styles.kpiRatingScale}>/5</span>
                 </span>
                 <span className={styles.kpiSubMeta}>
                   {t.rating.votesCount(activeData.totalProvinceRatings)}

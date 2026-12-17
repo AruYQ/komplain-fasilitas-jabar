@@ -632,7 +632,7 @@ export function ModerationPanel({
                       <div className={styles.userInfo}>
                         <div className={styles.userNameLine}>
                           <span className={styles.userDisplayName}>{u.displayName}</span>
-                          <span className={`${styles.userHandle} mono`}>@{u.username}</span>
+                          <span className={`${styles.userHandle} mono`}>u/{u.username}</span>
                           <span className={styles.providerPill}>{providerLabel}</span>
                           <span className={`${styles.roleBadge} ${meta.badgeClass}`}>
                             {locale === 'en' ? meta.en : meta.id}

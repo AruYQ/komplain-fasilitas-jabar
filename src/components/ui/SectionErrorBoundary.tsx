@@ -27,12 +27,18 @@ export class SectionErrorBoundary extends Component<Props, State> {
 
   render() {
     if (this.state.hasError) {
+      const isEn =
+        typeof document !== 'undefined' && /(?:^|; )kfj-lang=en(?:;|$)/.test(document.cookie);
       return (
         <ErrorState
-          title={this.props.title ?? 'Bagian ini mengalami kendala sementara'}
+          title={
+            this.props.title ??
+            (isEn ? 'This section hit a temporary issue' : 'Bagian ini mengalami kendala sementara')
+          }
           description={
-            this.props.description ??
-            'Komponen lain tetap dapat digunakan. Klik coba lagi untuk memuat ulang.'
+            (this.props.description ?? isEn)
+              ? 'Other sections still work. Retry to reload this one.'
+              : 'Komponen lain tetap dapat digunakan. Klik coba lagi untuk memuat ulang.'
           }
           action={
             <Button
@@ -40,7 +46,7 @@ export class SectionErrorBoundary extends Component<Props, State> {
               size="sm"
               onClick={() => this.setState({ hasError: false })}
             >
-              {this.props.retryLabel ?? 'Coba lagi'}
+              {this.props.retryLabel ?? (isEn ? 'Retry' : 'Coba lagi')}
             </Button>
           }
         />

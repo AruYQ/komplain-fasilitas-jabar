@@ -55,13 +55,13 @@ function formatShortRelativeTime(isoDate: string, locale: Locale): string {
   if (diffSec < 60) return locale === 'en' ? 'now' : 'baru';
 
   const diffMin = Math.floor(diffSec / 60);
-  if (diffMin < 60) return `${diffMin}m`;
+  if (diffMin < 60) return locale === 'en' ? `${diffMin}m` : `${diffMin} mnt`;
 
   const diffHours = Math.floor(diffMin / 60);
-  if (diffHours < 24) return locale === 'en' ? `${diffHours}h` : `${diffHours}j`;
+  if (diffHours < 24) return locale === 'en' ? `${diffHours}h` : `${diffHours} jam`;
 
   const diffDays = Math.floor(diffHours / 24);
-  if (diffDays < 30) return locale === 'en' ? `${diffDays}d` : `${diffDays}h`;
+  if (diffDays < 30) return locale === 'en' ? `${diffDays}d` : `${diffDays} hari`;
 
   return new Intl.DateTimeFormat(locale === 'en' ? 'en-GB' : 'id-ID', {
     day: 'numeric',
