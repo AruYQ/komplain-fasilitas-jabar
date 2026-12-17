@@ -33,6 +33,20 @@ export function dismissToast(id: number): void {
 }
 
 export function pushToast(message: string, tone: ToastTone = 'neutral', durationMs = 3400): number {
+  // Dedupe: identical message already visible -> refresh its timer instead
+  // of stacking duplicates (e.g. repeated vote failures).
+  const existing = toasts.find((item) => item.message === message && item.tone === tone);
+  if (existing) {
+    if (typeof window !== 'undefined') {
+      const oldTimer = timers.get(existing.id);
+      if (oldTimer !== undefined) window.clearTimeout(oldTimer);
+      timers.set(
+        existing.id,
+        window.setTimeout(() => dismissToast(existing.id), durationMs),
+      );
+    }
+    return existing.id;
+  }
   const id = nextToastId++;
   const next = [...toasts.slice(-2), { id, message, tone }];
   toasts = next;

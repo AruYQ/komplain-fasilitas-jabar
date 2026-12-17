@@ -1201,6 +1201,7 @@ export function ReportDetailView({
             initialVote={report.viewerVote}
             locked={lockKind !== null}
             lockedReason={lockedReason}
+            authorId={report.authorId}
           />
 
           <a href="#komentar" className={styles.actionChip}>

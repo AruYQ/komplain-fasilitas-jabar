@@ -343,6 +343,7 @@ export function ReportPostCard({
             compact={isCompact}
             locked={lockKind !== null}
             lockedReason={lockKind === 'seed' ? t.feed.lockedSeed : t.feed.lockedResolved}
+            authorId={report.authorId}
           />
 
           <Link

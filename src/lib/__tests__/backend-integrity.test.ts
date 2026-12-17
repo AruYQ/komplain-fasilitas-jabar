@@ -393,6 +393,35 @@ describe('Backend integrity (A+D)', () => {
     expect(extractWebsiteAccountRows({ items: [{ id: 'b' }] })).toEqual([{ id: 'b' }]);
     expect(extractWebsiteAccountRows({ items: 'nope' })).toEqual([]);
     expect(extractWebsiteAccountRows(null)).toEqual([]);
+    // 0012: stale pre-0011 RPC overloads caused PGRST203 on vote/rating in
+    // production; the cleanup drops every non-canonical overload.
+    const migration0012 = await fs.readFile(
+      path.join(root, 'supabase/migrations/0012_rpc_overload_cleanup.sql'),
+      'utf8',
+    );
+    expect(migration0012).toContain("'public.kfj_toggle_vote(text, uuid, uuid, integer)'");
+    expect(migration0012).toContain(
+      "'public.kfj_submit_region_rating(text, text, uuid, integer, text)'",
+    );
+    // All app-called RPCs covered, not only the 0011 grant list.
+    for (const rpc of [
+      'kfj_consume_rate_limit',
+      'kfj_create_notification',
+      'kfj_notify_region_followers',
+      'kfj_set_region_follows',
+      'kfj_get_region_follows',
+      'kfj_mark_notifications_read',
+      'kfj_update_profile',
+      'kfj_admin_set_profile_role',
+      'kfj_list_non_dummy_profiles',
+    ]) {
+      expect(migration0012, rpc).toContain(`('${rpc}', 'public.${rpc}(`);
+    }
+    // Robust: null-safe signature resolution + dependent guard, no
+    // regprocedure cast that would roll back the whole migration.
+    expect(migration0012).toContain('to_regprocedure(canon.signature)');
+    expect(migration0012).toContain("d.deptype = 'n'");
+    expect(migration0012).not.toContain('::regprocedure::oid');
   });
 
   it('10+33: concurrent creates respect hourly cap; corrupt store quarantines', async () => {
