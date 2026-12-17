@@ -1,6 +1,7 @@
 'use client';
 
 import { useI18n } from '@/lib/preferences-store';
+import authStyles from '@/features/auth/AuthPageView.module.css';
 import styles from './Skeleton.module.css';
 
 export function TrendingStripSkeleton({ count = 4 }: { count?: number }) {
@@ -266,6 +267,179 @@ export function StatsSkeleton() {
         <div className="skeletonBlock" style={{ width: '35%', height: 18 }} />
         <div className="skeletonBlock" style={{ width: '100%', height: 220 }} />
       </div>
+    </div>
+  );
+}
+
+function AuthFieldSkeleton({ chips = false }: { chips?: boolean }) {
+  return (
+    <div className={authStyles.fieldGroup}>
+      <span className="skeletonBlock" style={{ width: 92, height: 16 }} />
+      <span className="skeletonBlock" style={{ width: '100%', height: 40, borderRadius: 10 }} />
+      {chips ? (
+        <>
+          <div className={authStyles.emailPresetRow}>
+            {[0.75, 0.95, 1.1, 1.45].map((grow, idx) => (
+              <span
+                key={idx}
+                className="skeletonBlock"
+                style={{ flex: `${grow} 1 0`, height: 40, borderRadius: 999 }}
+              />
+            ))}
+          </div>
+          <span className="skeletonBlock" style={{ width: '72%', height: 14 }} />
+        </>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * Geometry-matched auth skeleton: reuses the real AuthPageView layout
+ * classes (standalone top bar, split card, showcase column, form column,
+ * legal footer) so nothing shifts when the form lands. Mode-specific:
+ * login has email+password+2FA checkbox, register has name/username,
+ * email+region, password strength, terms checkbox. Mobile collapses to
+ * the single form column via the same media queries as the real page.
+ */
+export function AuthSkeleton({ mode }: { mode: 'login' | 'register' }) {
+  const { t } = useI18n();
+  const isLogin = mode === 'login';
+  return (
+    <div
+      className={authStyles.standaloneViewport}
+      role="status"
+      aria-busy="true"
+      aria-label={t.common.loadingAuth}
+    >
+      <header className={authStyles.standaloneTopBar} aria-hidden="true">
+        <span className="skeletonBlock" style={{ width: 168, height: 40, borderRadius: 999 }} />
+        <span className={authStyles.standaloneControls}>
+          <span className="skeletonBlock" style={{ width: 52, height: 40, borderRadius: 999 }} />
+          <span className="skeletonBlock" style={{ width: 76, height: 40, borderRadius: 999 }} />
+        </span>
+      </header>
+
+      <main className={authStyles.pageWrap} aria-hidden="true">
+        <section className={authStyles.splitCard}>
+          <div className={authStyles.formCol}>
+            <header className={authStyles.cardHeader}>
+              <span
+                className={`skeletonBlock ${authStyles.mobileBrandMark}`}
+                style={{ width: 34, height: 34, borderRadius: 10 }}
+              />
+              <span className="skeletonBlock" style={{ width: isLogin ? 210 : 190, height: 26 }} />
+              <span className="skeletonBlock" style={{ width: '82%', height: 19 }} />
+            </header>
+
+            <div className={authStyles.modeTabs}>
+              <span className="skeletonBlock" style={{ height: 38, borderRadius: 999 }} />
+              <span className="skeletonBlock" style={{ height: 38, borderRadius: 999 }} />
+            </div>
+
+            <span
+              className="skeletonBlock"
+              style={{ width: '100%', height: 42, borderRadius: 999 }}
+            />
+
+            <div className={authStyles.dividerRow}>
+              <span className={authStyles.dividerLine} />
+              <span className="skeletonBlock" style={{ width: 150, height: 15 }} />
+              <span className={authStyles.dividerLine} />
+            </div>
+
+            <div className={authStyles.form}>
+              {isLogin ? (
+                <>
+                  <AuthFieldSkeleton chips />
+                  <AuthFieldSkeleton />
+                </>
+              ) : (
+                <>
+                  <div className={authStyles.twoColFields}>
+                    <AuthFieldSkeleton />
+                    <AuthFieldSkeleton />
+                  </div>
+                  <div className={`${authStyles.twoColFields} ${authStyles.emailRegionFields}`}>
+                    <AuthFieldSkeleton chips />
+                    <AuthFieldSkeleton />
+                  </div>
+                  <div className={authStyles.fieldGroup}>
+                    <span className="skeletonBlock" style={{ width: 92, height: 16 }} />
+                    <span
+                      className="skeletonBlock"
+                      style={{ width: '100%', height: 40, borderRadius: 10 }}
+                    />
+                    <div className={authStyles.strengthBox}>
+                      <div className={authStyles.strengthRow}>
+                        <div className={authStyles.strengthBars}>
+                          {[0, 1, 2, 3].map((idx) => (
+                            <span key={idx} className="skeletonBlock" style={{ height: 4 }} />
+                          ))}
+                        </div>
+                        <span className="skeletonBlock" style={{ width: 64, height: 15 }} />
+                      </div>
+                      <span className="skeletonBlock" style={{ width: '78%', height: 14 }} />
+                    </div>
+                  </div>
+                </>
+              )}
+
+              <div className={authStyles.checkboxRow}>
+                <span
+                  className="skeletonBlock"
+                  style={{ width: 18, height: 18, borderRadius: 4, flexShrink: 0 }}
+                />
+                <span className="skeletonBlock" style={{ width: '68%', height: 16 }} />
+              </div>
+
+              <span
+                className="skeletonBlock"
+                style={{ width: '100%', height: 44, borderRadius: 999 }}
+              />
+            </div>
+          </div>
+
+          <aside className={authStyles.mapCol}>
+            <div className={authStyles.showcaseTop}>
+              <div className={authStyles.showcaseBrand}>
+                <span
+                  className="skeletonBlock"
+                  style={{ width: 36, height: 36, borderRadius: 10 }}
+                />
+                <span className={authStyles.showcaseBrandText} style={{ gap: 5 }}>
+                  <span className="skeletonBlock" style={{ width: 132, height: 19 }} />
+                  <span className="skeletonBlock" style={{ width: 168, height: 14 }} />
+                </span>
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
+                <span className="skeletonBlock" style={{ width: '88%', height: 29 }} />
+                <span className="skeletonBlock" style={{ width: '64%', height: 29 }} />
+              </div>
+              <div className={authStyles.featureList}>
+                {[0, 1, 2].map((idx) => (
+                  <div key={idx} className={authStyles.featureItem}>
+                    <span
+                      className="skeletonBlock"
+                      style={{ width: 34, height: 34, borderRadius: 999, flexShrink: 0 }}
+                    />
+                    <span style={{ display: 'flex', flexDirection: 'column', gap: 5, flex: 1 }}>
+                      <span className="skeletonBlock" style={{ width: '62%', height: 17 }} />
+                      <span className="skeletonBlock" style={{ width: '84%', height: 15 }} />
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+            <div className={`skeletonBlock ${authStyles.mapBand}`} />
+          </aside>
+        </section>
+
+        <footer className={authStyles.legalFooter}>
+          <span className="skeletonBlock" style={{ width: 300, maxWidth: '80%', height: 16 }} />
+          <span className="skeletonBlock" style={{ width: 240, maxWidth: '70%', height: 15 }} />
+        </footer>
+      </main>
     </div>
   );
 }

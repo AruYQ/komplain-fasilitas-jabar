@@ -786,6 +786,14 @@
   display: flex;
   flex-direction: column;
   gap: 0;
+  transition: opacity 160ms var(--ease-out);
+}
+
+/* Sort/filter change: keep the previous list visible (dimmed) instead of
+   replaying the full skeleton on every switch. */
+.listPending {
+  opacity: 0.55;
+  pointer-events: none;
 }
 
 .loadMoreRow {

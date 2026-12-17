@@ -613,11 +613,11 @@ export function FeedView({
         ) : null}
       </div>
 
-      {isPending ? (
+      {isPending && combinedItems.length === 0 ? (
         <FeedListSkeleton count={4} />
       ) : combinedItems.length > 0 ? (
         <>
-          <div className={styles.list}>
+          <div className={`${styles.list} ${isPending ? styles.listPending : ''}`}>
             {combinedItems.map((report) => (
               <ReportPostCard
                 key={report.id}
