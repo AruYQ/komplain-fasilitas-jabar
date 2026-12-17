@@ -17,6 +17,7 @@ import {
   verifyWebsiteOtp,
 } from '@/lib/auth-users-store';
 import { signSessionToken, verifySessionToken } from '@/lib/security/auth-crypto';
+import { deliverOtpChallenge } from '@/lib/security/otp-mailer';
 
 const MOD_ACTOR: ActiveSession = {
   userId: 'mod-test-1',
@@ -212,5 +213,15 @@ describe('Auth (scrypt + OTP + Google + HMAC) & Automated Verified Consensus', (
     expect(modQueue.flags.some((f) => f.targetId === piiReport.id && f.state === 'open')).toBe(
       true,
     );
+
+    // Without RESEND_API_KEY, OTP falls back transparently to local sandbox delivery
+    delete process.env.RESEND_API_KEY;
+    const delivery = await deliverOtpChallenge({
+      email: 'warga@example.com',
+      code: '123456',
+      purpose: 'register',
+    });
+    expect(delivery.delivery).toBe('sandbox');
+    expect(delivery.devOtpCode).toBe('123456');
   });
 });

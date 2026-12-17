@@ -5,6 +5,7 @@ import {
   buildSessionCookieOptions,
   signSessionToken,
 } from '@/lib/security/auth-crypto';
+import { deliverOtpChallenge } from '@/lib/security/otp-mailer';
 import { assertSameOriginRequest, checkIpRateLimit } from '@/lib/security/request-guard';
 import { isSupabaseConfigured } from '@/lib/supabase/config';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
@@ -52,12 +53,18 @@ export async function POST(request: Request) {
   try {
     const result = await loginWithWebsiteCredentials({ email, password, requireOtp2fa });
     if (result.status === 'otp_required') {
+      const delivered = await deliverOtpChallenge({
+        email: result.email,
+        code: result.devOtpCode,
+        purpose: 'login',
+      });
       return NextResponse.json({
         mode: 'local',
         status: 'otp_required',
         email: result.email,
         otpExpiresInSec: result.otpExpiresInSec,
-        devOtpCode: result.devOtpCode,
+        otpDelivery: delivered.delivery,
+        ...(delivered.devOtpCode ? { devOtpCode: delivered.devOtpCode } : {}),
       });
     }
 

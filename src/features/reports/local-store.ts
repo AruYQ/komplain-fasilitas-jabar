@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { ActiveSession } from '@/lib/auth-session';
 import { getWebsiteUserByUsername } from '@/lib/auth-users-store';
+import { getLocalDataDir } from '@/lib/storage-dir';
 import {
   FACILITY_CATEGORIES,
   WEST_JAVA_REGIONS,
@@ -122,7 +123,7 @@ function getStorePath(): string {
   if (process.env.KFJ_LOCAL_STORE_PATH) {
     return path.resolve(process.env.KFJ_LOCAL_STORE_PATH);
   }
-  return path.resolve(process.cwd(), '.local-dev', 'store.json');
+  return path.join(getLocalDataDir(), 'store.json');
 }
 
 function hoursAgo(hours: number): string {

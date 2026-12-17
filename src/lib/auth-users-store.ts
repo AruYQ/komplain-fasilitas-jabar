@@ -14,6 +14,7 @@ import {
   verifyPassword,
 } from '@/lib/security/auth-crypto';
 import { sanitizePlainText } from '@/lib/security/input-sanitizer';
+import { getLocalDataDir } from '@/lib/storage-dir';
 import type { UserRole } from '@/lib/supabase/types';
 
 export class AuthStoreError extends Error {
@@ -80,7 +81,7 @@ function getUsersStorePath(): string {
   if (process.env.KFJ_USERS_STORE_PATH) {
     return path.resolve(process.env.KFJ_USERS_STORE_PATH);
   }
-  return path.resolve(process.cwd(), '.local-dev', 'users.json');
+  return path.join(getLocalDataDir(), 'users.json');
 }
 
 function buildInitials(name: string): string {

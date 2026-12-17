@@ -1272,8 +1272,8 @@ export function AuthPageView({ initialMode }: AuthPageViewProps) {
                   <div className={styles.devOtpBox} role="status" aria-live="polite">
                     <span className={styles.devOtpText}>
                       {isEn
-                        ? 'Local Simulated OTP Inbox (SMTP not configured): Your code '
-                        : 'Kotak Masuk OTP Simulasi Lokal (SMTP belum dikonfigurasi): Kode Anda '}
+                        ? 'Local Simulated OTP Inbox (Email/SMTP not configured): Your code '
+                        : 'Simulasi Kotak Masuk OTP Lokal (Email/SMTP belum dikonfigurasi): Kode Anda '}
                       <strong className={`${styles.devOtpCode} mono`}>{otpState.devOtpCode}</strong>
                     </span>
                     <button
@@ -1284,7 +1284,15 @@ export function AuthPageView({ initialMode }: AuthPageViewProps) {
                       {isEn ? 'Auto-fill' : 'Isi Otomatis'}
                     </button>
                   </div>
-                ) : null}
+                ) : (
+                  <div className={styles.devOtpBox} role="status" aria-live="polite">
+                    <span className={styles.devOtpText}>
+                      {isEn
+                        ? 'A 6-digit OTP code has been sent to your email inbox (check Spam if needed).'
+                        : 'Kode OTP 6 digit telah dikirim ke kotak masuk email Anda (cek folder Spam bila belum muncul).'}
+                    </span>
+                  </div>
+                )}
 
                 {errorMessage ? (
                   <div className={styles.errorAlert} role="alert" aria-live="polite">

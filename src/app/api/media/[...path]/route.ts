@@ -3,6 +3,7 @@ import path from 'node:path';
 import { NextResponse } from 'next/server';
 import { detectImageFormatByMagicBytes } from '@/lib/media/exif-sanitizer';
 import { assertSafeMediaSegment } from '@/lib/security/input-sanitizer';
+import { getLocalDataDir } from '@/lib/storage-dir';
 
 export const runtime = 'nodejs';
 
@@ -22,7 +23,7 @@ export async function GET(_request: Request, context: { params: Promise<{ path: 
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   }
 
-  const uploadsRoot = path.resolve(process.cwd(), '.local-dev', 'uploads');
+  const uploadsRoot = path.join(getLocalDataDir(), 'uploads');
   const resolved = path.resolve(uploadsRoot, userDir, fileName);
 
   // Prevent path traversal outside .local-dev/uploads

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { AuthStoreError, registerWebsiteUser } from '@/lib/auth-users-store';
+import { deliverOtpChallenge } from '@/lib/security/otp-mailer';
 import { assertSameOriginRequest, checkIpRateLimit } from '@/lib/security/request-guard';
 import { isSupabaseConfigured } from '@/lib/supabase/config';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
@@ -69,14 +70,20 @@ export async function POST(request: Request) {
       regionSlug,
       termsAccepted,
     });
+    const delivered = await deliverOtpChallenge({
+      email: result.email,
+      code: result.devOtpCode,
+      purpose: 'register',
+      displayName: result.displayName,
+    });
     return NextResponse.json({
       mode: 'local',
       requiresOtp: true,
       email: result.email,
       displayName: result.displayName,
       otpExpiresInSec: result.otpExpiresInSec,
-      // Explicitly exposed ONLY when no external SMTP provider is configured for local/competition evaluation
-      devOtpCode: result.devOtpCode,
+      otpDelivery: delivered.delivery,
+      ...(delivered.devOtpCode ? { devOtpCode: delivered.devOtpCode } : {}),
     });
   } catch (error) {
     if (error instanceof AuthStoreError) {

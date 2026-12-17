@@ -8,6 +8,7 @@ import {
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
+import { getLocalDataDir } from '@/lib/storage-dir';
 import type { UserRole } from '@/lib/supabase/types';
 
 const scryptAsync = promisify(scryptCallback);
@@ -26,7 +27,7 @@ async function getSessionSecret(): Promise<string> {
   }
   if (cachedSecret) return cachedSecret;
 
-  const secretPath = path.resolve(process.cwd(), '.local-dev', '.auth-secret');
+  const secretPath = path.join(getLocalDataDir(), '.auth-secret');
   try {
     const existing = (await fs.readFile(/*turbopackIgnore: true*/ secretPath, 'utf8')).trim();
     if (existing.length >= 32) {

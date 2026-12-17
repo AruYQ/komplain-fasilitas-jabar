@@ -10,6 +10,7 @@ import {
   sanitizeReportPhoto,
 } from '@/lib/media/exif-sanitizer';
 import { assertSameOriginRequest, checkIpRateLimit } from '@/lib/security/request-guard';
+import { getLocalDataDir } from '@/lib/storage-dir';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { isSupabaseConfigured } from '@/lib/supabase/config';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
@@ -128,8 +129,8 @@ export async function POST(request: Request) {
       });
     }
 
-    // Local persistent storage (gitignored under .local-dev/uploads) for dummy mode
-    const uploadsRoot = path.resolve(process.cwd(), '.local-dev', 'uploads', safeUserDir);
+    // Local/serverless persistent storage for non-Supabase mode
+    const uploadsRoot = path.join(getLocalDataDir(), 'uploads', safeUserDir);
     await fs.mkdir(uploadsRoot, { recursive: true });
     await Promise.all([
       fs.writeFile(path.join(uploadsRoot, `${photoId}.webp`), sanitized.detailBuffer),

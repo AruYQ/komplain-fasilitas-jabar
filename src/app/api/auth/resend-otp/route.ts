@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { AuthStoreError, resendWebsiteOtp } from '@/lib/auth-users-store';
+import { deliverOtpChallenge } from '@/lib/security/otp-mailer';
 import { assertSameOriginRequest, checkIpRateLimit } from '@/lib/security/request-guard';
 import { isSupabaseConfigured } from '@/lib/supabase/config';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
@@ -39,7 +40,17 @@ export async function POST(request: Request) {
 
   try {
     const result = await resendWebsiteOtp({ email, purpose });
-    return NextResponse.json(result);
+    const delivered = await deliverOtpChallenge({
+      email: result.email,
+      code: result.devOtpCode,
+      purpose,
+    });
+    return NextResponse.json({
+      email: result.email,
+      otpExpiresInSec: result.otpExpiresInSec,
+      otpDelivery: delivered.delivery,
+      ...(delivered.devOtpCode ? { devOtpCode: delivered.devOtpCode } : {}),
+    });
   } catch (error) {
     if (error instanceof AuthStoreError) {
       return NextResponse.json({ error: error.message }, { status: error.statusCode });
