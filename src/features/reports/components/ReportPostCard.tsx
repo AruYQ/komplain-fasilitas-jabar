@@ -176,91 +176,152 @@ export function ReportPostCard({
     <article className={styles.row} aria-labelledby={`post-title-${report.id}`}>
       <div className={`${styles.card} ${isCompact ? styles.cardCompact : ''}`}>
         <header className={styles.metaRow}>
-          {!hideRegionContext ? (
-            <>
-              <Link
-                ref={regionLinkRef}
-                href={`/daerah/${report.regionSlug}`}
-                className={styles.regionLink}
-              >
-                <span className={`${styles.avatar} ${toneClass}`} aria-hidden="true">
-                  {monogram}
-                </span>
-                <span className={styles.regionName}>{report.regionDisplayName}</span>
-              </Link>
+          <div className={styles.metaMain}>
+            <div className={styles.metaLine}>
+              {!hideRegionContext ? (
+                <Link
+                  ref={regionLinkRef}
+                  href={`/daerah/${report.regionSlug}`}
+                  className={styles.regionLink}
+                >
+                  <span className={`${styles.avatar} ${toneClass}`} aria-hidden="true">
+                    {monogram}
+                  </span>
+                  <span className={styles.regionName}>{report.regionDisplayName}</span>
+                </Link>
+              ) : (
+                <Link
+                  href={`/u/${encodeURIComponent(report.authorUsername)}`}
+                  className={styles.authorLink}
+                  data-author-id={report.authorId}
+                >
+                  {report.authorAvatarUrl && brokenAuthorAvatar !== report.authorAvatarUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={report.authorAvatarUrl}
+                      alt=""
+                      aria-hidden="true"
+                      className={styles.authorAvatarImg}
+                      onError={() => setBrokenAuthorAvatar(report.authorAvatarUrl ?? null)}
+                    />
+                  ) : (
+                    <span
+                      className={`${styles.authorAvatarImg} mono`}
+                      aria-hidden="true"
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        fontSize: '0.55rem',
+                        fontWeight: 700,
+                      }}
+                    >
+                      {initialsForName(report.authorDisplayName)}
+                    </span>
+                  )}
+                  <span className={styles.authorLinkText}>u/{report.authorUsername}</span>
+                </Link>
+              )}
               <span className={styles.dot} aria-hidden="true">
                 ·
               </span>
-            </>
-          ) : null}
-
-          <Link
-            href={`/u/${encodeURIComponent(report.authorUsername)}`}
-            className={styles.authorLink}
-            data-author-id={report.authorId}
-          >
-            {report.authorAvatarUrl && brokenAuthorAvatar !== report.authorAvatarUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={report.authorAvatarUrl}
-                alt=""
-                aria-hidden="true"
-                className={styles.authorAvatarImg}
-                onError={() => setBrokenAuthorAvatar(report.authorAvatarUrl ?? null)}
+              <time className={styles.time} dateTime={report.createdAt} title={fullTime}>
+                {shortTime}
+              </time>
+              <StatusBadge
+                status={report.status}
+                label={t.status[report.status]}
+                className={styles.statusBadge}
               />
-            ) : (
-              <span
-                className={`${styles.authorAvatarImg} mono`}
-                aria-hidden="true"
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  fontSize: '0.55rem',
-                  fontWeight: 700,
-                }}
-              >
-                {initialsForName(report.authorDisplayName)}
-              </span>
-            )}
-            <span className={styles.authorLinkText} style={{ overflowWrap: 'anywhere' }}>
-              u/{report.authorUsername}
-            </span>
-          </Link>
-          <span className={styles.dot} aria-hidden="true">
-            ·
-          </span>
-          <time className={styles.time} dateTime={report.createdAt} title={fullTime}>
-            {shortTime}
-          </time>
+              {report.isSeed ? (
+                <SeedBadge label={t.feed.seedExample} className={styles.seedBadge} />
+              ) : null}
+              {edited ? (
+                <span
+                  className={styles.time}
+                  title={editedAt ? formatRelativeTime(editedAt, locale) : undefined}
+                >
+                  · {t.feed.edited}
+                </span>
+              ) : null}
+            </div>
+            <div className={styles.metaLine}>
+              {!hideRegionContext ? (
+                <>
+                  <Link
+                    href={`/u/${encodeURIComponent(report.authorUsername)}`}
+                    className={styles.authorLink}
+                    data-author-id={report.authorId}
+                  >
+                    {report.authorAvatarUrl && brokenAuthorAvatar !== report.authorAvatarUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={report.authorAvatarUrl}
+                        alt=""
+                        aria-hidden="true"
+                        className={styles.authorAvatarImg}
+                        onError={() => setBrokenAuthorAvatar(report.authorAvatarUrl ?? null)}
+                      />
+                    ) : (
+                      <span
+                        className={`${styles.authorAvatarImg} mono`}
+                        aria-hidden="true"
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          fontSize: '0.55rem',
+                          fontWeight: 700,
+                        }}
+                      >
+                        {initialsForName(report.authorDisplayName)}
+                      </span>
+                    )}
+                    <span className={styles.authorLinkText}>u/{report.authorUsername}</span>
+                  </Link>
+                  <span className={styles.dot} aria-hidden="true">
+                    ·
+                  </span>
+                </>
+              ) : null}
+              <span className={styles.categoryPlain}>{t.categories[report.categorySlug]}</span>
+              {report.districtName ? (
+                <>
+                  <span className={styles.dot} aria-hidden="true">
+                    ·
+                  </span>
+                  <span className={styles.locationSegment}>Kec. {report.districtName}</span>
+                </>
+              ) : null}
+            </div>
+          </div>
 
-          <StatusBadge
-            status={report.status}
-            label={t.status[report.status]}
-            className={styles.statusBadge}
-          />
-
-          {edited ? (
-            <span
-              className={styles.time}
-              title={editedAt ? formatRelativeTime(editedAt, locale) : undefined}
-            >
-              · {t.feed.edited}
-            </span>
-          ) : null}
-
-          {report.isSeed ? (
-            <SeedBadge label={t.feed.seedExample} className={styles.seedBadge} />
-          ) : null}
-
-          {!hideRegionContext && !isJoined && followed.status === 'ready' ? (
+          {!hideRegionContext && followed.status === 'ready' ? (
             <button
               type="button"
-              className={styles.joinBtn}
+              className={`${styles.joinBtn} ${isJoined ? styles.joinBtnJoined : ''}`}
               onClick={handleJoin}
-              aria-label={`${t.feed.joinRegion} ${report.regionDisplayName}`}
+              aria-pressed={isJoined}
+              aria-label={
+                isJoined
+                  ? `${t.feed.joinedRegion} ${report.regionDisplayName}`
+                  : `${t.feed.joinRegion} ${report.regionDisplayName}`
+              }
             >
-              {t.feed.joinRegion}
+              <svg
+                viewBox="0 0 24 24"
+                width="13"
+                height="13"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.6"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                {isJoined ? <path d="M4 12.5 9.5 18 20 6.5" /> : <path d="M12 5v14M5 12h14" />}
+              </svg>
+              {isJoined ? t.feed.joinedRegion : t.feed.joinRegionShort}
             </button>
           ) : null}
         </header>
@@ -280,18 +341,6 @@ export function ReportPostCard({
                 {report.title}
               </h2>
             </Link>
-
-            <div className={styles.contextLine}>
-              <span className={styles.categoryPlain}>{t.categories[report.categorySlug]}</span>
-              {report.districtName ? (
-                <>
-                  <span className={styles.dot} aria-hidden="true">
-                    ·
-                  </span>
-                  <span className={styles.locationSegment}>Kec. {report.districtName}</span>
-                </>
-              ) : null}
-            </div>
           </div>
 
           {report.primaryPhoto && imgSrc ? (

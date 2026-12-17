@@ -122,3 +122,9 @@
     animation: none;
   }
 }
+
+@media (max-width: 640px) {
+  .trigger {
+    height: 38px;
+  }
+}
