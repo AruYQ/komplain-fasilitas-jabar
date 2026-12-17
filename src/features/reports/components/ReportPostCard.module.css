@@ -135,22 +135,12 @@
 .authorLink {
   display: inline-flex;
   align-items: center;
-  gap: 0.28rem;
   font-size: 0.78rem;
   font-weight: 500;
   color: var(--muted);
   max-width: 190px;
   min-width: 0;
   transition: color 140ms var(--ease-out);
-}
-
-.authorAvatarImg {
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  object-fit: cover;
-  border: 1px solid var(--border);
-  flex-shrink: 0;
 }
 
 .authorLinkText {
