@@ -15,7 +15,6 @@ import {
 import {
   editedAtOf,
   hasEditedMarker,
-  initialsForName,
   isReportInteractionLocked,
   updatePreferences,
   useI18n,
@@ -108,7 +107,6 @@ export function ReportPostCard({
   const joinPendingRef = useRef(false);
   const imgRef = useRef<HTMLImageElement | null>(null);
   const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
-  const [brokenAuthorAvatar, setBrokenAuthorAvatar] = useState<string | null>(null);
   const imgLoaded = imgSrc !== null && loadedSrc === imgSrc;
 
   useEffect(() => {
@@ -208,30 +206,6 @@ export function ReportPostCard({
                   className={styles.authorLink}
                   data-author-id={report.authorId}
                 >
-                  {report.authorAvatarUrl && brokenAuthorAvatar !== report.authorAvatarUrl ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={report.authorAvatarUrl}
-                      alt=""
-                      aria-hidden="true"
-                      className={styles.authorAvatarImg}
-                      onError={() => setBrokenAuthorAvatar(report.authorAvatarUrl ?? null)}
-                    />
-                  ) : (
-                    <span
-                      className={`${styles.authorAvatarImg} mono`}
-                      aria-hidden="true"
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        fontSize: '0.55rem',
-                        fontWeight: 700,
-                      }}
-                    >
-                      {initialsForName(report.authorDisplayName)}
-                    </span>
-                  )}
                   <span className={styles.authorLinkText}>u/{report.authorUsername}</span>
                 </Link>
               )}
@@ -266,30 +240,6 @@ export function ReportPostCard({
                     className={styles.authorLink}
                     data-author-id={report.authorId}
                   >
-                    {report.authorAvatarUrl && brokenAuthorAvatar !== report.authorAvatarUrl ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={report.authorAvatarUrl}
-                        alt=""
-                        aria-hidden="true"
-                        className={styles.authorAvatarImg}
-                        onError={() => setBrokenAuthorAvatar(report.authorAvatarUrl ?? null)}
-                      />
-                    ) : (
-                      <span
-                        className={`${styles.authorAvatarImg} mono`}
-                        aria-hidden="true"
-                        style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          fontSize: '0.55rem',
-                          fontWeight: 700,
-                        }}
-                      >
-                        {initialsForName(report.authorDisplayName)}
-                      </span>
-                    )}
                     <span className={styles.authorLinkText}>u/{report.authorUsername}</span>
                   </Link>
                   <span className={styles.dot} aria-hidden="true">
