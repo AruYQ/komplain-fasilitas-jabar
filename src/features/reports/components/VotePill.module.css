@@ -157,3 +157,13 @@
     animation: none;
   }
 }
+
+@media (max-width: 640px) {
+  .pill {
+    height: 38px;
+  }
+
+  .voteBtn {
+    width: 34px;
+  }
+}

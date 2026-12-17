@@ -87,6 +87,7 @@ export interface Dictionary {
     shareCopyLink: string;
     shareNative: string;
     joinRegion: string;
+    joinRegionShort: string;
     joinedRegion: string;
     communityHighlights: string;
     recentPosts: string;
@@ -390,6 +391,7 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
       shareCopyLink: 'Salin tautan',
       shareNative: 'Bagikan lainnya',
       joinRegion: 'Ikuti Wilayah',
+      joinRegionShort: 'Ikuti',
       joinedRegion: 'Mengikuti',
       communityHighlights: 'Sorotan Komunitas',
       recentPosts: 'Terakhir Dilihat',
@@ -737,6 +739,7 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
       shareCopyLink: 'Copy link',
       shareNative: 'More options',
       joinRegion: 'Join Region',
+      joinRegionShort: 'Join',
       joinedRegion: 'Joined',
       communityHighlights: 'Community Highlights',
       recentPosts: 'Recent Posts',

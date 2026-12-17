@@ -33,13 +33,18 @@ export function FeedCardSkeleton({ withMedia = true }: { withMedia?: boolean }) 
         <span className="skeletonBlock" style={{ width: 22, height: 22, borderRadius: 999 }} />
         <span className="skeletonBlock" style={{ width: 104, height: 13 }} />
         <span className="skeletonBlock" style={{ width: 30, height: 12 }} />
-        <span className="skeletonBlock" style={{ width: 68, height: 19, borderRadius: 999 }} />
+        <span className="skeletonBlock" style={{ width: 46, height: 19, borderRadius: 999 }} />
+        <span
+          className="skeletonBlock"
+          style={{ width: 64, height: 28, borderRadius: 999, marginLeft: 'auto' }}
+        />
+      </div>
+      <div className={styles.metaRow}>
+        <span className="skeletonBlock" style={{ width: 16, height: 16, borderRadius: 999 }} />
+        <span className="skeletonBlock" style={{ width: 118, height: 12 }} />
+        <span className="skeletonBlock" style={{ width: 92, height: 12 }} />
       </div>
       <div className="skeletonBlock" style={{ width: '84%', height: 20 }} />
-      <div className={styles.metaRow}>
-        <span className="skeletonBlock" style={{ width: 108, height: 18, borderRadius: 999 }} />
-        <span className="skeletonBlock" style={{ width: 92, height: 13 }} />
-      </div>
       {withMedia ? (
         <div className={`skeletonBlock ${styles.mediaBlock}`} />
       ) : (
