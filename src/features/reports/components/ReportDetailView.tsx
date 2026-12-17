@@ -523,7 +523,12 @@ export function ReportDetailView({ initialReport }: { initialReport: ReportDetai
 
           <div className={styles.commentMain}>
             <div className={styles.commentMeta}>
-              <strong className={styles.commentAuthor}>{item.authorDisplayName}</strong>
+              <Link
+                href={`/u/${encodeURIComponent(item.authorUsername)}`}
+                className={styles.commentAuthorLink}
+              >
+                {item.authorDisplayName}
+              </Link>
               {isAuthorMod ? (
                 <span className={styles.modRoleBadge}>
                   {item.authorRole === 'admin' ? 'Admin' : 'Mod'}
@@ -709,7 +714,12 @@ export function ReportDetailView({ initialReport }: { initialReport: ReportDetai
               {report.isSeed ? <SeedBadge label={t.feed.seedBadge} /> : null}
             </div>
             <span className={styles.authorByline}>
-              {report.authorDisplayName}
+              <Link
+                href={`/u/${encodeURIComponent(report.authorUsername)}`}
+                className={styles.authorBylineLink}
+              >
+                {report.authorDisplayName}
+              </Link>
               {report.districtName ? ` · Kec. ${report.districtName}` : ''}
               {report.locationLabel ? ` · ${report.locationLabel}` : ''}
             </span>

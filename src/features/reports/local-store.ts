@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { ActiveSession } from '@/lib/auth-session';
+import { getWebsiteUserByUsername } from '@/lib/auth-users-store';
 import {
   FACILITY_CATEGORIES,
   WEST_JAVA_REGIONS,
@@ -9,7 +10,7 @@ import {
   type CategorySlug,
   type ReportStatus,
 } from '@/lib/constants';
-import { isModeratorRole } from '@/lib/dummy-personas-utils';
+import { DUMMY_PERSONAS, isModeratorRole } from '@/lib/dummy-personas-utils';
 import { getCategoryBySlug, getRegionBySlug } from '@/lib/format';
 import {
   isAllowedReportMediaUrl,
@@ -22,6 +23,8 @@ import type {
   ContentFlagItem,
   FeedQueryParams,
   FeedQueryResult,
+  PublicProfileCommentItem,
+  PublicUserProfile,
   RegionRatingSummary,
   RegionStatsItem,
   ReportCommentItem,
@@ -2629,5 +2632,103 @@ export async function getStatistics(
     regions,
     categories,
     trend30d,
+  };
+}
+
+function makeInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) {
+    return `${parts[0]?.charAt(0) ?? ''}${parts[1]?.charAt(0) ?? ''}`.toUpperCase();
+  }
+  return (parts[0] ?? 'WJ').slice(0, 2).toUpperCase();
+}
+
+export async function getPublicUserProfile(
+  username: string,
+  viewerUserId?: string | null,
+): Promise<PublicUserProfile | null> {
+  const normalized = username.trim().toLowerCase();
+  if (!normalized) return null;
+
+  const [db, registeredUser] = await Promise.all([readDb(), getWebsiteUserByUsername(normalized)]);
+  const dummyPersona = DUMMY_PERSONAS.find((p) => p.username.toLowerCase() === normalized);
+
+  const userReportsRaw = db.reports
+    .filter((r) => r.authorUsername.toLowerCase() === normalized && r.status !== 'disembunyikan')
+    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+
+  const userCommentsRaw = db.comments
+    .filter((c) => c.authorUsername.toLowerCase() === normalized && !c.isHidden)
+    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+
+  const firstReport = userReportsRaw[0];
+  const firstComment = userCommentsRaw[0];
+
+  if (!registeredUser && !dummyPersona && !firstReport && !firstComment) {
+    return null;
+  }
+
+  const displayName =
+    registeredUser?.displayName ??
+    dummyPersona?.displayName ??
+    firstReport?.authorDisplayName ??
+    firstComment?.authorDisplayName ??
+    normalized;
+
+  const role = registeredUser?.role ?? dummyPersona?.role ?? firstComment?.authorRole ?? 'user';
+
+  const regionHint =
+    registeredUser?.regionHint ??
+    dummyPersona?.regionHint ??
+    (firstReport
+      ? (getRegionBySlug(firstReport.regionSlug)?.displayName ?? 'Jawa Barat')
+      : 'Jawa Barat');
+
+  const reports = userReportsRaw.map((r) => toFeedItem(r, db, viewerUserId));
+  const reportById = new Map(db.reports.map((r) => [r.id, r]));
+
+  const comments: PublicProfileCommentItem[] = [];
+  for (const comment of userCommentsRaw.slice(0, 30)) {
+    const parentReport = reportById.get(comment.reportId);
+    if (!parentReport || parentReport.status === 'disembunyikan') continue;
+    comments.push({
+      id: comment.id,
+      reportId: parentReport.id,
+      reportTitle: parentReport.title,
+      regionSlug: parentReport.regionSlug,
+      regionDisplayName:
+        getRegionBySlug(parentReport.regionSlug)?.displayName ?? parentReport.regionSlug,
+      body: comment.body,
+      createdAt: comment.createdAt,
+    });
+  }
+
+  const totalVotesReceived = reports.reduce((sum, r) => sum + r.voteCount, 0);
+  const resolvedReports = reports.filter((r) => r.status === 'selesai').length;
+  const activeReports = reports.length - resolvedReports;
+
+  return {
+    username: registeredUser?.username ?? dummyPersona?.username ?? normalized,
+    displayName,
+    initials: registeredUser?.initials ?? dummyPersona?.initials ?? makeInitials(displayName),
+    role,
+    regionHint,
+    provider: registeredUser
+      ? registeredUser.provider === 'google'
+        ? 'google'
+        : 'website'
+      : dummyPersona
+        ? 'dummy'
+        : 'community',
+    isVerifiedAccount: Boolean(registeredUser),
+    stats: {
+      totalReports: reports.length,
+      activeReports,
+      resolvedReports,
+      totalVotesReceived,
+      totalComments: comments.length,
+    },
+    reports,
+    comments,
   };
 }

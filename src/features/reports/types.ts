@@ -212,3 +212,32 @@ export interface FeedQueryResult {
   total: number;
   hasMore: boolean;
 }
+
+export interface PublicProfileCommentItem {
+  id: string;
+  reportId: string;
+  reportTitle: string;
+  regionSlug: string;
+  regionDisplayName: string;
+  body: string;
+  createdAt: string;
+}
+
+export interface PublicUserProfile {
+  username: string;
+  displayName: string;
+  initials: string;
+  role: UserRole;
+  regionHint: string;
+  provider: 'website' | 'google' | 'dummy' | 'community';
+  isVerifiedAccount: boolean;
+  stats: {
+    totalReports: number;
+    activeReports: number;
+    resolvedReports: number;
+    totalVotesReceived: number;
+    totalComments: number;
+  };
+  reports: ReportFeedItem[];
+  comments: PublicProfileCommentItem[];
+}

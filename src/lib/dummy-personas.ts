@@ -34,4 +34,12 @@ export const DUMMY_PERSONAS: readonly DummyUser[] = [
     role: 'moderator',
     regionHint: 'Jawa Barat',
   },
+  {
+    id: 'dummy-admin-1',
+    username: 'admin.jabar',
+    displayName: 'Admin Provinsi',
+    initials: 'AP',
+    role: 'admin',
+    regionHint: 'Jawa Barat',
+  },
 ] as const;

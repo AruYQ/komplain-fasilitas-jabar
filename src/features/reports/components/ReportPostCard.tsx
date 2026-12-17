@@ -164,6 +164,15 @@ export function ReportPostCard({ report, density }: ReportPostCardProps) {
           <time className={styles.time} dateTime={report.createdAt} title={fullTime}>
             {shortTime}
           </time>
+          <span className={styles.dot} aria-hidden="true">
+            ·
+          </span>
+          <Link
+            href={`/u/${encodeURIComponent(report.authorUsername)}`}
+            className={styles.authorLink}
+          >
+            u/{report.authorUsername}
+          </Link>
           <StatusBadge
             status={report.status}
             label={t.status[report.status]}

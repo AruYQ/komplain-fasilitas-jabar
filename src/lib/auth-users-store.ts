@@ -171,6 +171,91 @@ export async function getWebsiteUserById(userId: string): Promise<PublicAuthUser
   return found ? toPublicAuthUser(found) : null;
 }
 
+export async function getWebsiteUserByUsername(username: string): Promise<PublicAuthUser | null> {
+  const normalized = username.trim().toLowerCase();
+  const db = await readUsersDb();
+  const found = db.users.find((u) => u.username === normalized);
+  return found ? toPublicAuthUser(found) : null;
+}
+
+export interface AdminUserSummary {
+  id: string;
+  username: string;
+  displayName: string;
+  initials: string;
+  maskedEmail: string;
+  role: UserRole;
+  provider: 'website' | 'google';
+  emailVerified: boolean;
+  regionHint: string;
+  createdAt: string;
+}
+
+function maskEmail(email: string): string {
+  const [local, domain] = email.split('@');
+  if (!local || !domain) return '***';
+  return `${local.slice(0, 2)}${'*'.repeat(Math.max(2, local.length - 2))}@${domain}`;
+}
+
+export async function listWebsiteUsersForAdmin(): Promise<AdminUserSummary[]> {
+  const db = await readUsersDb();
+  return db.users
+    .map((u) => ({
+      id: u.id,
+      username: u.username,
+      displayName: u.displayName,
+      initials: u.initials,
+      maskedEmail: maskEmail(u.email),
+      role: u.role,
+      provider: u.provider,
+      emailVerified: u.emailVerified,
+      regionHint: u.regionHint,
+      createdAt: u.createdAt,
+    }))
+    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+}
+
+export async function updateWebsiteUserRole(input: {
+  actorId: string;
+  actorRole: UserRole;
+  targetUserId: string;
+  nextRole: UserRole;
+}): Promise<AdminUserSummary> {
+  if (input.actorRole !== 'admin') {
+    throw new AuthStoreError('Hanya Admin Provinsi yang berhak mengubah role pengguna.', 403);
+  }
+  if (input.targetUserId === input.actorId) {
+    throw new AuthStoreError(
+      'Admin tidak dapat mengubah role akun miliknya sendiri demi mencegah terkunci.',
+      400,
+    );
+  }
+  if (input.nextRole !== 'user' && input.nextRole !== 'moderator' && input.nextRole !== 'admin') {
+    throw new AuthStoreError('Role tujuan tidak valid.', 400);
+  }
+
+  return mutateUsersDb((db) => {
+    const target = db.users.find((u) => u.id === input.targetUserId);
+    if (!target) {
+      throw new AuthStoreError('Pengguna tidak ditemukan.', 404);
+    }
+    target.role = input.nextRole;
+    target.updatedAt = new Date().toISOString();
+    return {
+      id: target.id,
+      username: target.username,
+      displayName: target.displayName,
+      initials: target.initials,
+      maskedEmail: maskEmail(target.email),
+      role: target.role,
+      provider: target.provider,
+      emailVerified: target.emailVerified,
+      regionHint: target.regionHint,
+      createdAt: target.createdAt,
+    };
+  });
+}
+
 export async function registerWebsiteUser(input: {
   displayName: string;
   username: string;

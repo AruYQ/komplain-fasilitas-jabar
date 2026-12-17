@@ -115,6 +115,25 @@ export function AccountSettingsView({
             </div>
 
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem' }}>
+              {user ? (
+                <Link href={`/u/${encodeURIComponent(user.username)}`} className={styles.googleBtn}>
+                  <svg
+                    width="15"
+                    height="15"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+                    <circle cx="12" cy="7" r="4" />
+                  </svg>
+                  <span>{locale === 'en' ? 'View Public Profile' : 'Lihat Profil Publik'}</span>
+                </Link>
+              ) : null}
               <Link href="/masuk" className={styles.googleBtn}>
                 <GoogleMark />
                 <span>

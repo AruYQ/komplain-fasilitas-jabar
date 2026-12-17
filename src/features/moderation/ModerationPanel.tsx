@@ -4,34 +4,83 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { Button, EmptyState, ErrorState, SeedBadge, StatusBadge } from '@/components/ui/Primitives';
 import type { ContentFlagItem, ReportFeedItem } from '@/features/reports/types';
+import type { AdminUserSummary } from '@/lib/auth-users-store';
 import type { ReportStatus } from '@/lib/constants';
 import { formatRelativeTime } from '@/lib/format';
 import { useI18n } from '@/lib/preferences-store';
+import type { UserRole } from '@/lib/supabase/types';
 import { pushToast } from '@/lib/toast-store';
 import styles from './ModerationPanel.module.css';
 
 export interface ModerationPanelProps {
   authorized: boolean;
+  viewerRole?: UserRole;
+  viewerUserId?: string;
   initialReports: ReportFeedItem[];
   initialHidden: ReportFeedItem[];
   initialFlags: ContentFlagItem[];
+  initialUsers?: AdminUserSummary[];
 }
 
 export function ModerationPanel({
   authorized,
+  viewerRole = 'user',
+  viewerUserId = '',
   initialReports,
   initialHidden,
   initialFlags,
+  initialUsers = [],
 }: ModerationPanelProps) {
   const { locale, t } = useI18n();
-  const [tab, setTab] = useState<'queue' | 'flags' | 'hidden'>('queue');
+  const [tab, setTab] = useState<'queue' | 'flags' | 'hidden' | 'roles'>('queue');
   const [reports, setReports] = useState(initialReports);
   const [hiddenReports, setHiddenReports] = useState(initialHidden);
   const [flags, setFlags] = useState(initialFlags);
+  const [users, setUsers] = useState<AdminUserSummary[]>(initialUsers);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [roleBusyId, setRoleBusyId] = useState<string | null>(null);
   const [autoVerifying, setAutoVerifying] = useState(false);
   const [hideTargetId, setHideTargetId] = useState<string | null>(null);
   const [hideReason, setHideReason] = useState('');
+
+  const ROLE_META: Record<UserRole, { id: string; en: string; badgeClass: string }> = {
+    user: { id: 'Warga', en: 'Citizen', badgeClass: styles.roleBadgeUser ?? '' },
+    moderator: { id: 'Moderator', en: 'Moderator', badgeClass: styles.roleBadgeMod ?? '' },
+    admin: { id: 'Admin', en: 'Admin', badgeClass: styles.roleBadgeAdmin ?? '' },
+  };
+
+  const RBAC_LEGEND: Array<{
+    role: UserRole;
+    titleId: string;
+    titleEn: string;
+    descId: string;
+    descEn: string;
+  }> = [
+    {
+      role: 'user',
+      titleId: 'Warga',
+      titleEn: 'Citizen',
+      descId: 'Buat laporan, upvote/downvote, komentar, rating daerah, laporkan penyalahgunaan.',
+      descEn: 'Create reports, upvote/downvote, comment, rate regions, flag abusive content.',
+    },
+    {
+      role: 'moderator',
+      titleId: 'Moderator',
+      titleEn: 'Moderator',
+      descId:
+        'Semua izin Warga + verifikasi status, Auto-Verify, sembunyikan konten sensitif, tinjau aduan.',
+      descEn:
+        'All Citizen permissions + status verification, Auto-Verify, hide sensitive content, review flags.',
+    },
+    {
+      role: 'admin',
+      titleId: 'Admin',
+      titleEn: 'Admin',
+      descId: 'Semua izin Moderator + kelola role pengguna (/api/admin/roles, dijaga di proxy.ts).',
+      descEn:
+        'All Moderator permissions + manage user roles (/api/admin/roles, guarded in proxy.ts).',
+    },
+  ];
 
   const handleRunAutoVerify = async () => {
     setAutoVerifying(true);
@@ -173,6 +222,64 @@ export function ModerationPanel({
     }
   };
 
+  const handleRoleChange = async (userId: string, nextRole: UserRole) => {
+    const target = users.find((u) => u.id === userId);
+    if (!target || target.role === nextRole) return;
+    if (userId === viewerUserId) {
+      pushToast(
+        locale === 'en'
+          ? 'You cannot change your own role to prevent self-lockout.'
+          : 'Admin tidak dapat mengubah role akun miliknya sendiri demi mencegah terkunci.',
+        'accent',
+      );
+      return;
+    }
+
+    const previousRole = target.role;
+    setRoleBusyId(userId);
+    setUsers((prev) => prev.map((u) => (u.id === userId ? { ...u, role: nextRole } : u)));
+
+    try {
+      const res = await fetch('/api/admin/roles', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId, role: nextRole }),
+      });
+      const data = (await res.json()) as { user?: AdminUserSummary; error?: string };
+      if (!res.ok) {
+        setUsers((prev) => prev.map((u) => (u.id === userId ? { ...u, role: previousRole } : u)));
+        pushToast(
+          data.error ??
+            (locale === 'en' ? 'Failed to update user role.' : 'Gagal memperbarui role pengguna.'),
+          'accent',
+        );
+        return;
+      }
+
+      if (data.user) {
+        const updatedUser = data.user;
+        setUsers((prev) => prev.map((u) => (u.id === userId ? updatedUser : u)));
+      }
+
+      const roleLabel = locale === 'en' ? ROLE_META[nextRole].en : ROLE_META[nextRole].id;
+      pushToast(
+        locale === 'en'
+          ? `${target.displayName} role updated to ${roleLabel}.`
+          : `Role ${target.displayName} diperbarui menjadi ${roleLabel}.`,
+      );
+    } catch {
+      setUsers((prev) => prev.map((u) => (u.id === userId ? { ...u, role: previousRole } : u)));
+      pushToast(
+        locale === 'en'
+          ? 'Failed to contact server while updating role.'
+          : 'Gagal menghubungi server saat mengubah role.',
+        'accent',
+      );
+    } finally {
+      setRoleBusyId(null);
+    }
+  };
+
   const openFlagsCount = flags.filter((f) => f.state === 'open').length;
 
   return (
@@ -231,6 +338,16 @@ export function ModerationPanel({
         >
           <span>{t.moderation.tabHidden}</span>
           <span className={`${styles.tabCount} mono`}>{hiddenReports.length}</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'roles'}
+          className={`${styles.tabBtn} ${tab === 'roles' ? styles.tabActive : ''}`}
+          onClick={() => setTab('roles')}
+        >
+          <span>{locale === 'en' ? 'Role Management' : 'Manajemen Role'}</span>
+          <span className={`${styles.tabCount} mono`}>{users.length}</span>
         </button>
       </div>
 
@@ -449,6 +566,118 @@ export function ModerationPanel({
             ))}
           </div>
         )
+      ) : null}
+
+      {/* RBAC Role Management Tab */}
+      {tab === 'roles' ? (
+        <div className={styles.rolesPanel}>
+          <section
+            className={styles.rbacLegendCard}
+            aria-label={locale === 'en' ? 'RBAC Role Permissions' : 'Ringkasan Hak Akses RBAC'}
+          >
+            <h2 className={styles.rbacLegendTitle}>
+              {locale === 'en' ? 'Strict RBAC Role Hierarchy' : 'Hierarki Hak Akses RBAC Ketat'}
+            </h2>
+            <div className={styles.rbacLegendGrid}>
+              {RBAC_LEGEND.map((item) => {
+                const meta = ROLE_META[item.role];
+                return (
+                  <div key={item.role} className={styles.rbacLegendItem}>
+                    <div className={styles.rbacLegendHead}>
+                      <span className={`${styles.roleBadge} ${meta.badgeClass}`}>
+                        {locale === 'en' ? item.titleEn : item.titleId}
+                      </span>
+                      <code className={`${styles.rbacLegendCode} mono`}>{item.role}</code>
+                    </div>
+                    <p className={styles.rbacLegendDesc}>
+                      {locale === 'en' ? item.descEn : item.descId}
+                    </p>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+
+          {viewerRole !== 'admin' ? (
+            <div className={styles.roleNoticeBanner} role="status">
+              {locale === 'en'
+                ? 'Only Admin Provinsi can promote or demote user roles. Judges/testers can switch to Admin Provinsi in demo mode or sign in with an Admin account.'
+                : 'Hanya Admin Provinsi yang berhak menaikkan atau menurunkan role pengguna. Penguji/juri dapat beralih ke persona Admin Provinsi pada mode demo atau masuk menggunakan akun Admin.'}
+            </div>
+          ) : users.length === 0 ? (
+            <EmptyState
+              title={
+                locale === 'en' ? 'No registered user accounts yet' : 'Belum ada akun terdaftar'
+              }
+              description={
+                locale === 'en'
+                  ? 'Accounts registered via Website or Google (/daftar or /masuk) will appear here for role promotion/demotion. Demo personas are configured separately.'
+                  : 'Akun Website atau Google yang mendaftar lewat /daftar atau /masuk akan muncul di sini untuk promosi/demosi role. Persona demo dikonfigurasi secara terpisah.'
+              }
+            />
+          ) : (
+            <div className={styles.listCard}>
+              {users.map((u) => {
+                const isSelf = u.id === viewerUserId;
+                const isUpdating = roleBusyId === u.id;
+                const meta = ROLE_META[u.role];
+                const providerLabel = u.provider === 'google' ? 'Google' : 'Website';
+
+                return (
+                  <article key={u.id} className={styles.userRow}>
+                    <div className={styles.userIdentity}>
+                      <div className={styles.userAvatar} aria-hidden="true">
+                        {u.initials}
+                      </div>
+                      <div className={styles.userInfo}>
+                        <div className={styles.userNameLine}>
+                          <span className={styles.userDisplayName}>{u.displayName}</span>
+                          <span className={`${styles.userHandle} mono`}>@{u.username}</span>
+                          <span className={styles.providerPill}>{providerLabel}</span>
+                          <span className={`${styles.roleBadge} ${meta.badgeClass}`}>
+                            {locale === 'en' ? meta.en : meta.id}
+                          </span>
+                        </div>
+                        <div className={styles.userMetaLine}>
+                          <span className="mono">{u.maskedEmail}</span>
+                          <span>·</span>
+                          <span>{u.regionHint}</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className={styles.userControls}>
+                      {isSelf ? (
+                        <span className={styles.selfLockHint}>
+                          {locale === 'en' ? 'Current account (locked)' : 'Akun aktif (terkunci)'}
+                        </span>
+                      ) : null}
+                      <select
+                        className={styles.roleSelect}
+                        value={u.role}
+                        disabled={isSelf || isUpdating}
+                        aria-label={
+                          locale === 'en'
+                            ? `Change role for ${u.displayName}`
+                            : `Ubah role untuk ${u.displayName}`
+                        }
+                        onChange={(event) =>
+                          void handleRoleChange(u.id, event.target.value as UserRole)
+                        }
+                      >
+                        <option value="user">
+                          {locale === 'en' ? 'Citizen (user)' : 'Warga (user)'}
+                        </option>
+                        <option value="moderator">Moderator (moderator)</option>
+                        <option value="admin">Admin (admin)</option>
+                      </select>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </div>
       ) : null}
     </div>
   );

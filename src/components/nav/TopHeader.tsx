@@ -1010,6 +1010,18 @@ export function TopHeader({ onOpenAuth, onOpenMobileMenu }: TopHeaderProps) {
                 <div className={styles.popoverDivider} />
 
                 <div className={styles.menuList}>
+                  {user ? (
+                    <Link
+                      href={`/u/${encodeURIComponent(user.username)}`}
+                      className={styles.menuItem}
+                      role="menuitem"
+                      onClick={() => setMenuOpen(false)}
+                    >
+                      {locale === 'en'
+                        ? `View Profile (u/${user.username})`
+                        : `Lihat Profil (u/${user.username})`}
+                    </Link>
+                  ) : null}
                   <Link
                     href="/pengaturan"
                     className={styles.menuItem}

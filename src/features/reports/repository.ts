@@ -9,6 +9,7 @@ export {
   createReport,
   detectSensitiveOrSpamReason,
   findDuplicateCandidates,
+  getPublicUserProfile,
   getRegionRating,
   getReportDetail,
   getStatistics,

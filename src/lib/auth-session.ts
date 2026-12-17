@@ -1,4 +1,5 @@
 import { cookies } from 'next/headers';
+import { getWebsiteUserById } from './auth-users-store';
 import { DUMMY_AUTH_COOKIE_NAME, findDummyPersonaById } from './dummy-personas-utils';
 import { AUTH_SESSION_COOKIE_NAME, verifySessionToken } from './security/auth-crypto';
 import { isSupabaseConfigured } from './supabase/config';
@@ -13,11 +14,18 @@ export interface ActiveSession {
   mode: 'supabase' | 'website' | 'google' | 'dummy';
 }
 
+export function isDemoAuthDisabled(): boolean {
+  return (
+    process.env.DISABLE_DEMO_AUTH === 'true' ||
+    process.env.NEXT_PUBLIC_DISABLE_DEMO_PERSONAS === 'true'
+  );
+}
+
 /**
- * Resolves the current session on the server.
- * 1. Supabase Auth JWT + `profiles.role` (when Supabase is configured)
- * 2. Signed `HttpOnly` HMAC-SHA256 `kfj-auth-session` cookie (website email/password/OTP or Google sandbox)
- * 3. Optional demo switcher cookie (`kfj-dummy-user-id`) for quick previewing
+ * Resolves and verifies the current session on the server for EVERY page & API call.
+ * 1. Supabase Auth JWT + live `profiles.role` (when Supabase is configured)
+ * 2. HMAC-SHA256 `kfj-auth-session` cookie + live role lookup from user store (demotions/locks take effect immediately)
+ * 3. Optional demo switcher cookie (`kfj-dummy-user-id`) unless disabled via env
  */
 export async function getServerSession(): Promise<ActiveSession | null> {
   if (isSupabaseConfigured()) {
@@ -49,13 +57,22 @@ export async function getServerSession(): Promise<ActiveSession | null> {
   const signedToken = cookieStore.get(AUTH_SESSION_COOKIE_NAME)?.value;
   const verified = await verifySessionToken(signedToken);
   if (verified) {
+    // Re-check live user store so role promotions/demotions take effect immediately per page/request
+    const liveUser = await getWebsiteUserById(verified.userId);
+    if (!liveUser) {
+      return null;
+    }
     return {
-      userId: verified.userId,
-      username: verified.username,
-      displayName: verified.displayName,
-      role: verified.role,
+      userId: liveUser.id,
+      username: liveUser.username,
+      displayName: liveUser.displayName,
+      role: liveUser.role,
       mode: verified.provider,
     };
+  }
+
+  if (isDemoAuthDisabled()) {
+    return null;
   }
 
   const dummyId = cookieStore.get(DUMMY_AUTH_COOKIE_NAME)?.value;

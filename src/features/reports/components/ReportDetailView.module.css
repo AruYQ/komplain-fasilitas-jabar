@@ -101,6 +101,23 @@
   white-space: nowrap;
 }
 
+.authorBylineLink {
+  font-weight: 600;
+  color: var(--secondary);
+  transition: color 140ms var(--ease-out);
+}
+
+.authorBylineLink:hover {
+  color: var(--brand);
+  text-decoration: underline;
+}
+
+.authorBylineLink:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
 /* Overflow Popover Menu */
 .menuAnchor {
   position: relative;
@@ -854,10 +871,23 @@
   min-height: 24px;
 }
 
-.commentAuthor {
+.commentAuthor,
+.commentAuthorLink {
   font-size: 0.8rem;
   font-weight: 700;
   color: var(--text);
+  transition: color 140ms var(--ease-out);
+}
+
+.commentAuthorLink:hover {
+  color: var(--brand);
+  text-decoration: underline;
+}
+
+.commentAuthorLink:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+  border-radius: 4px;
 }
 
 .modRoleBadge {
@@ -1148,7 +1178,9 @@
   .pillComposerTrigger,
   .threadLine,
   .commentActionBtn,
-  .commentMoreBtn {
+  .commentMoreBtn,
+  .authorBylineLink,
+  .commentAuthorLink {
     transition: none;
   }
 }

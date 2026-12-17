@@ -99,6 +99,28 @@
   color: var(--muted);
 }
 
+.authorLink {
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--muted);
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: color 140ms var(--ease-out);
+}
+
+.authorLink:hover {
+  color: var(--brand);
+  text-decoration: underline;
+}
+
+.authorLink:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
 .statusBadge {
   padding: 0.12rem 0.48rem;
   font-size: 0.69rem;
@@ -522,7 +544,8 @@
   .photo,
   .mediaShimmer,
   .actionPill,
-  .joinBtn {
+  .joinBtn,
+  .authorLink {
     transition: none;
     animation: none;
   }
