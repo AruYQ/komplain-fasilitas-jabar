@@ -22,10 +22,27 @@
   --brand-hover: #085245;
   --brand-soft: rgba(11, 102, 86, 0.1);
   --on-brand: #ffffff;
-  --status-progress: #8f5200;
-  --status-progress-soft: rgba(143, 82, 0, 0.11);
-  --status-resolved: #156534;
-  --status-resolved-soft: rgba(21, 101, 52, 0.11);
+  /* Canonical report-status tokens (single source for every badge/legend/chart):
+     baru=red, terverifikasi=amber, ditangani=blue, selesai=green,
+     disembunyikan + seed/Contoh=neutral grey. Text on the -soft tint is
+     WCAG AA (>= 4.5:1) over both --surface and --surface-subtle. */
+  --status-baru: #b02e12;
+  --status-baru-soft: rgba(194, 53, 20, 0.1);
+  --status-terverifikasi: #8f5200;
+  --status-terverifikasi-soft: rgba(143, 82, 0, 0.11);
+  --status-ditangani: #1d4ed8;
+  --status-ditangani-soft: rgba(37, 99, 235, 0.12);
+  --status-selesai: #156534;
+  --status-selesai-soft: rgba(21, 101, 52, 0.11);
+  --status-disembunyikan: #4a535e;
+  --status-disembunyikan-soft: rgba(74, 83, 94, 0.12);
+  --badge-seed: var(--status-disembunyikan);
+  --badge-seed-soft: var(--status-disembunyikan-soft);
+  /* Legacy aliases for non-badge accents; do not use for report status. */
+  --status-progress: var(--status-terverifikasi);
+  --status-progress-soft: var(--status-terverifikasi-soft);
+  --status-resolved: var(--status-selesai);
+  --status-resolved-soft: var(--status-selesai-soft);
   --header-bg: rgba(255, 255, 255, 0.92);
   --shadow-sm: 0 1px 2px rgba(17, 20, 24, 0.04);
   --shadow-md: 0 8px 24px rgba(17, 20, 24, 0.08);
@@ -64,10 +81,22 @@
   --brand-hover: #52d6b8;
   --brand-soft: rgba(56, 201, 168, 0.15);
   --on-brand: #061814;
-  --status-progress: #f0b44c;
-  --status-progress-soft: rgba(240, 180, 76, 0.16);
-  --status-resolved: #4ade80;
-  --status-resolved-soft: rgba(74, 222, 128, 0.15);
+  --status-baru: #ff704f;
+  --status-baru-soft: rgba(255, 112, 79, 0.16);
+  --status-terverifikasi: #f0b44c;
+  --status-terverifikasi-soft: rgba(240, 180, 76, 0.16);
+  --status-ditangani: #93c5fd;
+  --status-ditangani-soft: rgba(96, 165, 250, 0.16);
+  --status-selesai: #4ade80;
+  --status-selesai-soft: rgba(74, 222, 128, 0.15);
+  --status-disembunyikan: #a8b4c0;
+  --status-disembunyikan-soft: rgba(168, 180, 192, 0.14);
+  --badge-seed: var(--status-disembunyikan);
+  --badge-seed-soft: var(--status-disembunyikan-soft);
+  --status-progress: var(--status-terverifikasi);
+  --status-progress-soft: var(--status-terverifikasi-soft);
+  --status-resolved: var(--status-selesai);
+  --status-resolved-soft: var(--status-selesai-soft);
   --header-bg: rgba(11, 16, 20, 0.92);
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.22);
   --shadow-md: 0 10px 28px rgba(0, 0, 0, 0.36);

@@ -9,6 +9,58 @@ export function isLocale(value: unknown): value is Locale {
   return value === 'id' || value === 'en';
 }
 
+/**
+ * Stable machine-readable API error codes. The server keeps returning its
+ * Indonesian `error` message (unchanged semantics); clients map `code` to
+ * the active locale via `resolveApiErrorMessage` in `@/lib/api-error`.
+ * Unknown codes (e.g. upstream provider codes) fall back safely there.
+ */
+export type ApiErrorCode =
+  | 'request_failed'
+  | 'invalid_payload'
+  | 'payload_too_large'
+  | 'rate_limited'
+  | 'rate_limit_unavailable'
+  | 'csrf_rejected'
+  | 'unauthenticated'
+  | 'session_expired'
+  | 'account_mismatch'
+  | 'account_not_found'
+  | 'email_already_registered'
+  | 'invalid_credentials'
+  | 'email_invalid'
+  | 'weak_password'
+  | 'terms_required'
+  | 'registration_failed'
+  | 'otp_invalid'
+  | 'otp_delivery_unavailable'
+  | 'google_oauth_failed'
+  | 'google_sandbox_disabled'
+  | 'invalid_region'
+  | 'search_failed'
+  | 'stats_failed'
+  | 'vote_login_required'
+  | 'vote_failed'
+  | 'comment_login_required'
+  | 'comment_failed'
+  | 'report_login_required'
+  | 'report_create_failed'
+  | 'report_load_failed'
+  | 'report_not_found'
+  | 'report_edit_login_required'
+  | 'report_update_failed'
+  | 'flag_login_required'
+  | 'flag_failed'
+  | 'rating_login_required'
+  | 'rating_failed'
+  | 'rating_load_failed'
+  | 'upload_login_required'
+  | 'upload_failed'
+  | 'photo_invalid'
+  | 'photo_required'
+  | 'forbidden'
+  | 'notifications_failed';
+
 export interface Dictionary {
   appName: string;
   appTagline: string;
@@ -319,6 +371,35 @@ export interface Dictionary {
     genericTitle: string;
     genericBody: string;
     retry: string;
+    codes: Record<ApiErrorCode, string>;
+  };
+  common: {
+    cancel: string;
+    close: string;
+    save: string;
+    saveChanges: string;
+    delete: string;
+    remove: string;
+    clear: string;
+    reset: string;
+    hide: string;
+    show: string;
+    loading: string;
+    retry: string;
+    dismissNotification: string;
+    loadingReports: string;
+    loadingRegion: string;
+    loadingReportForm: string;
+    loadingSettings: string;
+    loadingModeration: string;
+    loadingMap: string;
+    loadingStats: string;
+    termsAndConditions: string;
+    privacyPolicy: string;
+    communityRules: string;
+    citizen: string;
+    signedOut: string;
+    notifications: string;
   };
 }
 
@@ -682,6 +763,82 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
       genericTitle: 'Terjadi kendala sementara',
       genericBody: 'Bagian lain tetap dapat digunakan. Coba muat ulang bagian ini.',
       retry: 'Coba lagi',
+      codes: {
+        request_failed: 'Terjadi kesalahan. Coba lagi sebentar lagi.',
+        invalid_payload: 'Data yang dikirim tidak valid. Periksa kembali isian Anda.',
+        payload_too_large: 'Ukuran permintaan melebihi batas aman.',
+        rate_limited: 'Terlalu banyak permintaan dalam waktu singkat. Coba lagi sebentar lagi.',
+        rate_limit_unavailable:
+          'Layanan pembatas permintaan sedang tidak tersedia. Coba lagi sebentar lagi.',
+        csrf_rejected: 'Permintaan lintas domain ditolak.',
+        unauthenticated: 'Masuk terlebih dahulu untuk melanjutkan.',
+        session_expired: 'Sesi Anda sudah berakhir. Masuk kembali untuk melanjutkan.',
+        account_mismatch: 'Sesi akun berubah. Muat ulang lalu coba lagi.',
+        account_not_found: 'Permintaan belum dapat diproses.',
+        email_already_registered: 'Email tersebut sudah terdaftar. Masuk untuk melanjutkan.',
+        invalid_credentials: 'Email atau kata sandi salah.',
+        email_invalid: 'Format alamat email tidak valid.',
+        weak_password: 'Kata sandi belum memenuhi syarat keamanan.',
+        terms_required: 'Anda wajib menyetujui Syarat & Ketentuan serta Kebijakan Privasi.',
+        registration_failed: 'Pendaftaran belum dapat diproses. Periksa kembali data Anda.',
+        otp_invalid: 'Kode OTP salah atau sudah kedaluwarsa.',
+        otp_delivery_unavailable: 'Kode OTP belum dapat dikirim. Coba lagi sebentar lagi.',
+        google_oauth_failed: 'Gagal memulai login Google. Coba lagi sebentar lagi.',
+        google_sandbox_disabled:
+          'Login Google belum aktif. Gunakan masuk dengan email dan kata sandi.',
+        invalid_region: 'Daerah pencarian tidak dikenal.',
+        search_failed: 'Pencarian gagal dimuat. Silakan coba lagi.',
+        stats_failed: 'Statistik gagal dimuat. Silakan coba lagi.',
+        vote_login_required: 'Masuk terlebih dahulu untuk memberi suara pada laporan.',
+        vote_failed: 'Gagal memproses dukungan.',
+        comment_login_required: 'Masuk terlebih dahulu untuk mengirim komentar.',
+        comment_failed: 'Gagal menambahkan komentar.',
+        report_login_required: 'Silakan masuk terlebih dahulu untuk membuat laporan.',
+        report_create_failed: 'Gagal menerbitkan laporan.',
+        report_load_failed: 'Gagal memuat laporan.',
+        report_not_found: 'Laporan tidak ditemukan.',
+        report_edit_login_required: 'Masuk dahulu untuk mengedit laporan.',
+        report_update_failed: 'Gagal menyimpan perubahan laporan.',
+        flag_login_required: 'Masuk terlebih dahulu untuk melaporkan konten.',
+        flag_failed: 'Gagal mengirim aduan konten.',
+        rating_login_required: 'Masuk terlebih dahulu untuk memberi rating wilayah.',
+        rating_failed: 'Gagal menyimpan rating wilayah.',
+        rating_load_failed: 'Gagal memuat rating wilayah.',
+        upload_login_required: 'Silakan masuk terlebih dahulu sebelum mengunggah foto.',
+        upload_failed: 'Gagal mengunggah foto.',
+        photo_invalid: 'Jenis foto tidak dikenali.',
+        photo_required: 'Berkas foto wajib disertakan.',
+        forbidden: 'Anda tidak memiliki akses untuk tindakan ini.',
+        notifications_failed: 'Gagal memuat notifikasi. Coba lagi sebentar lagi.',
+      },
+    },
+    common: {
+      cancel: 'Batal',
+      close: 'Tutup',
+      save: 'Simpan',
+      saveChanges: 'Simpan perubahan',
+      delete: 'Hapus',
+      remove: 'Hapus',
+      clear: 'Hapus',
+      reset: 'Reset',
+      hide: 'Sembunyikan',
+      show: 'Lihat',
+      loading: 'Memuat...',
+      retry: 'Coba lagi',
+      dismissNotification: 'Tutup notifikasi',
+      loadingReports: 'Memuat daftar laporan',
+      loadingRegion: 'Memuat halaman daerah',
+      loadingReportForm: 'Memuat formulir laporan',
+      loadingSettings: 'Memuat pengaturan',
+      loadingModeration: 'Memuat panel moderasi',
+      loadingMap: 'Memuat peta 3D Jawa Barat',
+      loadingStats: 'Memuat statistik Jawa Barat',
+      termsAndConditions: 'Syarat & Ketentuan',
+      privacyPolicy: 'Kebijakan Privasi',
+      communityRules: 'Aturan Komunitas',
+      citizen: 'Warga',
+      signedOut: 'Berhasil keluar.',
+      notifications: 'Notifikasi',
     },
   },
   en: {
@@ -1043,6 +1200,81 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
       genericTitle: 'Something went wrong',
       genericBody: 'Other parts of the page still work. Try reloading this section.',
       retry: 'Retry',
+      codes: {
+        request_failed: 'Something went wrong. Please try again in a moment.',
+        invalid_payload: 'The data you sent is invalid. Please check your input.',
+        payload_too_large: 'The request exceeds the safe size limit.',
+        rate_limited: 'Too many requests in a short time. Please try again in a moment.',
+        rate_limit_unavailable: 'The rate-limit service is unavailable. Please try again shortly.',
+        csrf_rejected: 'Cross-site request rejected.',
+        unauthenticated: 'Sign in first to continue.',
+        session_expired: 'Your session has expired. Sign in again to continue.',
+        account_mismatch: 'Your account session changed. Reload and try again.',
+        account_not_found: 'Your request could not be processed.',
+        email_already_registered: 'That email is already registered. Sign in to continue.',
+        invalid_credentials: 'Invalid email or password.',
+        email_invalid: 'Invalid email address format.',
+        weak_password: 'Your password does not meet the security requirements.',
+        terms_required: 'You must agree to the Terms & Conditions and Privacy Policy.',
+        registration_failed: 'Registration could not be processed. Please check your details.',
+        otp_invalid: 'The OTP code is incorrect or has expired.',
+        otp_delivery_unavailable: 'The OTP code could not be sent. Please try again shortly.',
+        google_oauth_failed: 'Could not start Google sign-in. Please try again shortly.',
+        google_sandbox_disabled:
+          'Google sign-in is not active yet. Use email and password instead.',
+        invalid_region: 'Unknown search region.',
+        search_failed: 'Search failed to load. Please try again.',
+        stats_failed: 'Statistics failed to load. Please try again.',
+        vote_login_required: 'Sign in first to vote on this report.',
+        vote_failed: 'Could not process your vote.',
+        comment_login_required: 'Sign in first to post a comment.',
+        comment_failed: 'Could not add your comment.',
+        report_login_required: 'Sign in first to create a report.',
+        report_create_failed: 'Could not publish your report.',
+        report_load_failed: 'Could not load reports.',
+        report_not_found: 'Report not found.',
+        report_edit_login_required: 'Sign in first to edit this report.',
+        report_update_failed: 'Could not save your report changes.',
+        flag_login_required: 'Sign in first to flag content.',
+        flag_failed: 'Could not send your content flag.',
+        rating_login_required: 'Sign in first to rate this region.',
+        rating_failed: 'Could not save the region rating.',
+        rating_load_failed: 'Could not load the region rating.',
+        upload_login_required: 'Sign in first before uploading a photo.',
+        upload_failed: 'Could not upload the photo.',
+        photo_invalid: 'Unrecognized photo type.',
+        photo_required: 'A photo file is required.',
+        forbidden: 'You do not have access to this action.',
+        notifications_failed: 'Could not load notifications. Please try again shortly.',
+      },
+    },
+    common: {
+      cancel: 'Cancel',
+      close: 'Close',
+      save: 'Save',
+      saveChanges: 'Save changes',
+      delete: 'Delete',
+      remove: 'Remove',
+      clear: 'Clear',
+      reset: 'Reset',
+      hide: 'Hide',
+      show: 'Show',
+      loading: 'Loading...',
+      retry: 'Try again',
+      dismissNotification: 'Dismiss notification',
+      loadingReports: 'Loading report list',
+      loadingRegion: 'Loading region page',
+      loadingReportForm: 'Loading report form',
+      loadingSettings: 'Loading settings',
+      loadingModeration: 'Loading moderation panel',
+      loadingMap: 'Loading West Java 3D map',
+      loadingStats: 'Loading West Java statistics',
+      termsAndConditions: 'Terms & Conditions',
+      privacyPolicy: 'Privacy Policy',
+      communityRules: 'Community Rules',
+      citizen: 'Citizen',
+      signedOut: 'Signed out.',
+      notifications: 'Notifications',
     },
   },
 };

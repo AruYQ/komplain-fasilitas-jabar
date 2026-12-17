@@ -309,16 +309,6 @@
   outline-offset: 2px;
 }
 
-.seedBadge {
-  padding: 0.05rem 0.45rem;
-  border-radius: var(--radius-pill);
-  border: 1px solid var(--border-card);
-  background-color: var(--surface-subtle);
-  color: var(--secondary);
-  font-size: 0.72rem;
-  font-weight: 700;
-}
-
 .loadMoreRow {
   display: flex;
   justify-content: center;

@@ -67,9 +67,7 @@ export function AccountSettingsView({
       ? user.role === 'admin'
         ? 'Admin'
         : 'Moderator'
-      : locale === 'en'
-        ? 'Citizen'
-        : 'Warga'
+      : t.common.citizen
     : t.auth.guestMode;
 
   const providerLabel = user

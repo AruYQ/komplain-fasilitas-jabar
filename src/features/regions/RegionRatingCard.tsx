@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import type { RegionRatingSummary } from '@/features/reports/types';
+import { resolveApiErrorMessage } from '@/lib/api-error';
 import { useDummyUser } from '@/lib/dummy-auth';
 import { useI18n } from '@/lib/preferences-store';
 import { pushToast } from '@/lib/toast-store';
@@ -87,6 +88,7 @@ export function RegionRatingCard({
     }
 
     const previous = rating;
+    let failureMessage = t.errors.codes.rating_failed;
     const optimistic = applyOptimisticRating(previous, score);
     setRating(optimistic);
     setSubmitting(true);
@@ -99,26 +101,20 @@ export function RegionRatingCard({
       });
 
       if (!response.ok) {
-        const errPayload = (await response.json().catch(() => ({}))) as { error?: string };
-        throw new Error(
-          errPayload.error ??
-            (locale === 'en' ? 'Failed to save rating.' : 'Gagal menyimpan rating.'),
-        );
+        const errPayload = (await response.json().catch(() => ({}))) as {
+          error?: string;
+          code?: string;
+        };
+        failureMessage = resolveApiErrorMessage(errPayload, locale, t.errors.codes.rating_failed);
+        throw new Error(failureMessage);
       }
 
       const confirmed = (await response.json()) as RegionRatingSummary;
       setRating(confirmed);
       pushToast(t.rating.savedToast);
-    } catch (error) {
+    } catch {
       setRating(previous);
-      pushToast(
-        error instanceof Error
-          ? error.message
-          : locale === 'en'
-            ? 'Failed to save rating.'
-            : 'Gagal menyimpan rating.',
-        'accent',
-      );
+      pushToast(failureMessage, 'accent');
     } finally {
       setSubmitting(false);
     }

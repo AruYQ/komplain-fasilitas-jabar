@@ -499,8 +499,25 @@
   margin-right: 0.1rem;
 }
 
-.stepTrackReached {
-  background-color: var(--brand);
+/* Reached step dot/track use that step's canonical status token. */
+.stepReached[data-status='baru'] .stepTrackReached,
+.stepReached[data-status='baru'] .stepDot {
+  background-color: var(--status-baru);
+}
+
+.stepReached[data-status='terverifikasi'] .stepTrackReached,
+.stepReached[data-status='terverifikasi'] .stepDot {
+  background-color: var(--status-terverifikasi);
+}
+
+.stepReached[data-status='ditangani'] .stepTrackReached,
+.stepReached[data-status='ditangani'] .stepDot {
+  background-color: var(--status-ditangani);
+}
+
+.stepReached[data-status='selesai'] .stepTrackReached,
+.stepReached[data-status='selesai'] .stepDot {
+  background-color: var(--status-selesai);
 }
 
 .stepDot {
@@ -511,12 +528,20 @@
   flex-shrink: 0;
 }
 
-.stepReached .stepDot {
-  background-color: var(--brand);
+.stepCurrent[data-status='baru'] .stepDot {
+  box-shadow: 0 0 0 3px var(--status-baru-soft);
 }
 
-.stepCurrent .stepDot {
-  box-shadow: 0 0 0 3px var(--brand-soft);
+.stepCurrent[data-status='terverifikasi'] .stepDot {
+  box-shadow: 0 0 0 3px var(--status-terverifikasi-soft);
+}
+
+.stepCurrent[data-status='ditangani'] .stepDot {
+  box-shadow: 0 0 0 3px var(--status-ditangani-soft);
+}
+
+.stepCurrent[data-status='selesai'] .stepDot {
+  box-shadow: 0 0 0 3px var(--status-selesai-soft);
 }
 
 .stepLabel {

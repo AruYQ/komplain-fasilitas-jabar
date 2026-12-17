@@ -9,6 +9,7 @@ import { ReportPostCard } from '@/features/reports/components/ReportPostCard';
 import type { PublicProfileCommentItem, PublicUserProfile } from '@/features/reports/types';
 import { WEST_JAVA_REGIONS } from '@/lib/constants';
 import { setAuthenticatedClientUser, useDummyUser, type ClientAuthUser } from '@/lib/dummy-auth';
+import { resolveApiErrorMessage } from '@/lib/api-error';
 import { formatRelativeTime } from '@/lib/format';
 import { authorIdOf, initialsForName, useI18n, usePreferences } from '@/lib/preferences-store';
 import { pushToast } from '@/lib/toast-store';
@@ -144,9 +145,7 @@ export function UserProfileView({ profile }: UserProfileViewProps) {
       ? 'Admin'
       : profile.role === 'moderator'
         ? 'Moderator'
-        : isEn
-          ? 'Citizen'
-          : 'Warga';
+        : t.common.citizen;
 
   const labels = isEn
     ? {
@@ -274,14 +273,18 @@ export function UserProfileView({ profile }: UserProfileViewProps) {
         thumbPath?: string;
         storagePath?: string;
         error?: string;
+        code?: string;
       };
 
       if (!res.ok) {
         setEditError(
-          payload.error ??
-            (isEn
+          resolveApiErrorMessage(
+            payload,
+            locale,
+            isEn
               ? `Failed to upload ${kind === 'banner' ? 'banner' : 'profile photo'}.`
-              : `Gagal mengunggah ${kind === 'banner' ? 'banner' : 'foto profil'}.`),
+              : `Gagal mengunggah ${kind === 'banner' ? 'banner' : 'foto profil'}.`,
+          ),
         );
         return;
       }
@@ -346,11 +349,16 @@ export function UserProfileView({ profile }: UserProfileViewProps) {
       const payload = (await res.json().catch(() => ({}))) as {
         user?: ClientAuthUser;
         error?: string;
+        code?: string;
       };
 
       if (!res.ok || !payload.user) {
         setEditError(
-          payload.error ?? (isEn ? 'Unable to update profile.' : 'Gagal memperbarui profil.'),
+          resolveApiErrorMessage(
+            payload,
+            locale,
+            isEn ? 'Unable to update profile.' : 'Gagal memperbarui profil.',
+          ),
         );
         return;
       }
@@ -439,7 +447,7 @@ export function UserProfileView({ profile }: UserProfileViewProps) {
                   onClick={openEditor}
                   aria-expanded={editOpen}
                 >
-                  {editOpen ? (isEn ? 'Close' : 'Tutup') : labels.editProfile}
+                  {editOpen ? t.common.close : labels.editProfile}
                 </button>
                 <Link href="/pengaturan" className={styles.ownerActionSecondary}>
                   {labels.settingsShort}
@@ -653,7 +661,7 @@ export function UserProfileView({ profile }: UserProfileViewProps) {
                       setClearBanner(true);
                     }}
                   >
-                    {isEn ? 'Reset' : 'Reset'}
+                    {t.common.reset}
                   </button>
                 ) : null}
               </div>
@@ -768,20 +776,14 @@ export function UserProfileView({ profile }: UserProfileViewProps) {
               className={styles.cancelEditBtn}
               onClick={() => setEditOpen(false)}
             >
-              {isEn ? 'Cancel' : 'Batal'}
+              {t.common.cancel}
             </button>
             <button
               type="submit"
               className={styles.saveEditBtn}
               disabled={savingProfile || uploadingMedia !== null || viewer?.provider === 'dummy'}
             >
-              {savingProfile
-                ? isEn
-                  ? 'Saving...'
-                  : 'Menyimpan...'
-                : isEn
-                  ? 'Save Changes'
-                  : 'Simpan Perubahan'}
+              {savingProfile ? (isEn ? 'Saving...' : 'Menyimpan...') : t.common.saveChanges}
             </button>
           </div>
         </form>

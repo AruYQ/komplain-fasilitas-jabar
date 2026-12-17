@@ -30,10 +30,15 @@ const STATUS_SLICE_META: ReadonlyArray<{
   labelEn: string;
 }> = [
   { key: 'baru', colorVar: 'var(--status-baru)', labelId: 'Baru', labelEn: 'New' },
-  { key: 'ditinjau', colorVar: 'var(--status-ditinjau)', labelId: 'Ditinjau', labelEn: 'Reviewed' },
+  {
+    key: 'ditinjau',
+    colorVar: 'var(--status-terverifikasi)',
+    labelId: 'Ditinjau',
+    labelEn: 'Reviewed',
+  },
   {
     key: 'diproses',
-    colorVar: 'var(--status-diproses)',
+    colorVar: 'var(--status-ditangani)',
     labelId: 'Diproses',
     labelEn: 'In Progress',
   },

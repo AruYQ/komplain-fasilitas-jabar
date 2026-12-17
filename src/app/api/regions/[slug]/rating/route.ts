@@ -24,9 +24,15 @@ export async function GET(request: Request, context: { params: Promise<{ slug: s
     return NextResponse.json(summary);
   } catch (error) {
     if (error instanceof RepositoryError) {
-      return NextResponse.json({ error: error.message }, { status: error.statusCode });
+      return NextResponse.json(
+        { error: error.message, code: 'rating_load_failed' },
+        { status: error.statusCode },
+      );
     }
-    return NextResponse.json({ error: 'Gagal memuat rating wilayah.' }, { status: 500 });
+    return NextResponse.json(
+      { error: 'Gagal memuat rating wilayah.', code: 'rating_load_failed' },
+      { status: 500 },
+    );
   }
 }
 
@@ -37,7 +43,10 @@ export async function POST(request: Request, context: { params: Promise<{ slug: 
   const session = await getServerSession();
   if (!session) {
     return NextResponse.json(
-      { error: 'Masuk terlebih dahulu untuk memberi rating wilayah.' },
+      {
+        error: 'Masuk terlebih dahulu untuk memberi rating wilayah.',
+        code: 'rating_login_required',
+      },
       { status: 401 },
     );
   }
@@ -58,11 +67,17 @@ export async function POST(request: Request, context: { params: Promise<{ slug: 
   if (!parsed.ok) return parsed.response;
   const body = parsed.body;
   if (typeof body.score !== 'number' || !Number.isFinite(body.score)) {
-    return NextResponse.json({ error: 'Nilai rating wajib diisi (1–5).' }, { status: 400 });
+    return NextResponse.json(
+      { error: 'Nilai rating wajib diisi (1–5).', code: 'invalid_payload' },
+      { status: 400 },
+    );
   }
   const score = body.score;
   if (body.note !== undefined && body.note !== null && typeof body.note !== 'string') {
-    return NextResponse.json({ error: 'Catatan rating tidak valid.' }, { status: 400 });
+    return NextResponse.json(
+      { error: 'Catatan rating tidak valid.', code: 'invalid_payload' },
+      { status: 400 },
+    );
   }
   note = (body.note as string | null | undefined) ?? null;
 
@@ -71,8 +86,14 @@ export async function POST(request: Request, context: { params: Promise<{ slug: 
     return NextResponse.json(summary);
   } catch (error) {
     if (error instanceof RepositoryError) {
-      return NextResponse.json({ error: error.message }, { status: error.statusCode });
+      return NextResponse.json(
+        { error: error.message, code: 'rating_failed' },
+        { status: error.statusCode },
+      );
     }
-    return NextResponse.json({ error: 'Gagal menyimpan rating wilayah.' }, { status: 500 });
+    return NextResponse.json(
+      { error: 'Gagal menyimpan rating wilayah.', code: 'rating_failed' },
+      { status: 500 },
+    );
   }
 }

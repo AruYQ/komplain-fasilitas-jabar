@@ -20,6 +20,7 @@ import {
 } from '@/lib/preferences-store';
 import { recordRecentPost } from '@/lib/recent-posts-store';
 import { downloadImage } from '@/lib/download-image';
+import { resolveApiErrorMessage } from '@/lib/api-error';
 import { pushToast } from '@/lib/toast-store';
 import { ReportEditDialog } from './ReportEditDialog';
 import { ShareMenu } from './ShareMenu';
@@ -282,7 +283,11 @@ export function ReportDetailView({
       const data = (await res.json()) as ReportCommentItem & { error?: string };
       if (!res.ok) {
         pushToast(
-          data.error ?? (locale === 'en' ? 'Failed to post comment.' : 'Gagal mengirim komentar.'),
+          resolveApiErrorMessage(
+            data,
+            locale,
+            locale === 'en' ? 'Failed to post comment.' : 'Gagal mengirim komentar.',
+          ),
           'accent',
         );
         return;
@@ -335,14 +340,17 @@ export function ReportDetailView({
       const data = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) {
         pushToast(
-          data.error ??
-            (isUnhide
+          resolveApiErrorMessage(
+            data,
+            locale,
+            isUnhide
               ? locale === 'en'
                 ? 'Failed to unhide comment.'
                 : 'Gagal menampilkan lagi komentar.'
               : locale === 'en'
                 ? 'Failed to hide comment.'
-                : 'Gagal menyembunyikan komentar.'),
+                : 'Gagal menyembunyikan komentar.',
+          ),
           'accent',
         );
         return;
@@ -403,7 +411,11 @@ export function ReportDetailView({
       const data = (await res.json()) as { error?: string };
       if (!res.ok) {
         pushToast(
-          data.error ?? (locale === 'en' ? 'Failed to flag content.' : 'Gagal melaporkan konten.'),
+          resolveApiErrorMessage(
+            data,
+            locale,
+            locale === 'en' ? 'Failed to flag content.' : 'Gagal melaporkan konten.',
+          ),
           'accent',
         );
         return;
@@ -442,7 +454,11 @@ export function ReportDetailView({
       };
       if (!res.ok) {
         pushToast(
-          data.error ?? (locale === 'en' ? 'Failed to upload proof.' : 'Gagal mengunggah bukti.'),
+          resolveApiErrorMessage(
+            data,
+            locale,
+            locale === 'en' ? 'Failed to upload proof.' : 'Gagal mengunggah bukti.',
+          ),
           'accent',
         );
         return;
@@ -475,8 +491,11 @@ export function ReportDetailView({
       const data = (await res.json()) as ReportDetailItem & { error?: string };
       if (!res.ok) {
         pushToast(
-          data.error ??
-            (locale === 'en' ? 'Failed to update status.' : 'Gagal memperbarui status.'),
+          resolveApiErrorMessage(
+            data,
+            locale,
+            locale === 'en' ? 'Failed to update status.' : 'Gagal memperbarui status.',
+          ),
           'accent',
         );
         return;
@@ -1230,6 +1249,7 @@ export function ReportDetailView({
               return (
                 <li
                   key={step}
+                  data-status={step}
                   className={`${styles.stepNode} ${reached ? styles.stepReached : ''} ${
                     current ? styles.stepCurrent : ''
                   }`}

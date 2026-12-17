@@ -50,6 +50,7 @@ export async function GET(request: Request) {
   } catch (error) {
     return safeErrorResponse(error, {
       route: 'notifications:get',
+      code: 'notifications_failed',
       fallbackMessage: 'Gagal memuat notifikasi. Coba lagi sebentar lagi.',
     });
   }
@@ -107,6 +108,7 @@ export async function PATCH(request: Request) {
   } catch (error) {
     return safeErrorResponse(error, {
       route: 'notifications:patch',
+      code: 'notifications_failed',
       fallbackMessage: 'Gagal memperbarui notifikasi. Coba lagi sebentar lagi.',
     });
   }

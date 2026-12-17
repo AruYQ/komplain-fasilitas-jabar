@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { useRef, useState } from 'react';
 import { RegionRatingCard } from '@/features/regions/RegionRatingCard';
 import type { RegionRatingSummary, RegionStatsItem } from '@/features/reports/types';
 import { WEST_JAVA_REGIONS } from '@/lib/constants';
@@ -35,8 +36,19 @@ export function RegionalHeader({ region, initialRating }: RegionalHeaderProps) {
   // default without any subscription).
   const isPinned = followed.isFollowing(region.regionSlug);
   const followBusy = Boolean(user) && followed.status === 'loading';
+  // Spam-click guard: one toggle in flight at a time, so rapid clicks
+  // cannot queue follow/unfollow flips with an arbitrary end state.
+  const [togglePending, setTogglePending] = useState(false);
+  const togglePendingRef = useRef(false);
   const monogram = getRegionMonogram(region.regionName || region.regionDisplayName);
   const followLabel = isPinned ? t.feed.joinedRegion : t.feed.joinRegion;
+  // This header is the unfollow path (feed cards hide the button once
+  // followed), so name the click action explicitly, not just the state.
+  const followActionLabel = isPinned
+    ? locale === 'en'
+      ? `Stop following ${region.regionDisplayName}`
+      : `Berhenti mengikuti ${region.regionDisplayName}`
+    : `${t.feed.joinRegion} ${region.regionDisplayName}`;
   const isKnownRegion = WEST_JAVA_REGIONS.some((r) => r.slug === region.regionSlug);
   const createCtaLabel = locale === 'en' ? '+ Report' : '+ Lapor';
   const activeWord = locale === 'en' ? 'Active' : 'Aktif';
@@ -79,69 +91,86 @@ export function RegionalHeader({ region, initialRating }: RegionalHeaderProps) {
                 {createCtaLabel}
               </Link>
 
-              <button
-                type="button"
-                className={`${styles.followPill} ${isPinned ? styles.followPillActive : ''}`}
-                aria-pressed={isPinned}
-                disabled={followBusy}
-                onClick={() => {
-                  if (!user) {
-                    pushToast(
-                      locale === 'en'
-                        ? 'Sign in first to follow this region.'
-                        : 'Masuk terlebih dahulu untuk mengikuti wilayah ini.',
-                      'accent',
-                    );
-                    window.dispatchEvent(new Event('kfj-open-auth'));
-                    return;
-                  }
-                  const ownerAtClick = user.id;
-                  void toggleFollowedRegion(user.id, region.regionSlug)
-                    .then((added) => {
-                      if (getCurrentAuthUserId() !== ownerAtClick) return;
-                      if (added && !prefs.pinnedRegions.includes(region.regionSlug)) {
-                        updatePreferences({
-                          pinnedRegions: [...prefs.pinnedRegions, region.regionSlug],
-                        });
-                      }
-                      pushToast(
-                        added
-                          ? locale === 'en'
-                            ? `Following ${region.regionDisplayName}. New reports there will notify you.`
-                            : `Mengikuti ${region.regionDisplayName}. Laporan baru di sana akan memberi notifikasi.`
-                          : locale === 'en'
-                            ? `Stopped following ${region.regionDisplayName}.`
-                            : `Berhenti mengikuti ${region.regionDisplayName}.`,
-                      );
-                    })
-                    .catch(() => {
-                      if (getCurrentAuthUserId() !== ownerAtClick) return;
+              {followBusy ? (
+                // Geometry-matched placeholder while the follow state is
+                // unknown: never flash "Ikuti Wilayah" for a region the
+                // account may already follow.
+                <span className={styles.followPillPlaceholder} aria-hidden="true" />
+              ) : (
+                <button
+                  type="button"
+                  className={`${styles.followPill} ${isPinned ? styles.followPillActive : ''}`}
+                  aria-pressed={isPinned}
+                  aria-label={followActionLabel}
+                  title={followActionLabel}
+                  aria-busy={togglePending}
+                  disabled={togglePending}
+                  onClick={() => {
+                    if (!user) {
                       pushToast(
                         locale === 'en'
-                          ? 'Could not save your follow. Please try again.'
-                          : 'Gagal menyimpan ikuti wilayah. Coba lagi.',
+                          ? 'Sign in first to follow this region.'
+                          : 'Masuk terlebih dahulu untuk mengikuti wilayah ini.',
                         'accent',
                       );
-                    });
-                }}
-              >
-                {isPinned ? (
-                  <svg
-                    viewBox="0 0 24 24"
-                    width="14"
-                    height="14"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2.4"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path d="M20 6 9 17l-5-5" />
-                  </svg>
-                ) : null}
-                <span>{followLabel}</span>
-              </button>
+                      window.dispatchEvent(new Event('kfj-open-auth'));
+                      return;
+                    }
+                    if (togglePendingRef.current) return;
+                    togglePendingRef.current = true;
+                    setTogglePending(true);
+                    const ownerAtClick = user.id;
+                    void toggleFollowedRegion(user.id, region.regionSlug)
+                      .then((added) => {
+                        if (getCurrentAuthUserId() !== ownerAtClick) return;
+                        if (added && !prefs.pinnedRegions.includes(region.regionSlug)) {
+                          updatePreferences({
+                            pinnedRegions: [...prefs.pinnedRegions, region.regionSlug],
+                          });
+                        }
+                        pushToast(
+                          added
+                            ? locale === 'en'
+                              ? `Following ${region.regionDisplayName}. New reports there will notify you.`
+                              : `Mengikuti ${region.regionDisplayName}. Laporan baru di sana akan memberi notifikasi.`
+                            : locale === 'en'
+                              ? `Stopped following ${region.regionDisplayName}.`
+                              : `Berhenti mengikuti ${region.regionDisplayName}.`,
+                        );
+                      })
+                      .catch(() => {
+                        if (getCurrentAuthUserId() !== ownerAtClick) return;
+                        pushToast(
+                          locale === 'en'
+                            ? 'Could not save your follow. Please try again.'
+                            : 'Gagal menyimpan ikuti wilayah. Coba lagi.',
+                          'accent',
+                        );
+                      })
+                      .finally(() => {
+                        togglePendingRef.current = false;
+                        setTogglePending(false);
+                      });
+                  }}
+                >
+                  {isPinned ? (
+                    <svg
+                      viewBox="0 0 24 24"
+                      width="14"
+                      height="14"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2.4"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M20 6 9 17l-5-5" />
+                    </svg>
+                  ) : null}
+                  <span>{followLabel}</span>
+                </button>
+              )}
             </div>
           </div>
 

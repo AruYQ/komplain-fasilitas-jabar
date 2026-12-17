@@ -47,9 +47,7 @@ export function DummyAuthModal({ open, onClose }: DummyAuthModalProps) {
     void signOutEverywhere().then((ok) => {
       pushToast(
         ok
-          ? isEn
-            ? 'Signed out.'
-            : 'Berhasil keluar.'
+          ? t.common.signedOut
           : isEn
             ? 'Signed out on this device; server session could not be confirmed.'
             : 'Keluar di perangkat ini; sesi server belum terkonfirmasi.',
@@ -62,7 +60,7 @@ export function DummyAuthModal({ open, onClose }: DummyAuthModalProps) {
   const formatRole = (role: string) => {
     if (role === 'admin') return 'Admin';
     if (role === 'moderator') return 'Moderator';
-    return isEn ? 'Citizen' : 'Warga';
+    return t.common.citizen;
   };
 
   return (

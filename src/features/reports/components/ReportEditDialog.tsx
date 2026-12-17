@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Button, TextAreaField, TextField } from '@/components/ui/Primitives';
 import type { ReportContent } from '@/features/reports/types';
+import { resolveApiErrorMessage } from '@/lib/api-error';
 import { useI18n } from '@/lib/preferences-store';
 import { pushToast } from '@/lib/toast-store';
 import photoStyles from './CreateReportForm.module.css';
@@ -27,7 +28,7 @@ export function ReportEditDialog({
   onClose: () => void;
   onSaved: (content: ReportContent) => void;
 }) {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const labels = t.reportEdit;
   const dialogRef = useRef<HTMLDialogElement>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -90,9 +91,10 @@ export function ReportEditDialog({
           signedThumbUrl?: string | null;
           blurDataUrl?: string;
           error?: string;
+          code?: string;
         };
         if (!response.ok || !data.storagePath || !data.thumbPath) {
-          pushToast(data.error ?? labels.uploadFailed, 'accent');
+          pushToast(resolveApiErrorMessage(data, locale, labels.uploadFailed), 'accent');
           continue;
         }
         const uploaded: EditablePhoto = {
@@ -290,10 +292,10 @@ export function ReportEditDialog({
         ) : null}
         <div className={styles.editActions}>
           <Button disabled={saving} onClick={() => dialogRef.current?.close()}>
-            {labels.cancel}
+            {t.common.cancel}
           </Button>
           <Button variant="brand" type="submit" disabled={busy || unchanged}>
-            {saving ? labels.saving : labels.save}
+            {saving ? labels.saving : t.common.saveChanges}
           </Button>
         </div>
       </form>

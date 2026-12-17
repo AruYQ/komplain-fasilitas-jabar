@@ -1,3 +1,6 @@
+'use client';
+
+import { useI18n } from '@/lib/preferences-store';
 import styles from './Skeleton.module.css';
 
 export function TrendingStripSkeleton({ count = 4 }: { count?: number }) {
@@ -69,8 +72,9 @@ export function FeedListSkeleton({
   count?: number;
   showTrending?: boolean;
 }) {
+  const { t } = useI18n();
   return (
-    <div className={styles.stack} role="status" aria-label="Memuat daftar laporan">
+    <div className={styles.stack} role="status" aria-label={t.common.loadingReports}>
       {showTrending ? <TrendingStripSkeleton /> : null}
       {Array.from({ length: count }).map((_, idx) => (
         <FeedCardSkeleton key={idx} withMedia />
@@ -80,8 +84,9 @@ export function FeedListSkeleton({
 }
 
 export function RegionalPageSkeleton() {
+  const { t } = useI18n();
   return (
-    <div className={styles.stack} role="status" aria-label="Memuat halaman daerah">
+    <div className={styles.stack} role="status" aria-label={t.common.loadingRegion}>
       <div className={styles.regionalHeader} aria-hidden="true">
         <div className={styles.regionalTopRow}>
           <div className={styles.regionalIdentity}>
@@ -116,8 +121,9 @@ export function RegionalPageSkeleton() {
 }
 
 export function FormSkeleton() {
+  const { t } = useI18n();
   return (
-    <div className={styles.gapStack} role="status" aria-label="Memuat formulir laporan">
+    <div className={styles.gapStack} role="status" aria-label={t.common.loadingReportForm}>
       <div className={styles.formHeader} aria-hidden="true">
         <div className="skeletonBlock" style={{ width: 180, height: 26 }} />
         <div className="skeletonBlock" style={{ width: '72%', height: 14 }} />
@@ -160,8 +166,9 @@ export function FormSkeleton() {
 }
 
 export function SettingsSkeleton() {
+  const { t } = useI18n();
   return (
-    <div className={styles.gapStack} role="status" aria-label="Memuat pengaturan">
+    <div className={styles.gapStack} role="status" aria-label={t.common.loadingSettings}>
       <div className="skeletonBlock" style={{ width: 148, height: 26 }} aria-hidden="true" />
 
       <div className={styles.settingsCard} aria-hidden="true">
@@ -200,8 +207,9 @@ export function SettingsSkeleton() {
 }
 
 export function ModerationSkeleton() {
+  const { t } = useI18n();
   return (
-    <div className={styles.gapStack} role="status" aria-label="Memuat panel moderasi">
+    <div className={styles.gapStack} role="status" aria-label={t.common.loadingModeration}>
       <div className={styles.formHeader} aria-hidden="true">
         <div className="skeletonBlock" style={{ width: 160, height: 26 }} />
         <div className="skeletonBlock" style={{ width: '65%', height: 14 }} />
@@ -233,8 +241,9 @@ export function ModerationSkeleton() {
 }
 
 export function MapSkeleton() {
+  const { t } = useI18n();
   return (
-    <div className={styles.surface} role="status" aria-label="Memuat peta 3D Jawa Barat">
+    <div className={styles.surface} role="status" aria-label={t.common.loadingMap}>
       <div className="skeletonBlock" style={{ width: '40%', height: 20 }} />
       <div className="skeletonBlock" style={{ width: '100%', height: 360, borderRadius: 12 }} />
     </div>
@@ -242,8 +251,9 @@ export function MapSkeleton() {
 }
 
 export function StatsSkeleton() {
+  const { t } = useI18n();
   return (
-    <div className={styles.stack} role="status" aria-label="Memuat statistik Jawa Barat">
+    <div className={styles.stack} role="status" aria-label={t.common.loadingStats}>
       <div className={styles.kpiGrid}>
         {Array.from({ length: 4 }).map((_, i) => (
           <div key={i} className={styles.surface}>

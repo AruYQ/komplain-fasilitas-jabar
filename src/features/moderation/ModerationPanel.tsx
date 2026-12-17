@@ -9,6 +9,7 @@ import type { ReportStatus } from '@/lib/constants';
 import { formatRelativeTime } from '@/lib/format';
 import { useI18n } from '@/lib/preferences-store';
 import type { UserRole } from '@/lib/supabase/types';
+import { resolveApiErrorMessage } from '@/lib/api-error';
 import { pushToast } from '@/lib/toast-store';
 import styles from './ModerationPanel.module.css';
 
@@ -93,7 +94,16 @@ export function ModerationPanel({
         error?: string;
       };
       if (!res.ok) {
-        pushToast(data.error ?? 'Gagal menjalankan verifikasi otomatis.', 'accent');
+        pushToast(
+          resolveApiErrorMessage(
+            data,
+            locale,
+            locale === 'en'
+              ? 'Failed to run auto-verification.'
+              : 'Gagal menjalankan verifikasi otomatis.',
+          ),
+          'accent',
+        );
         return;
       }
 
@@ -165,7 +175,11 @@ export function ModerationPanel({
       const data = (await res.json()) as { error?: string };
       if (!res.ok) {
         pushToast(
-          data.error ?? (locale === 'en' ? 'Failed to update status.' : 'Gagal mengubah status.'),
+          resolveApiErrorMessage(
+            data,
+            locale,
+            locale === 'en' ? 'Failed to update status.' : 'Gagal mengubah status.',
+          ),
           'accent',
         );
         return;
@@ -249,8 +263,11 @@ export function ModerationPanel({
       if (!res.ok) {
         setUsers((prev) => prev.map((u) => (u.id === userId ? { ...u, role: previousRole } : u)));
         pushToast(
-          data.error ??
-            (locale === 'en' ? 'Failed to update user role.' : 'Gagal memperbarui role pengguna.'),
+          resolveApiErrorMessage(
+            data,
+            locale,
+            locale === 'en' ? 'Failed to update user role.' : 'Gagal memperbarui role pengguna.',
+          ),
           'accent',
         );
         return;
@@ -454,7 +471,7 @@ export function ModerationPanel({
                               setHideReason('');
                             }}
                           >
-                            {locale === 'en' ? 'Cancel' : 'Batal'}
+                            {t.common.cancel}
                           </button>
                           <button
                             type="submit"

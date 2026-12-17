@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useRef, useState } from 'react';
+import { SeedBadge, StatusBadge } from '@/components/ui/Primitives';
 import type { SearchResultsPayload, SearchScope } from '@/features/reports/types';
 import { WEST_JAVA_REGIONS } from '@/lib/constants';
 import { useI18n } from '@/lib/preferences-store';
@@ -353,13 +354,13 @@ export function SearchResultsView({
                         <span className={styles.resultMeta}>
                           <span>{report.regionDisplayName}</span>
                           <span aria-hidden="true">·</span>
-                          <span>{t.status[report.status]}</span>
+                          <StatusBadge status={report.status} label={t.status[report.status]} />
                           <span aria-hidden="true">·</span>
                           <span className="mono">▲ {report.voteCount}</span>
                           {report.isSeed ? (
                             <>
                               <span aria-hidden="true">·</span>
-                              <span className={styles.seedBadge}>{t.feed.seedBadge}</span>
+                              <SeedBadge label={t.feed.seedBadge} />
                             </>
                           ) : null}
                         </span>
@@ -431,7 +432,7 @@ export function SearchResultsView({
                             {profile.isSeed ? (
                               <>
                                 <span aria-hidden="true">·</span>
-                                <span className={styles.seedBadge}>{t.feed.seedBadge}</span>
+                                <SeedBadge label={t.feed.seedBadge} />
                               </>
                             ) : null}
                           </span>
@@ -520,7 +521,7 @@ export function SearchResultsView({
                 disabled={loadingMore}
                 aria-busy={loadingMore}
               >
-                {loadingMore ? (isEn ? 'Loading...' : 'Memuat...') : t.feed.loadMore}
+                {loadingMore ? t.common.loading : t.feed.loadMore}
               </button>
             </div>
           ) : null}

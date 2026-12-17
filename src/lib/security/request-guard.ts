@@ -61,7 +61,10 @@ function buildRateLimitedResponse(
   policy: 'memory' | 'distributed',
 ): NextResponse {
   return NextResponse.json(
-    { error: 'Terlalu banyak permintaan dalam waktu singkat. Coba lagi sebentar lagi.' },
+    {
+      error: 'Terlalu banyak permintaan dalam waktu singkat. Coba lagi sebentar lagi.',
+      code: 'rate_limited',
+    },
     {
       status: 429,
       headers: {
@@ -133,7 +136,10 @@ export interface DistributedRateLimitOptions {
 
 function rateLimitUnavailableResponse(): NextResponse {
   return NextResponse.json(
-    { error: 'Layanan pembatas permintaan sedang tidak tersedia. Coba lagi sebentar lagi.' },
+    {
+      error: 'Layanan pembatas permintaan sedang tidak tersedia. Coba lagi sebentar lagi.',
+      code: 'rate_limit_unavailable',
+    },
     { status: 503, headers: { 'Cache-Control': 'no-store', 'Retry-After': '30' } },
   );
 }
@@ -216,7 +222,7 @@ export function assertSameOriginRequest(request: Request): NextResponse | null {
   const secFetchSite = request.headers.get('sec-fetch-site')?.toLowerCase();
   if (secFetchSite && secFetchSite !== 'same-origin' && secFetchSite !== 'none') {
     return NextResponse.json(
-      { error: 'Permintaan lintas domain (CSRF guard) ditolak.' },
+      { error: 'Permintaan lintas domain (CSRF guard) ditolak.', code: 'csrf_rejected' },
       { status: 403 },
     );
   }
@@ -234,12 +240,15 @@ export function assertSameOriginRequest(request: Request): NextResponse | null {
     const normalizedExpected = expectedHost.split(',')[0]?.trim().toLowerCase() ?? '';
     if (originHost && normalizedExpected && originHost !== normalizedExpected) {
       return NextResponse.json(
-        { error: 'Origin permintaan tidak cocok dengan host server.' },
+        { error: 'Origin permintaan tidak cocok dengan host server.', code: 'csrf_rejected' },
         { status: 403 },
       );
     }
   } catch {
-    return NextResponse.json({ error: 'Header Origin tidak valid.' }, { status: 403 });
+    return NextResponse.json(
+      { error: 'Header Origin tidak valid.', code: 'csrf_rejected' },
+      { status: 403 },
+    );
   }
 
   return null;
@@ -269,7 +278,10 @@ export async function readJsonObjectBody(
 ): Promise<JsonBodyResult> {
   const bad = (message: string, status = 400): JsonBodyResult => ({
     ok: false,
-    response: NextResponse.json({ error: message }, { status }),
+    response: NextResponse.json(
+      { error: message, code: status === 413 ? 'payload_too_large' : 'invalid_payload' },
+      { status },
+    ),
   });
   const declared = Number(request.headers.get('content-length') ?? '0');
   if (Number.isFinite(declared) && declared > maxBytes) {

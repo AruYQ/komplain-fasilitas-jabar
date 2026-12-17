@@ -1,6 +1,7 @@
 'use client';
 
 import { Component, type ErrorInfo, type ReactNode } from 'react';
+import { getDictionary } from '@/lib/i18n';
 import { Button, ErrorState } from './Primitives';
 
 interface Props {
@@ -29,24 +30,18 @@ export class SectionErrorBoundary extends Component<Props, State> {
     if (this.state.hasError) {
       const isEn =
         typeof document !== 'undefined' && /(?:^|; )kfj-lang=en(?:;|$)/.test(document.cookie);
+      const t = getDictionary(isEn ? 'en' : 'id');
       return (
         <ErrorState
-          title={
-            this.props.title ??
-            (isEn ? 'This section hit a temporary issue' : 'Bagian ini mengalami kendala sementara')
-          }
-          description={
-            (this.props.description ?? isEn)
-              ? 'Other sections still work. Retry to reload this one.'
-              : 'Komponen lain tetap dapat digunakan. Klik coba lagi untuk memuat ulang.'
-          }
+          title={this.props.title ?? t.errors.genericTitle}
+          description={this.props.description ?? t.errors.genericBody}
           action={
             <Button
               variant="secondary"
               size="sm"
               onClick={() => this.setState({ hasError: false })}
             >
-              {this.props.retryLabel ?? (isEn ? 'Retry' : 'Coba lagi')}
+              {this.props.retryLabel ?? t.common.retry}
             </Button>
           }
         />

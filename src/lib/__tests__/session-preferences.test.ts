@@ -16,7 +16,11 @@ import {
   signOutEverywhere,
   type ClientAuthUser,
 } from '@/lib/dummy-auth';
-import { nextFollowedRegions, parseFollowedPayload } from '@/lib/followed-regions-store';
+import {
+  nextFollowedRegions,
+  parseFollowedPayload,
+  shouldShowCardFollowButton,
+} from '@/lib/followed-regions-store';
 import { DICTIONARIES } from '@/lib/i18n';
 import {
   MAX_SEARCH_QUERY_LENGTH,
@@ -354,6 +358,18 @@ describe('followed regions per account (stage-1 regression)', () => {
       parseFollowedPayload({ userId: 'siti-id', regionSlugs: ['kota-bekasi'] }, 'siti-id'),
     ).toEqual(['kota-bekasi']);
     expect(nextFollowedRegions(['kota-bekasi'], 'kota-bekasi')).toEqual([]);
+  });
+
+  it('feed card shows Ikuti only when known not followed, never while loading', () => {
+    // Already followed: no "✓ Mengikuti" button/status on the card.
+    expect(shouldShowCardFollowButton('ready', true)).toBe(false);
+    expect(shouldShowCardFollowButton('ready', false)).toBe(true);
+    // Unknown state must not flicker Ikuti for an already-followed region.
+    expect(shouldShowCardFollowButton('loading', false)).toBe(false);
+    expect(shouldShowCardFollowButton('loading', true)).toBe(false);
+    expect(shouldShowCardFollowButton('error', false)).toBe(false);
+    // Guests follow nothing; the button prompts sign-in.
+    expect(shouldShowCardFollowButton('guest', false)).toBe(true);
   });
 });
 

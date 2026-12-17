@@ -1,8 +1,5 @@
 .stack {
-  --status-baru: var(--accent);
-  --status-ditinjau: #d97706;
-  --status-diproses: #2563eb;
-  --status-selesai: var(--brand);
+  /* Status slice colours come from the canonical --status-* tokens. */
   --star-color: #b45309;
 
   display: flex;
@@ -11,8 +8,6 @@
 }
 
 :global([data-theme='dark']) .stack {
-  --status-ditinjau: #f59e0b;
-  --status-diproses: #60a5fa;
   --star-color: #fbbf24;
 }
 
@@ -73,8 +68,8 @@
 }
 
 .switchTrackOn {
-  background-color: var(--status-progress);
-  border-color: var(--status-progress);
+  background-color: var(--badge-seed);
+  border-color: var(--badge-seed);
 }
 
 .switchTrack:disabled {
@@ -157,8 +152,8 @@
   gap: 0.45rem;
   padding: 0.22rem 0.68rem;
   border-radius: var(--radius-pill);
-  background-color: var(--status-progress-soft);
-  color: var(--status-progress);
+  background-color: var(--badge-seed-soft);
+  color: var(--badge-seed);
   font-size: 0.76rem;
   font-weight: 700;
 }
@@ -167,7 +162,7 @@
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background-color: var(--status-progress);
+  background-color: var(--badge-seed);
   flex-shrink: 0;
 }
 

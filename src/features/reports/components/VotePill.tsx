@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import type { VoteValue } from '@/features/reports/types';
+import { resolveApiErrorMessage } from '@/lib/api-error';
 import { useDummyUser } from '@/lib/dummy-auth';
 import { useI18n } from '@/lib/preferences-store';
 import { pushToast } from '@/lib/toast-store';
@@ -30,7 +31,7 @@ export function VotePill({
 }: VotePillProps) {
   const user = useDummyUser();
   const isOwnReport = Boolean(user && authorId && user.id === authorId);
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const [vote, setVote] = useState<VoteValue>(initialVote);
   const [count, setCount] = useState(initialCount);
   const [popDir, setPopDir] = useState<'up' | 'down' | null>(null);
@@ -93,6 +94,7 @@ export function VotePill({
       setPopDir(null);
     }
 
+    let failureMessage = t.errors.codes.vote_failed;
     try {
       const res = await fetch(`/api/reports/${encodeURIComponent(reportId)}/vote`, {
         method: 'POST',
@@ -100,8 +102,9 @@ export function VotePill({
         body: JSON.stringify({ direction }),
       });
       if (!res.ok) {
-        const err = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(err.error ?? 'Gagal menyimpan suara.');
+        const err = (await res.json().catch(() => ({}))) as { error?: string; code?: string };
+        failureMessage = resolveApiErrorMessage(err, locale, t.errors.codes.vote_failed);
+        throw new Error(failureMessage);
       }
       const data = (await res.json()) as {
         viewerVote: VoteValue;
@@ -121,13 +124,13 @@ export function VotePill({
             : 'Dukungan Anda membuat laporan ini otomatis Terverifikasi!',
         );
       }
-    } catch (error) {
+    } catch {
       if (ownerIdRef.current !== ownerAtClick) return;
       // Honest rollback on network or server failure
       setVote(prevVote);
       setCount(prevCount);
       setPopDir(null);
-      pushToast(error instanceof Error ? error.message : 'Gagal memperbarui suara.', 'accent');
+      pushToast(failureMessage, 'accent');
     } finally {
       inFlightRef.current = false;
     }

@@ -10,22 +10,22 @@ interface LegalArticle {
 }
 
 function LegalCrossNav({ active }: { active: 'syarat' | 'privasi' }) {
-  const { locale } = useI18n();
+  const { locale, t } = useI18n();
 
   const items: Array<{ href: string; label: string; isActive: boolean }> = [
     {
       href: '/aturan',
-      label: locale === 'en' ? 'Community Rules' : 'Aturan Komunitas',
+      label: t.common.communityRules,
       isActive: false,
     },
     {
       href: '/syarat',
-      label: locale === 'en' ? 'Terms & Conditions' : 'Syarat & Ketentuan',
+      label: t.common.termsAndConditions,
       isActive: active === 'syarat',
     },
     {
       href: '/privasi',
-      label: locale === 'en' ? 'Privacy Policy' : 'Kebijakan Privasi',
+      label: t.common.privacyPolicy,
       isActive: active === 'privasi',
     },
   ];
@@ -52,7 +52,7 @@ function LegalCrossNav({ active }: { active: 'syarat' | 'privasi' }) {
 }
 
 function LegalCopyrightSection({ current }: { current: 'syarat' | 'privasi' }) {
-  const { locale } = useI18n();
+  const { locale, t } = useI18n();
 
   const copyrightLine =
     locale === 'en'
@@ -77,16 +77,16 @@ function LegalCopyrightSection({ current }: { current: 'syarat' | 'privasi' }) {
         <span className="mono">{copyrightLine}</span>
         <div className={styles.copyrightLinks}>
           <Link href="/aturan" className={styles.inlineLink}>
-            {locale === 'en' ? 'Community Rules' : 'Aturan Komunitas'}
+            {t.common.communityRules}
           </Link>
           <span aria-hidden="true">·</span>
           {current === 'syarat' ? (
             <Link href="/privasi" className={styles.inlineLink}>
-              {locale === 'en' ? 'Privacy Policy' : 'Kebijakan Privasi'}
+              {t.common.privacyPolicy}
             </Link>
           ) : (
             <Link href="/syarat" className={styles.inlineLink}>
-              {locale === 'en' ? 'Terms & Conditions' : 'Syarat & Ketentuan'}
+              {t.common.termsAndConditions}
             </Link>
           )}
         </div>
@@ -96,7 +96,7 @@ function LegalCopyrightSection({ current }: { current: 'syarat' | 'privasi' }) {
 }
 
 export function TermsPageView() {
-  const { locale } = useI18n();
+  const { locale, t } = useI18n();
 
   const articles: LegalArticle[] =
     locale === 'en'
@@ -165,9 +165,7 @@ export function TermsPageView() {
     <div className={styles.stack}>
       <header className={styles.header}>
         <div className={styles.headerTop}>
-          <h1 className={styles.title}>
-            {locale === 'en' ? 'Terms & Conditions' : 'Syarat & Ketentuan'}
-          </h1>
+          <h1 className={styles.title}>{t.common.termsAndConditions}</h1>
           <span className={`${styles.metaBadge} mono`}>
             {locale === 'en' ? 'Effective · 2026' : 'Berlaku · 2026'}
           </span>
@@ -201,7 +199,7 @@ export function TermsPageView() {
 }
 
 export function PrivacyPageView() {
-  const { locale } = useI18n();
+  const { locale, t } = useI18n();
 
   const articles: LegalArticle[] =
     locale === 'en'
@@ -262,9 +260,7 @@ export function PrivacyPageView() {
     <div className={styles.stack}>
       <header className={styles.header}>
         <div className={styles.headerTop}>
-          <h1 className={styles.title}>
-            {locale === 'en' ? 'Privacy Policy' : 'Kebijakan Privasi'}
-          </h1>
+          <h1 className={styles.title}>{t.common.privacyPolicy}</h1>
           <span className={`${styles.metaBadge} mono`}>
             {locale === 'en' ? 'UU PDP · 2026' : 'UU PDP No. 27/2022'}
           </span>

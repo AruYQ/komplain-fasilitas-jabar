@@ -166,6 +166,21 @@ export function invalidateFollowedRegions(userId: string): void {
   emit();
 }
 
+/**
+ * Feed-card "Ikuti" visibility: only when the region is known NOT to be
+ * followed. Guests definitively follow nothing (click prompts sign-in);
+ * a signed-in account must wait for `ready` so an already-followed region
+ * never flickers an "Ikuti" button while loading (or on error, when the
+ * follow state is unknown). Unfollowing lives on the region page header,
+ * so a followed region shows no button on the card at all.
+ */
+export function shouldShowCardFollowButton(
+  status: FollowedRegionsView['status'],
+  isFollowing: boolean,
+): boolean {
+  return status === 'guest' || (status === 'ready' && !isFollowing);
+}
+
 export interface FollowedRegionsView {
   slugs: string[];
   status: 'loading' | 'ready' | 'error' | 'guest';

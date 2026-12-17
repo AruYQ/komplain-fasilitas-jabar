@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/Primitives';
 import type { ReportFeedItem } from '@/features/reports/types';
 import { FACILITY_CATEGORIES, WEST_JAVA_REGIONS } from '@/lib/constants';
+import { resolveApiErrorMessage } from '@/lib/api-error';
 import { scopedStorageKey, useDummyUser } from '@/lib/dummy-auth';
 import { useI18n, usePreferences } from '@/lib/preferences-store';
 import { pushToast } from '@/lib/toast-store';
@@ -211,10 +212,7 @@ export function CreateReportForm({ initialRegionSlug }: { initialRegionSlug?: st
     const remainingSlots = Math.max(0, 3 - photos.length);
     const batch = files.slice(0, remainingSlots);
     if (batch.length === 0) {
-      pushToast(
-        locale === 'en' ? 'Maximum 3 photos per report.' : 'Maksimal 3 foto per laporan.',
-        'accent',
-      );
+      pushToast(t.reportEdit.maxPhotos, 'accent');
       return;
     }
 
@@ -225,12 +223,9 @@ export function CreateReportForm({ initialRegionSlug }: { initialRegionSlug?: st
         fd.append('file', file);
         fd.append('kind', 'awal');
         const res = await fetch('/api/upload', { method: 'POST', body: fd });
-        const data = (await res.json()) as UploadedPhotoDraft & { error?: string };
+        const data = (await res.json()) as UploadedPhotoDraft & { error?: string; code?: string };
         if (!res.ok) {
-          pushToast(
-            data.error ?? (locale === 'en' ? 'Failed to upload photo.' : 'Gagal mengunggah foto.'),
-            'accent',
-          );
+          pushToast(resolveApiErrorMessage(data, locale, t.errors.codes.upload_failed), 'accent');
           continue;
         }
         setPhotos((prev) => [
@@ -335,11 +330,10 @@ export function CreateReportForm({ initialRegionSlug }: { initialRegionSlug?: st
           photos,
         }),
       });
-      const data = (await res.json()) as { id?: string; error?: string };
+      const data = (await res.json()) as { id?: string; error?: string; code?: string };
       if (!res.ok || !data.id) {
         pushToast(
-          data.error ??
-            (locale === 'en' ? 'Failed to publish report.' : 'Gagal menerbitkan laporan.'),
+          resolveApiErrorMessage(data, locale, t.errors.codes.report_create_failed),
           'accent',
         );
         return;

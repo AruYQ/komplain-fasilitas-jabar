@@ -16,7 +16,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   const session = await getServerSession();
   if (!session) {
     return NextResponse.json(
-      { error: 'Masuk terlebih dahulu untuk mengirim komentar.' },
+      { error: 'Masuk terlebih dahulu untuk mengirim komentar.', code: 'comment_login_required' },
       { status: 401 },
     );
   }
@@ -34,14 +34,20 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   if (!parsed.ok) return parsed.response;
   const payload = parsed.body;
   if (typeof payload.body !== 'string') {
-    return NextResponse.json({ error: 'Isi komentar wajib berupa teks.' }, { status: 400 });
+    return NextResponse.json(
+      { error: 'Isi komentar wajib berupa teks.', code: 'invalid_payload' },
+      { status: 400 },
+    );
   }
   if (
     payload.parentId !== undefined &&
     payload.parentId !== null &&
     typeof payload.parentId !== 'string'
   ) {
-    return NextResponse.json({ error: 'Komentar induk tidak valid.' }, { status: 400 });
+    return NextResponse.json(
+      { error: 'Komentar induk tidak valid.', code: 'invalid_payload' },
+      { status: 400 },
+    );
   }
 
   const { id } = await context.params;
@@ -55,8 +61,14 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     return NextResponse.json(created, { status: 201 });
   } catch (error) {
     if (error instanceof RepositoryError) {
-      return NextResponse.json({ error: error.message }, { status: error.statusCode });
+      return NextResponse.json(
+        { error: error.message, code: 'comment_failed' },
+        { status: error.statusCode },
+      );
     }
-    return NextResponse.json({ error: 'Gagal menambahkan komentar.' }, { status: 500 });
+    return NextResponse.json(
+      { error: 'Gagal menambahkan komentar.', code: 'comment_failed' },
+      { status: 500 },
+    );
   }
 }
