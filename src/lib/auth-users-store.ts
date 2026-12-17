@@ -442,6 +442,28 @@ export async function updateWebsiteUserRole(input: {
   throw new AuthStoreError('Pengguna tidak ditemukan.', 404);
 }
 
+export interface SearchableWebsiteUser {
+  username: string;
+  displayName: string;
+  initials: string;
+  avatarUrl: string | null;
+  role: UserRole;
+  regionHint: string;
+}
+
+/** Public profile fields for search only — never includes email or credentials. */
+export async function listWebsiteUsersForSearch(): Promise<SearchableWebsiteUser[]> {
+  const db = await readUsersDb();
+  return db.users.map((user) => ({
+    username: user.username,
+    displayName: user.displayName,
+    initials: user.initials,
+    avatarUrl: user.avatarUrl ?? null,
+    role: user.role,
+    regionHint: user.regionHint,
+  }));
+}
+
 export async function getWebsiteUsersAvatarMap(): Promise<Map<string, string | null>> {
   const db = await readUsersDb();
   const map = new Map<string, string | null>();

@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import type { SearchResultsPayload } from '@/features/reports/types';
+import type { SearchResultsPayload, SearchScope } from '@/features/reports/types';
 import { WEST_JAVA_REGIONS, type RegionOption } from '@/lib/constants';
 import { signOutEverywhere, useDummyUser } from '@/lib/dummy-auth';
 import { isModeratorRole } from '@/lib/dummy-personas-utils';
@@ -156,6 +156,7 @@ export function TopHeader({ onOpenAuth, onOpenMobileMenu }: TopHeaderProps) {
   const recentSearches = useRecentSearches();
 
   const [searchValue, setSearchValue] = useState('');
+  const [searchScope, setSearchScope] = useState<SearchScope>('all');
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -178,7 +179,7 @@ export function TopHeader({ onOpenAuth, onOpenMobileMenu }: TopHeaderProps) {
   const routeRegion = useMemo(() => findRouteRegion(pathname), [pathname]);
   const scopedRegion = routeRegion && dismissedScopePath !== pathname ? routeRegion : null;
   const trimmedQuery = searchValue.trim();
-  const requestKey = `${trimmedQuery}::${scopedRegion?.slug ?? ''}`;
+  const requestKey = `${trimmedQuery}::${scopedRegion?.slug ?? ''}::${searchScope}`;
   const isFetching = trimmedQuery.length >= 1 && fetchedResult?.key !== requestKey;
   const livePayload =
     trimmedQuery.length >= 1 && fetchedResult?.key === requestKey ? fetchedResult.payload : null;
@@ -187,19 +188,30 @@ export function TopHeader({ onOpenAuth, onOpenMobileMenu }: TopHeaderProps) {
     ? locale === 'en'
       ? `Search in ${scopedRegion.displayName}...`
       : `Cari di ${scopedRegion.displayName}...`
-    : t.nav.searchPlaceholder;
+    : searchScope === 'profiles'
+      ? locale === 'en'
+        ? 'Search people...'
+        : 'Cari profil warga...'
+      : searchScope === 'regions'
+        ? locale === 'en'
+          ? 'Search regencies & cities...'
+          : 'Cari kabupaten / kota...'
+        : searchScope === 'reports'
+          ? locale === 'en'
+            ? 'Search reports...'
+            : 'Cari laporan masalah...'
+          : t.nav.searchPlaceholder;
 
   const buildSearchUrl = useCallback(
     (q: string) => {
+      const params = new URLSearchParams();
       const clean = q.trim();
-      if (scopedRegion) {
-        return clean
-          ? `/daerah/${scopedRegion.slug}?q=${encodeURIComponent(clean)}`
-          : `/daerah/${scopedRegion.slug}`;
-      }
-      return clean ? `/?q=${encodeURIComponent(clean)}` : '/';
+      if (clean) params.set('q', clean);
+      params.set('jenis', searchScope);
+      if (scopedRegion) params.set('daerah', scopedRegion.slug);
+      return `/cari?${params.toString()}`;
     },
-    [scopedRegion],
+    [scopedRegion, searchScope],
   );
 
   const executeSearch = useCallback(
@@ -236,7 +248,7 @@ export function TopHeader({ onOpenAuth, onOpenMobileMenu }: TopHeaderProps) {
 
     const controller = new AbortController();
     const timer = window.setTimeout(() => {
-      const params = new URLSearchParams({ q: trimmedQuery });
+      const params = new URLSearchParams({ q: trimmedQuery, jenis: searchScope });
       if (scopedRegion) {
         params.set('region', scopedRegion.slug);
       }
@@ -258,7 +270,7 @@ export function TopHeader({ onOpenAuth, onOpenMobileMenu }: TopHeaderProps) {
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [trimmedQuery, scopedRegion, requestKey]);
+  }, [trimmedQuery, scopedRegion, searchScope, requestKey]);
 
   // Global keyboard shortcuts ('/' to focus search, 'Escape' to close popovers)
   useEffect(() => {
@@ -329,6 +341,19 @@ export function TopHeader({ onOpenAuth, onOpenMobileMenu }: TopHeaderProps) {
     }
 
     if (livePayload) {
+      for (const report of livePayload.reports) {
+        items.push({
+          id: `report:${report.id}`,
+          action: () => navigateToResult(`/laporan/${report.id}`, trimmedQuery),
+        });
+      }
+      for (const profile of livePayload.profiles) {
+        items.push({
+          id: `profile:${profile.username}`,
+          action: () =>
+            navigateToResult(`/u/${encodeURIComponent(profile.username)}`, trimmedQuery),
+        });
+      }
       for (const region of livePayload.regions) {
         items.push({
           id: `region:${region.slug}`,
@@ -339,12 +364,6 @@ export function TopHeader({ onOpenAuth, onOpenMobileMenu }: TopHeaderProps) {
         items.push({
           id: `category:${category.slug}`,
           action: () => navigateToResult(`/?kategori=${category.slug}`, trimmedQuery),
-        });
-      }
-      for (const report of livePayload.reports) {
-        items.push({
-          id: `report:${report.id}`,
-          action: () => navigateToResult(`/laporan/${report.id}`, trimmedQuery),
         });
       }
     }
@@ -443,12 +462,42 @@ export function TopHeader({ onOpenAuth, onOpenMobileMenu }: TopHeaderProps) {
     livePayload !== null &&
     (livePayload.regions.length > 0 ||
       livePayload.categories.length > 0 ||
+      livePayload.profiles.length > 0 ||
       livePayload.reports.length > 0);
+
+  const scopeOptions: Array<{ value: SearchScope; label: string }> = [
+    { value: 'all', label: t.search.scopeAll },
+    { value: 'reports', label: t.search.scopeReports },
+    { value: 'profiles', label: t.search.scopeProfiles },
+    { value: 'regions', label: t.search.scopeRegions },
+  ];
+
+  const renderScopeChips = () => (
+    <div className={styles.scopeRow} role="group" aria-label={t.search.scopeLabel}>
+      {scopeOptions.map((option) => (
+        <button
+          key={option.value}
+          type="button"
+          aria-pressed={searchScope === option.value}
+          className={`${styles.scopeChip} ${searchScope === option.value ? styles.scopeChipActive : ''}`}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => {
+            setSearchScope(option.value);
+            setActiveIndex(-1);
+            setDropdownOpen(true);
+          }}
+        >
+          {option.label}
+        </button>
+      ))}
+    </div>
+  );
 
   const renderDropdownContent = () => {
     if (trimmedQuery.length === 0) {
       return (
         <>
+          {renderScopeChips()}
           {recentSearches.length > 0 ? (
             <div className={styles.dropdownSection}>
               <div className={styles.dropdownSectionHead}>
@@ -545,16 +594,136 @@ export function TopHeader({ onOpenAuth, onOpenMobileMenu }: TopHeaderProps) {
 
     if (isFetching) {
       return (
-        <div className={styles.shimmerList} aria-busy="true" aria-live="polite">
-          <div className={styles.shimmerRow} />
-          <div className={styles.shimmerRow} />
-          <div className={styles.shimmerRowShort} />
-        </div>
+        <>
+          {renderScopeChips()}
+          <div className={styles.shimmerList} aria-busy="true" aria-live="polite">
+            <div className={styles.shimmerRow} />
+            <div className={styles.shimmerRow} />
+            <div className={styles.shimmerRowShort} />
+          </div>
+        </>
       );
     }
 
     return (
       <>
+        {renderScopeChips()}
+        {livePayload && livePayload.reports.length > 0 ? (
+          <div className={styles.dropdownSection}>
+            <div className={styles.dropdownSectionHead}>
+              <span className={styles.dropdownSectionTitle}>{t.search.reportsGroup}</span>
+            </div>
+            <ul className={styles.dropdownList} role="listbox">
+              {livePayload.reports.map((report) => {
+                const itemId = `report:${report.id}`;
+                const isActive = activeItemId === itemId;
+                return (
+                  <li key={report.id}>
+                    <button
+                      type="button"
+                      id={itemId}
+                      role="option"
+                      aria-selected={isActive}
+                      className={`${styles.dropdownItem} ${isActive ? styles.dropdownItemActive : ''}`}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => navigateToResult(`/laporan/${report.id}`, trimmedQuery)}
+                    >
+                      {report.thumbPath ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={report.thumbPath}
+                          alt=""
+                          className={styles.reportThumb}
+                          loading="lazy"
+                          decoding="async"
+                        />
+                      ) : (
+                        <span className={styles.reportThumbFallback} aria-hidden="true">
+                          <svg
+                            viewBox="0 0 24 24"
+                            width="14"
+                            height="14"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2"
+                            strokeLinecap="round"
+                          >
+                            <path d="M5 7h14M5 12h14M5 17h9" />
+                          </svg>
+                        </span>
+                      )}
+                      <span className={styles.itemBody}>
+                        <span className={styles.reportTitle}>{report.title}</span>
+                        <span className={styles.itemSub}>
+                          <span>{report.regionDisplayName}</span>
+                          <span aria-hidden="true">·</span>
+                          <span className="mono">▲ {report.voteCount}</span>
+                        </span>
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ) : null}
+
+        {livePayload && livePayload.profiles.length > 0 ? (
+          <div className={styles.dropdownSection}>
+            <div className={styles.dropdownSectionHead}>
+              <span className={styles.dropdownSectionTitle}>{t.search.profilesGroup}</span>
+            </div>
+            <ul className={styles.dropdownList} role="listbox">
+              {livePayload.profiles.map((profile) => {
+                const itemId = `profile:${profile.username}`;
+                const isActive = activeItemId === itemId;
+                return (
+                  <li key={profile.username}>
+                    <button
+                      type="button"
+                      id={itemId}
+                      role="option"
+                      aria-selected={isActive}
+                      className={`${styles.dropdownItem} ${isActive ? styles.dropdownItemActive : ''}`}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() =>
+                        navigateToResult(`/u/${encodeURIComponent(profile.username)}`, trimmedQuery)
+                      }
+                    >
+                      {profile.avatarUrl ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={profile.avatarUrl}
+                          alt=""
+                          className={styles.profileAvatarImg}
+                          loading="lazy"
+                          decoding="async"
+                        />
+                      ) : (
+                        <span className={`${styles.profileAvatar} mono`} aria-hidden="true">
+                          {profile.initials}
+                        </span>
+                      )}
+                      <span className={styles.itemBody}>
+                        <span className={styles.itemText}>{profile.displayName}</span>
+                        <span className={styles.itemSub}>
+                          <span>u/{profile.username}</span>
+                          <span aria-hidden="true">·</span>
+                          <span>{profile.regionHint}</span>
+                          <span aria-hidden="true">·</span>
+                          <span className="mono">
+                            {profile.reportCount} {t.search.profileReports}
+                          </span>
+                        </span>
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ) : null}
+
         {livePayload && livePayload.regions.length > 0 ? (
           <div className={styles.dropdownSection}>
             <div className={styles.dropdownSectionHead}>
@@ -621,66 +790,6 @@ export function TopHeader({ onOpenAuth, onOpenMobileMenu }: TopHeaderProps) {
                         </span>
                         <span className={`${styles.itemSub} mono`}>
                           {t.feed.resultsCount(cat.count)}
-                        </span>
-                      </span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        ) : null}
-
-        {livePayload && livePayload.reports.length > 0 ? (
-          <div className={styles.dropdownSection}>
-            <div className={styles.dropdownSectionHead}>
-              <span className={styles.dropdownSectionTitle}>{t.search.reportsGroup}</span>
-            </div>
-            <ul className={styles.dropdownList} role="listbox">
-              {livePayload.reports.map((report) => {
-                const itemId = `report:${report.id}`;
-                const isActive = activeItemId === itemId;
-                return (
-                  <li key={report.id}>
-                    <button
-                      type="button"
-                      id={itemId}
-                      role="option"
-                      aria-selected={isActive}
-                      className={`${styles.dropdownItem} ${isActive ? styles.dropdownItemActive : ''}`}
-                      onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => navigateToResult(`/laporan/${report.id}`, trimmedQuery)}
-                    >
-                      {report.thumbPath ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img
-                          src={report.thumbPath}
-                          alt=""
-                          className={styles.reportThumb}
-                          loading="lazy"
-                          decoding="async"
-                        />
-                      ) : (
-                        <span className={styles.reportThumbFallback} aria-hidden="true">
-                          <svg
-                            viewBox="0 0 24 24"
-                            width="14"
-                            height="14"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="2"
-                            strokeLinecap="round"
-                          >
-                            <path d="M5 7h14M5 12h14M5 17h9" />
-                          </svg>
-                        </span>
-                      )}
-                      <span className={styles.itemBody}>
-                        <span className={styles.reportTitle}>{report.title}</span>
-                        <span className={styles.itemSub}>
-                          <span>{report.regionDisplayName}</span>
-                          <span aria-hidden="true">·</span>
-                          <span className="mono">▲ {report.voteCount}</span>
                         </span>
                       </span>
                     </button>

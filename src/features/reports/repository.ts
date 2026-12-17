@@ -10,7 +10,7 @@ import {
   RepositoryError,
   detectSensitiveOrSpamReason,
 } from './shared';
-import type { FeedQueryParams, UpdateReportContentInput } from './types';
+import type { FeedQueryParams, SearchScope, UpdateReportContentInput } from './types';
 
 export {
   AUTO_VERIFY_PHOTO_VOTES,
@@ -115,8 +115,13 @@ export function submitRegionRating(
   return backend().submitRegionRating(regionSlug, userId, score, note);
 }
 
-export function searchPlatform(query: string, regionSlug?: string | null) {
-  return backend().searchPlatform(query, regionSlug);
+export function searchPlatform(
+  query: string,
+  regionSlug?: string | null,
+  scope: SearchScope = 'all',
+  limit = 6,
+) {
+  return backend().searchPlatform(query, regionSlug, scope, limit);
 }
 
 export function getStatistics(options?: { includeSeed?: boolean } | boolean) {
