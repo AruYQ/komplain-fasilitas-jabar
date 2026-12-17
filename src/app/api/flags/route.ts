@@ -17,7 +17,7 @@ export async function POST(request: Request) {
   const session = await getServerSession();
   if (!session) {
     return NextResponse.json(
-      { error: 'Masuk terlebih dahulu untuk melaporkan konten.' },
+      { error: 'Masuk terlebih dahulu untuk melaporkan konten.', code: 'flag_login_required' },
       { status: 401 },
     );
   }
@@ -36,7 +36,7 @@ export async function POST(request: Request) {
   const payload = parsed.body;
   if (typeof payload.targetId !== 'string' || typeof payload.reason !== 'string') {
     return NextResponse.json(
-      { error: 'Target dan alasan aduan wajib berupa teks.' },
+      { error: 'Target dan alasan aduan wajib berupa teks.', code: 'invalid_payload' },
       { status: 400 },
     );
   }
@@ -45,7 +45,10 @@ export async function POST(request: Request) {
     typeof payload.targetType === 'string' ? payload.targetType : ''
   ) as ContentReportTarget;
   if (targetType !== 'report' && targetType !== 'comment') {
-    return NextResponse.json({ error: 'Target aduan tidak valid.' }, { status: 400 });
+    return NextResponse.json(
+      { error: 'Target aduan tidak valid.', code: 'invalid_payload' },
+      { status: 400 },
+    );
   }
 
   try {
@@ -58,8 +61,14 @@ export async function POST(request: Request) {
     return NextResponse.json(flag, { status: 201 });
   } catch (error) {
     if (error instanceof RepositoryError) {
-      return NextResponse.json({ error: error.message }, { status: error.statusCode });
+      return NextResponse.json(
+        { error: error.message, code: 'flag_failed' },
+        { status: error.statusCode },
+      );
     }
-    return NextResponse.json({ error: 'Gagal mengirim aduan konten.' }, { status: 500 });
+    return NextResponse.json(
+      { error: 'Gagal mengirim aduan konten.', code: 'flag_failed' },
+      { status: 500 },
+    );
   }
 }

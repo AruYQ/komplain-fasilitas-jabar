@@ -100,40 +100,6 @@
   gap: 0.45rem;
 }
 
-.statusChip {
-  display: inline-flex;
-  align-items: center;
-  padding: 0.16rem 0.55rem;
-  border-radius: var(--radius-pill);
-  font-size: 0.72rem;
-  font-weight: 700;
-}
-
-.toneAccent {
-  background-color: var(--accent-soft);
-  color: var(--accent);
-}
-
-.toneProgress {
-  background-color: var(--status-progress-soft);
-  color: var(--status-progress);
-}
-
-.toneInfo {
-  background-color: rgba(37, 99, 235, 0.12);
-  color: #1d4ed8;
-}
-
-:global([data-theme='dark']) .toneInfo {
-  background-color: rgba(96, 165, 250, 0.16);
-  color: #93c5fd;
-}
-
-.toneResolved {
-  background-color: var(--status-resolved-soft);
-  color: var(--status-resolved);
-}
-
 .statusDesc {
   margin: 0;
   font-size: 0.8rem;

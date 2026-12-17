@@ -1,9 +1,11 @@
 'use client';
 
+import { useI18n } from '@/lib/preferences-store';
 import { dismissToast, useToasts } from '@/lib/toast-store';
 import styles from './ToastViewport.module.css';
 
 export function ToastViewport() {
+  const { t } = useI18n();
   const toasts = useToasts();
 
   if (toasts.length === 0) return null;
@@ -21,11 +23,7 @@ export function ToastViewport() {
             type="button"
             className={styles.closeBtn}
             onClick={() => dismissToast(toast.id)}
-            aria-label={
-              typeof document !== 'undefined' && /(?:^|; )kfj-lang=en(?:;|$)/.test(document.cookie)
-                ? 'Dismiss notification'
-                : 'Tutup notifikasi'
-            }
+            aria-label={t.common.dismissNotification}
           >
             <svg
               viewBox="0 0 24 24"

@@ -21,6 +21,7 @@ import {
   useDummyUser,
   type ClientAuthUser,
 } from '@/lib/dummy-auth';
+import { resolveApiErrorMessage } from '@/lib/api-error';
 import { useI18n } from '@/lib/preferences-store';
 import { applyTheme, useTheme } from '@/lib/theme-store';
 import { pushToast } from '@/lib/toast-store';
@@ -297,7 +298,7 @@ export function AuthPageView({ initialMode }: AuthPageViewProps) {
     if (profile) {
       setAuthenticatedClientUser(profile);
     }
-    const name = profile?.displayName ?? (isEn ? 'Citizen' : 'Warga');
+    const name = profile?.displayName ?? t.common.citizen;
     pushToast(isEn ? `Signed in as ${name}.` : `Selamat datang, ${name}.`);
     router.push('/');
     router.refresh();
@@ -331,6 +332,7 @@ export function AuthPageView({ initialMode }: AuthPageViewProps) {
         redirectUrl?: string;
         user?: ClientAuthUser;
         error?: string;
+        code?: string;
       };
 
       if (data.redirectUrl) {
@@ -386,6 +388,7 @@ export function AuthPageView({ initialMode }: AuthPageViewProps) {
         redirectUrl?: string;
         user?: ClientAuthUser;
         error?: string;
+        code?: string;
       };
 
       if (data.redirectUrl) {
@@ -395,8 +398,11 @@ export function AuthPageView({ initialMode }: AuthPageViewProps) {
 
       if (!response.ok) {
         setErrorMessage(
-          data.error ??
-            (isEn ? 'Google sign-in failed. Check your details.' : 'Gagal masuk dengan Google.'),
+          resolveApiErrorMessage(
+            data,
+            locale,
+            isEn ? 'Google sign-in failed. Check your details.' : 'Gagal masuk dengan Google.',
+          ),
         );
         return;
       }
@@ -437,11 +443,16 @@ export function AuthPageView({ initialMode }: AuthPageViewProps) {
         sandboxReason?: 'missing_api_key' | 'resend_testing_sender_limit';
         user?: ClientAuthUser;
         error?: string;
+        code?: string;
       };
 
       if (!response.ok) {
         setErrorMessage(
-          data.error ?? (isEn ? 'Invalid email or password.' : 'Email atau kata sandi salah.'),
+          resolveApiErrorMessage(
+            data,
+            locale,
+            isEn ? 'Invalid email or password.' : 'Email atau kata sandi salah.',
+          ),
         );
         return;
       }
@@ -514,10 +525,17 @@ export function AuthPageView({ initialMode }: AuthPageViewProps) {
         sandboxReason?: 'missing_api_key' | 'resend_testing_sender_limit';
         user?: ClientAuthUser;
         error?: string;
+        code?: string;
       };
 
       if (!response.ok) {
-        setErrorMessage(data.error ?? (isEn ? 'Registration failed.' : 'Gagal mendaftarkan akun.'));
+        setErrorMessage(
+          resolveApiErrorMessage(
+            data,
+            locale,
+            isEn ? 'Registration failed.' : 'Gagal mendaftarkan akun.',
+          ),
+        );
         return;
       }
 
@@ -644,11 +662,16 @@ export function AuthPageView({ initialMode }: AuthPageViewProps) {
         devOtpCode?: string;
         sandboxReason?: 'missing_api_key' | 'resend_testing_sender_limit';
         error?: string;
+        code?: string;
       };
 
       if (!response.ok) {
         setErrorMessage(
-          data.error ?? (isEn ? 'Unable to resend OTP.' : 'Gagal mengirim ulang OTP.'),
+          resolveApiErrorMessage(
+            data,
+            locale,
+            isEn ? 'Unable to resend OTP.' : 'Gagal mengirim ulang OTP.',
+          ),
         );
         return;
       }
@@ -703,12 +726,16 @@ export function AuthPageView({ initialMode }: AuthPageViewProps) {
         status?: string;
         user?: ClientAuthUser;
         error?: string;
+        code?: string;
       };
 
       if (!response.ok) {
         setErrorMessage(
-          data.error ??
-            (isEn ? 'Invalid or expired OTP code.' : 'Kode OTP tidak valid atau kedaluwarsa.'),
+          resolveApiErrorMessage(
+            data,
+            locale,
+            isEn ? 'Invalid or expired OTP code.' : 'Kode OTP tidak valid atau kedaluwarsa.',
+          ),
         );
         return;
       }
@@ -819,7 +846,7 @@ export function AuthPageView({ initialMode }: AuthPageViewProps) {
                     className={styles.activeSessionSignOut}
                     onClick={() => {
                       void signOutEverywhere();
-                      pushToast(isEn ? 'Signed out.' : 'Berhasil keluar.');
+                      pushToast(t.common.signedOut);
                     }}
                   >
                     {isEn ? 'Sign out' : 'Keluar'}
@@ -891,7 +918,7 @@ export function AuthPageView({ initialMode }: AuthPageViewProps) {
                         className={styles.sandboxCloseBtn}
                         onClick={() => setGooglePanelOpen(false)}
                       >
-                        {isEn ? 'Close' : 'Tutup'}
+                        {t.common.close}
                       </button>
                     </div>
 
@@ -951,7 +978,7 @@ export function AuthPageView({ initialMode }: AuthPageViewProps) {
                           className={styles.inlineLinkBtn}
                           onClick={() => setLegalModalDoc('terms')}
                         >
-                          {isEn ? 'Terms & Conditions' : 'Syarat & Ketentuan'}
+                          {t.common.termsAndConditions}
                         </button>
                         {isEn ? ' and ' : ' serta '}
                         <button
@@ -959,7 +986,7 @@ export function AuthPageView({ initialMode }: AuthPageViewProps) {
                           className={styles.inlineLinkBtn}
                           onClick={() => setLegalModalDoc('privacy')}
                         >
-                          {isEn ? 'Privacy Policy' : 'Kebijakan Privasi'}
+                          {t.common.privacyPolicy}
                         </button>
                         .
                       </span>
@@ -1034,7 +1061,7 @@ export function AuthPageView({ initialMode }: AuthPageViewProps) {
                                 : 'Tampilkan kata sandi'
                           }
                         >
-                          {showLoginPw ? (isEn ? 'Hide' : 'Tutup') : isEn ? 'Show' : 'Lihat'}
+                          {showLoginPw ? t.common.hide : t.common.show}
                         </button>
                       </div>
                     </div>
@@ -1166,7 +1193,7 @@ export function AuthPageView({ initialMode }: AuthPageViewProps) {
                                 : 'Tampilkan kata sandi'
                           }
                         >
-                          {showRegisterPw ? (isEn ? 'Hide' : 'Tutup') : isEn ? 'Show' : 'Lihat'}
+                          {showRegisterPw ? t.common.hide : t.common.show}
                         </button>
                       </div>
 
@@ -1258,7 +1285,7 @@ export function AuthPageView({ initialMode }: AuthPageViewProps) {
                           className={styles.inlineLinkBtn}
                           onClick={() => setLegalModalDoc('terms')}
                         >
-                          {isEn ? 'Terms & Conditions' : 'Syarat & Ketentuan'}
+                          {t.common.termsAndConditions}
                         </button>
                         {isEn ? ' and ' : ' serta '}
                         <button
@@ -1266,7 +1293,7 @@ export function AuthPageView({ initialMode }: AuthPageViewProps) {
                           className={styles.inlineLinkBtn}
                           onClick={() => setLegalModalDoc('privacy')}
                         >
-                          {isEn ? 'Privacy Policy' : 'Kebijakan Privasi'}
+                          {t.common.privacyPolicy}
                         </button>
                         .
                       </span>
@@ -1538,7 +1565,7 @@ export function AuthPageView({ initialMode }: AuthPageViewProps) {
               className={styles.legalFooterLinkBtn}
               onClick={() => setLegalModalDoc('terms')}
             >
-              {isEn ? 'Terms & Conditions' : 'Syarat & Ketentuan'}
+              {t.common.termsAndConditions}
             </button>
             <span aria-hidden="true">·</span>
             <button
@@ -1546,7 +1573,7 @@ export function AuthPageView({ initialMode }: AuthPageViewProps) {
               className={styles.legalFooterLinkBtn}
               onClick={() => setLegalModalDoc('privacy')}
             >
-              {isEn ? 'Privacy Policy' : 'Kebijakan Privasi'}
+              {t.common.privacyPolicy}
             </button>
             <span aria-hidden="true">·</span>
             <button
@@ -1554,7 +1581,7 @@ export function AuthPageView({ initialMode }: AuthPageViewProps) {
               className={styles.legalFooterLinkBtn}
               onClick={() => setLegalModalDoc('rules')}
             >
-              {isEn ? 'Community Rules' : 'Aturan Komunitas'}
+              {t.common.communityRules}
             </button>
           </div>
           <span className={styles.legalCopyright}>
@@ -1572,16 +1599,10 @@ export function AuthPageView({ initialMode }: AuthPageViewProps) {
           aria-modal="true"
           aria-label={
             legalModalDoc === 'terms'
-              ? isEn
-                ? 'Terms & Conditions'
-                : 'Syarat & Ketentuan'
+              ? t.common.termsAndConditions
               : legalModalDoc === 'privacy'
-                ? isEn
-                  ? 'Privacy Policy'
-                  : 'Kebijakan Privasi'
-                : isEn
-                  ? 'Community Rules'
-                  : 'Aturan Komunitas'
+                ? t.common.privacyPolicy
+                : t.common.communityRules
           }
           onClick={(event) => {
             if (event.target === event.currentTarget) setLegalModalDoc(null);
@@ -1644,7 +1665,7 @@ export function AuthPageView({ initialMode }: AuthPageViewProps) {
                 className={styles.legalModalSecondaryBtn}
                 onClick={() => setLegalModalDoc(null)}
               >
-                {isEn ? 'Close' : 'Tutup'}
+                {t.common.close}
               </button>
               <button
                 type="button"

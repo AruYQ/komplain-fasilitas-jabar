@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { getDictionary } from '@/lib/i18n';
 import styles from './ImageCropModal.module.css';
 
 interface ImageCropModalProps {
@@ -52,6 +53,7 @@ function ImageCropDialogBody({
   onCancel,
   onConfirm,
 }: Omit<ImageCropModalProps, 'open' | 'imageSrc'> & { imageSrc: string }) {
+  const common = getDictionary(isEn ? 'en' : 'id').common;
   const canvasW = shape === 'circle' ? 320 : 480;
   const canvasH = Math.round(canvasW / aspect);
 
@@ -290,7 +292,7 @@ function ImageCropDialogBody({
               setPan({ x: 0, y: 0 });
             }}
           >
-            {isEn ? 'Reset' : 'Ulang'}
+            {common.reset}
           </button>
         </div>
 
@@ -301,7 +303,7 @@ function ImageCropDialogBody({
             onClick={onCancel}
             disabled={exporting}
           >
-            {isEn ? 'Cancel' : 'Batal'}
+            {common.cancel}
           </button>
           <button
             type="button"

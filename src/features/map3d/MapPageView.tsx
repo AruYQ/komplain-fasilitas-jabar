@@ -112,7 +112,7 @@ export function MapPageView({ realRegions, withSeedRegions, realTotal }: MapPage
             disabled={seedLoading}
             onClick={() => void handleToggleSeed(true)}
           >
-            {seedLoading ? (isEn ? 'Loading...' : 'Memuat...') : isEn ? '+ Examples' : '+ Contoh'}
+            {seedLoading ? t.common.loading : isEn ? '+ Examples' : '+ Contoh'}
           </button>
         </div>
       </header>

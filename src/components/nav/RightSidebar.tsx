@@ -245,15 +245,15 @@ export function RightSidebar({ regions, summary }: RightSidebarProps) {
       >
         <div className={styles.footerLinks}>
           <Link href="/aturan" className={styles.footerLink}>
-            {locale === 'en' ? 'Community Rules' : 'Aturan Komunitas'}
+            {t.common.communityRules}
           </Link>
           <span aria-hidden="true">·</span>
           <Link href="/syarat" className={styles.footerLink}>
-            {locale === 'en' ? 'Terms & Conditions' : 'Syarat & Ketentuan'}
+            {t.common.termsAndConditions}
           </Link>
           <span aria-hidden="true">·</span>
           <Link href="/privasi" className={styles.footerLink}>
-            {locale === 'en' ? 'Privacy Policy' : 'Kebijakan Privasi'}
+            {t.common.privacyPolicy}
           </Link>
           <span aria-hidden="true">·</span>
           <Link href="/pengaturan" className={styles.footerLink}>

@@ -61,9 +61,15 @@ export async function GET(request: Request) {
     });
   } catch (error) {
     if (error instanceof RepositoryError) {
-      return NextResponse.json({ error: error.message }, { status: error.statusCode });
+      return NextResponse.json(
+        { error: error.message, code: 'report_load_failed' },
+        { status: error.statusCode },
+      );
     }
-    return NextResponse.json({ error: 'Gagal memuat laporan.' }, { status: 500 });
+    return NextResponse.json(
+      { error: 'Gagal memuat laporan.', code: 'report_load_failed' },
+      { status: 500 },
+    );
   }
 
   return NextResponse.json(result);
@@ -76,7 +82,10 @@ export async function POST(request: Request) {
   const session = await getServerSession();
   if (!session) {
     return NextResponse.json(
-      { error: 'Silakan masuk terlebih dahulu untuk membuat laporan.' },
+      {
+        error: 'Silakan masuk terlebih dahulu untuk membuat laporan.',
+        code: 'report_login_required',
+      },
       { status: 401 },
     );
   }
@@ -93,7 +102,8 @@ export async function POST(request: Request) {
   const parsed = await readJsonObjectBody(request, 64 * 1024);
   if (!parsed.ok) return parsed.response;
   const body = parsed.body;
-  const badRequest = (message: string) => NextResponse.json({ error: message }, { status: 400 });
+  const badRequest = (message: string) =>
+    NextResponse.json({ error: message, code: 'invalid_payload' }, { status: 400 });
   for (const field of ['title', 'body', 'regionSlug', 'categorySlug'] as const) {
     if (typeof body[field] !== 'string') return badRequest(`Field ${field} wajib berupa teks.`);
   }
@@ -147,8 +157,14 @@ export async function POST(request: Request) {
     return NextResponse.json(created, { status: 201 });
   } catch (error) {
     if (error instanceof RepositoryError) {
-      return NextResponse.json({ error: error.message }, { status: error.statusCode });
+      return NextResponse.json(
+        { error: error.message, code: 'report_create_failed' },
+        { status: error.statusCode },
+      );
     }
-    return NextResponse.json({ error: 'Gagal menerbitkan laporan.' }, { status: 500 });
+    return NextResponse.json(
+      { error: 'Gagal menerbitkan laporan.', code: 'report_create_failed' },
+      { status: 500 },
+    );
   }
 }

@@ -237,17 +237,6 @@
   background-color: var(--brand-hover);
 }
 
-.joinBtnJoined {
-  background-color: var(--surface-subtle);
-  border-color: var(--border);
-  color: var(--secondary);
-}
-
-.joinBtnJoined:hover {
-  background-color: var(--border);
-  color: var(--text);
-}
-
 .joinBtn:focus-visible {
   outline: 2px solid var(--brand);
   outline-offset: 2px;

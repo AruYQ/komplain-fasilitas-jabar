@@ -13,9 +13,9 @@ Antarmuka forum publik yang tajam, bersih, cepat dipindai, dan nyaman dipakai la
 - **Dua tema setara:** **Light** (default, latar `#f4f5f7`, kartu `#ffffff`) dan **Dark** (latar `#0b1014`, kartu `#131a20`), dengan skrip anti-FOUC sebelum *first paint* dan lantai `html`/`body` terkunci.
 - **Struktur lewat garis hairline & kontras bersih:** Pemisah kartu, sidebar, dan garis ulir komentar memakai `1px solid var(--border)` (bukan neumorphic heavy shadows).
 - **Aksen bermakna, bukan dekorasi:**
-  - `--brand` (Civic Teal `#0b6656` / `#38c9a8`) untuk aksi civic utama (`+ Lapor`, status terverifikasi, indikator aktif).
+  - `--brand` (Civic Teal `#0b6656` / `#38c9a8`) untuk aksi civic utama (`+ Lapor`, indikator aktif) — bukan warna status laporan.
   - `--accent` (Signal Orange-Red `#c23514` / `#ff704f`) khusus untuk **Vote aktif ("Saya juga mengalami")**, tingkat urgensi tinggi, dan intensitas panas pada Peta 3D.
-  - `--status-resolved` hanya untuk status `selesai` berbukti foto — **tidak pernah** untuk daerah kosong (`"Belum ada data"` tetap netral).
+  - Warna status laporan satu token per status di semua permukaan (badge `StatusBadge`, legenda, statistik, stepper): `--status-baru` merah, `--status-terverifikasi` amber, `--status-ditangani` biru, `--status-selesai` hijau, `--status-disembunyikan` netral/abu; badge Contoh/seed `--badge-seed` netral yang sama. Masing-masing punya pasangan `-soft` untuk latar badge, kontras teks WCAG AA di kedua tema. Hijau `selesai` **tidak pernah** untuk daerah kosong (`"Belum ada data"` tetap netral).
 
 ## 2. Tipografi & Bahasa (Multi-Bahasa)
 

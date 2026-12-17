@@ -112,35 +112,36 @@
 }
 
 .badgeSeed {
-  background-color: var(--surface-subtle);
-  color: var(--muted);
+  background-color: var(--badge-seed-soft);
+  color: var(--badge-seed);
   font-family: var(--font-mono);
   font-size: 0.68rem;
 }
 
+/* One canonical token pair per report status (see design/tokens.css). */
 .statusBaru {
-  background-color: var(--surface-subtle);
-  color: var(--secondary);
+  background-color: var(--status-baru-soft);
+  color: var(--status-baru);
 }
 
 .statusTerverifikasi {
-  background-color: var(--brand-soft);
-  color: var(--brand);
+  background-color: var(--status-terverifikasi-soft);
+  color: var(--status-terverifikasi);
 }
 
 .statusDitangani {
-  background-color: var(--status-progress-soft);
-  color: var(--status-progress);
+  background-color: var(--status-ditangani-soft);
+  color: var(--status-ditangani);
 }
 
 .statusSelesai {
-  background-color: var(--status-resolved-soft);
-  color: var(--status-resolved);
+  background-color: var(--status-selesai-soft);
+  color: var(--status-selesai);
 }
 
 .statusDisembunyikan {
-  background-color: var(--accent-soft);
-  color: var(--accent);
+  background-color: var(--status-disembunyikan-soft);
+  color: var(--status-disembunyikan);
 }
 
 /* Form controls */

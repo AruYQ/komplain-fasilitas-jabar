@@ -486,13 +486,7 @@ export function TopHeader({ onOpenAuth, onOpenMobileMenu }: TopHeaderProps) {
   };
 
   const roleLabel =
-    user?.role === 'admin'
-      ? 'Admin'
-      : user?.role === 'moderator'
-        ? 'Moderator'
-        : locale === 'en'
-          ? 'Citizen'
-          : 'Warga';
+    user?.role === 'admin' ? 'Admin' : user?.role === 'moderator' ? 'Moderator' : t.common.citizen;
 
   const hasAnyLiveResults =
     livePayload !== null &&
@@ -595,7 +589,7 @@ export function TopHeader({ onOpenAuth, onOpenMobileMenu }: TopHeaderProps) {
                       <button
                         type="button"
                         className={styles.recentRemoveBtn}
-                        aria-label={`${locale === 'en' ? 'Remove' : 'Hapus'} ${term}`}
+                        aria-label={`${t.common.remove} ${term}`}
                         onMouseDown={(e) => e.preventDefault()}
                         onClick={() => {
                           removeRecentSearch(term);
@@ -1279,9 +1273,7 @@ export function TopHeader({ onOpenAuth, onOpenMobileMenu }: TopHeaderProps) {
                           void signOutEverywhere().then((ok) => {
                             pushToast(
                               ok
-                                ? locale === 'en'
-                                  ? 'Signed out.'
-                                  : 'Berhasil keluar.'
+                                ? t.common.signedOut
                                 : locale === 'en'
                                   ? 'Signed out on this device; server session could not be confirmed.'
                                   : 'Keluar di perangkat ini; sesi server belum terkonfirmasi.',
@@ -1378,7 +1370,7 @@ export function TopHeader({ onOpenAuth, onOpenMobileMenu }: TopHeaderProps) {
                     setActiveIndex(-1);
                     mobileSearchInputRef.current?.focus();
                   }}
-                  aria-label={locale === 'en' ? 'Clear' : 'Hapus'}
+                  aria-label={t.common.clear}
                 >
                   ×
                 </button>

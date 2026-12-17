@@ -7,7 +7,11 @@ import type { ReportFeedItem } from '@/features/reports/types';
 import { getCurrentAuthUserId, useDummyUser } from '@/lib/dummy-auth';
 import { formatRelativeTime } from '@/lib/format';
 import type { Locale } from '@/lib/i18n';
-import { toggleFollowedRegion, useFollowedRegions } from '@/lib/followed-regions-store';
+import {
+  shouldShowCardFollowButton,
+  toggleFollowedRegion,
+  useFollowedRegions,
+} from '@/lib/followed-regions-store';
 import {
   editedAtOf,
   hasEditedMarker,
@@ -98,6 +102,10 @@ export function ReportPostCard({
       : report.primaryPhoto.storagePath
     : null;
   const regionLinkRef = useRef<HTMLAnchorElement>(null);
+  // Spam-click guard: the card button is follow-only now, so a second
+  // click queued before the optimistic state unmounts it must not toggle
+  // the region back off.
+  const joinPendingRef = useRef(false);
   const imgRef = useRef<HTMLImageElement | null>(null);
   const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
   const [brokenAuthorAvatar, setBrokenAuthorAvatar] = useState<string | null>(null);
@@ -125,6 +133,8 @@ export function ReportPostCard({
       window.dispatchEvent(new Event('kfj-open-auth'));
       return;
     }
+    if (isJoined || joinPendingRef.current) return;
+    joinPendingRef.current = true;
     if (document.activeElement === event.currentTarget) regionLinkRef.current?.focus();
     const ownerAtClick = user.id;
     void toggleFollowedRegion(user.id, report.regionSlug)
@@ -151,6 +161,9 @@ export function ReportPostCard({
             : 'Gagal menyimpan ikuti wilayah. Coba lagi.',
           'accent',
         );
+      })
+      .finally(() => {
+        joinPendingRef.current = false;
       });
   };
 
@@ -296,17 +309,16 @@ export function ReportPostCard({
             </div>
           </div>
 
-          {!hideRegionContext && followed.status === 'ready' ? (
+          {/* Follow-only on the card: once followed, no "✓ Mengikuti"
+              status/button here — unfollow lives on /daerah/[slug]. The
+              gate waits for a known state, so loading never flickers
+              "Ikuti" for an already-followed region. */}
+          {!hideRegionContext && shouldShowCardFollowButton(followed.status, isJoined) ? (
             <button
               type="button"
-              className={`${styles.joinBtn} ${isJoined ? styles.joinBtnJoined : ''}`}
+              className={styles.joinBtn}
               onClick={handleJoin}
-              aria-pressed={isJoined}
-              aria-label={
-                isJoined
-                  ? `${t.feed.joinedRegion} ${report.regionDisplayName}`
-                  : `${t.feed.joinRegion} ${report.regionDisplayName}`
-              }
+              aria-label={`${t.feed.joinRegion} ${report.regionDisplayName}`}
             >
               <svg
                 viewBox="0 0 24 24"
@@ -319,9 +331,9 @@ export function ReportPostCard({
                 strokeLinejoin="round"
                 aria-hidden="true"
               >
-                {isJoined ? <path d="M4 12.5 9.5 18 20 6.5" /> : <path d="M12 5v14M5 12h14" />}
+                <path d="M12 5v14M5 12h14" />
               </svg>
-              {isJoined ? t.feed.joinedRegion : t.feed.joinRegionShort}
+              {t.feed.joinRegionShort}
             </button>
           ) : null}
         </header>

@@ -17,7 +17,10 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   const session = await getServerSession();
   if (!session) {
     return NextResponse.json(
-      { error: 'Masuk terlebih dahulu untuk memberi suara pada laporan.' },
+      {
+        error: 'Masuk terlebih dahulu untuk memberi suara pada laporan.',
+        code: 'vote_login_required',
+      },
       { status: 401 },
     );
   }
@@ -31,12 +34,15 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     if (rawBody.trim().length > 0) {
       const parsed = JSON.parse(rawBody) as { direction?: unknown };
       if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-        return NextResponse.json({ error: 'Payload suara tidak valid.' }, { status: 400 });
+        return NextResponse.json(
+          { error: 'Payload suara tidak valid.', code: 'invalid_payload' },
+          { status: 400 },
+        );
       }
       if (parsed && parsed.direction !== undefined) {
         if (parsed.direction !== 1 && parsed.direction !== -1) {
           return NextResponse.json(
-            { error: 'Arah suara tidak valid. Gunakan 1 atau -1.' },
+            { error: 'Arah suara tidak valid. Gunakan 1 atau -1.', code: 'invalid_payload' },
             { status: 400 },
           );
         }
@@ -45,11 +51,17 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     }
   } catch (error) {
     if (error instanceof BodyTooLargeError) {
-      return NextResponse.json({ error: 'Ukuran payload melebihi batas aman.' }, { status: 413 });
+      return NextResponse.json(
+        { error: 'Ukuran payload melebihi batas aman.', code: 'payload_too_large' },
+        { status: 413 },
+      );
     }
     // A non-empty body that is not valid JSON must not silently become an
     // upvote toggle.
-    return NextResponse.json({ error: 'Payload suara tidak valid.' }, { status: 400 });
+    return NextResponse.json(
+      { error: 'Payload suara tidak valid.', code: 'invalid_payload' },
+      { status: 400 },
+    );
   }
 
   const { id } = await context.params;
@@ -61,8 +73,14 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     return NextResponse.json(result);
   } catch (error) {
     if (error instanceof RepositoryError) {
-      return NextResponse.json({ error: error.message }, { status: error.statusCode });
+      return NextResponse.json(
+        { error: error.message, code: 'vote_failed' },
+        { status: error.statusCode },
+      );
     }
-    return NextResponse.json({ error: 'Gagal memproses dukungan.' }, { status: 500 });
+    return NextResponse.json(
+      { error: 'Gagal memproses dukungan.', code: 'vote_failed' },
+      { status: 500 },
+    );
   }
 }

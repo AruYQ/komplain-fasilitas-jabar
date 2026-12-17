@@ -3,9 +3,11 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { NotificationItem, NotificationsPayload } from '@/features/reports/types';
+import { resolveApiErrorMessage, type ApiErrorPayload } from '@/lib/api-error';
 import { shouldApplyOwnedResponse, useDummyUser, useSessionCheckPending } from '@/lib/dummy-auth';
 import { formatRelativeTime } from '@/lib/format';
 import { initialsForName, useI18n } from '@/lib/preferences-store';
+import { pushToast } from '@/lib/toast-store';
 import styles from './NotificationBell.module.css';
 
 const REFRESH_EVENT = 'kfj-notifications-refresh';
@@ -20,6 +22,7 @@ export function NotificationBell({ fullPage = false }: { fullPage?: boolean }) {
   const [loading, setLoading] = useState(false);
   const [markingAll, setMarkingAll] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
+  const [loadErrorPayload, setLoadErrorPayload] = useState<ApiErrorPayload | null>(null);
   const markingAllRef = useRef(false);
   const fetchSeqRef = useRef(0);
   const ownerIdRef = useRef<string | null>(null);
@@ -40,6 +43,7 @@ export function NotificationBell({ fullPage = false }: { fullPage?: boolean }) {
     setFetched(null);
     setOpen(false);
     setLoadFailed(false);
+    setLoadErrorPayload(null);
     setLoading(false);
     setBrokenAvatarIds(new Set());
   }
@@ -74,19 +78,33 @@ export function NotificationBell({ fullPage = false }: { fullPage?: boolean }) {
           credentials: 'same-origin',
           cache: 'no-store',
         });
-        if (!res.ok) throw new Error('Failed to load notifications');
+        if (!res.ok) {
+          const errPayload = (await res.json().catch(() => ({}))) as {
+            error?: string;
+            code?: string;
+          };
+          const failure = new Error('notifications_load_failed') as Error & {
+            payload?: ApiErrorPayload;
+          };
+          failure.payload = errPayload;
+          throw failure;
+        }
         const payload = (await res.json()) as NotificationsPayload & { userId?: unknown };
         // Stale response for the previous account never revives its badge.
         if (!stillOwned()) return;
         if (typeof payload.userId === 'string' && payload.userId !== targetUserId) return;
         setLoadFailed(false);
+        setLoadErrorPayload(null);
         setFetched({
           ownerId: targetUserId,
           unreadCount: Number(payload.unreadCount ?? 0),
           items: Array.isArray(payload.items) ? payload.items : [],
         });
-      } catch {
-        if (stillOwned() && (fullPage || !quiet)) setLoadFailed(true);
+      } catch (error) {
+        if (stillOwned() && (fullPage || !quiet)) {
+          setLoadFailed(true);
+          setLoadErrorPayload((error as { payload?: ApiErrorPayload } | null)?.payload ?? null);
+        }
       } finally {
         if (!quiet && stillOwned()) setLoading(false);
       }
@@ -158,7 +176,7 @@ export function NotificationBell({ fullPage = false }: { fullPage?: boolean }) {
         <div className={styles.pagePanel}>
           <div className={styles.header}>
             <div className={styles.titleCluster}>
-              <h1 className={styles.pageTitle}>{isEn ? 'Notifications' : 'Notifikasi'}</h1>
+              <h1 className={styles.pageTitle}>{t.common.notifications}</h1>
             </div>
           </div>
           <div className={styles.body}>
@@ -236,7 +254,17 @@ export function NotificationBell({ fullPage = false }: { fullPage?: boolean }) {
         body: JSON.stringify({}),
       });
       if (!res.ok) {
-        if (ownerIdRef.current === prevSnapshot.ownerId) setFetched(prevSnapshot);
+        if (ownerIdRef.current === prevSnapshot.ownerId) {
+          setFetched(prevSnapshot);
+          const errPayload = (await res.json().catch(() => ({}))) as {
+            error?: string;
+            code?: string;
+          };
+          pushToast(
+            resolveApiErrorMessage(errPayload, locale, t.errors.codes.notifications_failed),
+            'accent',
+          );
+        }
       } else if (fullPage && ownerIdRef.current === prevSnapshot.ownerId) {
         window.dispatchEvent(new Event(REFRESH_EVENT));
       }
@@ -264,7 +292,7 @@ export function NotificationBell({ fullPage = false }: { fullPage?: boolean }) {
     return isEn ? 'commented on your report' : 'mengomentari laporan Anda';
   };
 
-  const title = isEn ? 'Notifications' : 'Notifikasi';
+  const title = t.common.notifications;
   const badgeText = data.unreadCount > 9 ? '9+' : String(data.unreadCount);
 
   return (
@@ -281,9 +309,7 @@ export function NotificationBell({ fullPage = false }: { fullPage?: boolean }) {
               ? isEn
                 ? `Notifications (${data.unreadCount} unread)`
                 : `Notifikasi (${data.unreadCount} belum dibaca)`
-              : isEn
-                ? 'Notifications'
-                : 'Notifikasi'
+              : t.common.notifications
           }
         >
           <svg
@@ -351,13 +377,19 @@ export function NotificationBell({ fullPage = false }: { fullPage?: boolean }) {
               </div>
             ) : loadFailed && data.items.length === 0 ? (
               <div className={styles.emptyState} role="alert">
-                <strong>{isEn ? 'Could not load notifications' : 'Gagal memuat notifikasi'}</strong>
+                <strong>
+                  {resolveApiErrorMessage(
+                    loadErrorPayload,
+                    locale,
+                    t.errors.codes.notifications_failed,
+                  )}
+                </strong>
                 <button
                   type="button"
                   className={styles.markAllBtn}
                   onClick={() => void fetchNotifications(false)}
                 >
-                  {isEn ? 'Try again' : 'Coba lagi'}
+                  {t.common.retry}
                 </button>
               </div>
             ) : data.items.length === 0 ? (

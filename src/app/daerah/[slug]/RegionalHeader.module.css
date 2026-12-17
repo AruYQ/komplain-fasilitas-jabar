@@ -98,7 +98,22 @@
     border-color 140ms var(--ease-out);
 }
 
-.followPill:hover {
+.followPill:hover:not(:disabled) {
+  background-color: var(--surface-subtle);
+}
+
+.followPill:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+/* Same geometry as .followPill while the follow state loads. */
+.followPillPlaceholder {
+  display: inline-flex;
+  height: 32px;
+  min-width: 7.5rem;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
   background-color: var(--surface-subtle);
 }
 

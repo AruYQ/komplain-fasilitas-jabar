@@ -39,7 +39,10 @@ export async function POST(request: Request) {
   const contentLength = Number(request.headers.get('content-length') ?? '0');
   if (Number.isFinite(contentLength) && contentLength > MAX_MULTIPART_BYTES) {
     return NextResponse.json(
-      { error: 'Ukuran permintaan unggah foto melebihi batas aman 5 MB.' },
+      {
+        error: 'Ukuran permintaan unggah foto melebihi batas aman 5 MB.',
+        code: 'payload_too_large',
+      },
       { status: 413 },
     );
   }
@@ -47,7 +50,10 @@ export async function POST(request: Request) {
   const session = await getServerSession();
   if (!session) {
     return NextResponse.json(
-      { error: 'Silakan masuk terlebih dahulu sebelum mengunggah foto.' },
+      {
+        error: 'Silakan masuk terlebih dahulu sebelum mengunggah foto.',
+        code: 'upload_login_required',
+      },
       { status: 401 },
     );
   }
@@ -73,11 +79,17 @@ export async function POST(request: Request) {
   } catch (error) {
     if (error instanceof BodyTooLargeError) {
       return NextResponse.json(
-        { error: 'Ukuran permintaan unggah foto melebihi batas aman 5 MB.' },
+        {
+          error: 'Ukuran permintaan unggah foto melebihi batas aman 5 MB.',
+          code: 'payload_too_large',
+        },
         { status: 413 },
       );
     }
-    return NextResponse.json({ error: 'Permintaan unggah foto tidak valid.' }, { status: 400 });
+    return NextResponse.json(
+      { error: 'Permintaan unggah foto tidak valid.', code: 'invalid_payload' },
+      { status: 400 },
+    );
   }
 
   let formData: FormData;
@@ -85,31 +97,46 @@ export async function POST(request: Request) {
     formData = await bufferedRequest.formData();
   } catch {
     return NextResponse.json(
-      { error: 'Permintaan unggah foto tidak valid (harus multipart/form-data).' },
+      {
+        error: 'Permintaan unggah foto tidak valid (harus multipart/form-data).',
+        code: 'invalid_payload',
+      },
       { status: 400 },
     );
   }
 
   const rawKindValue = formData.get('kind');
   if (rawKindValue !== null && typeof rawKindValue !== 'string') {
-    return NextResponse.json({ error: 'Jenis foto tidak dikenali.' }, { status: 400 });
+    return NextResponse.json(
+      { error: 'Jenis foto tidak dikenali.', code: 'photo_invalid' },
+      { status: 400 },
+    );
   }
   const rawKind = rawKindValue ?? 'awal';
   if (!VALID_KINDS.has(rawKind)) {
-    return NextResponse.json({ error: 'Jenis foto tidak dikenali.' }, { status: 400 });
+    return NextResponse.json(
+      { error: 'Jenis foto tidak dikenali.', code: 'photo_invalid' },
+      { status: 400 },
+    );
   }
   const kind = rawKind as PhotoKind | 'avatar' | 'banner';
 
   if (kind === 'bukti_selesai' && !isModeratorRole(session.role)) {
     return NextResponse.json(
-      { error: 'Hanya moderator atau admin yang dapat mengunggah foto bukti selesai.' },
+      {
+        error: 'Hanya moderator atau admin yang dapat mengunggah foto bukti selesai.',
+        code: 'forbidden',
+      },
       { status: 403 },
     );
   }
 
   const file = formData.get('file');
   if (!(file instanceof File)) {
-    return NextResponse.json({ error: 'Berkas foto wajib disertakan.' }, { status: 400 });
+    return NextResponse.json(
+      { error: 'Berkas foto wajib disertakan.', code: 'photo_required' },
+      { status: 400 },
+    );
   }
 
   // Opportunistic orphan GC (expired unused uploads) on each upload.
@@ -174,7 +201,7 @@ export async function POST(request: Request) {
       const writeCtx = getSupabaseWriteContext();
       if (!writeCtx) {
         return NextResponse.json(
-          { error: 'Koneksi penyimpanan Supabase belum tersedia.' },
+          { error: 'Koneksi penyimpanan Supabase belum tersedia.', code: 'upload_failed' },
           { status: 503 },
         );
       }
@@ -199,7 +226,7 @@ export async function POST(request: Request) {
 
       if (detailRpc.error || thumbRpc.error) {
         return NextResponse.json(
-          { error: 'Gagal menyimpan foto ke penyimpanan Supabase.' },
+          { error: 'Gagal menyimpan foto ke penyimpanan Supabase.', code: 'upload_failed' },
           { status: 502 },
         );
       }
@@ -252,13 +279,19 @@ export async function POST(request: Request) {
     });
   } catch (error) {
     if (error instanceof PhotoValidationError) {
-      return NextResponse.json({ error: error.message }, { status: error.statusCode });
+      return NextResponse.json(
+        { error: error.message, code: 'photo_invalid' },
+        { status: error.statusCode },
+      );
     }
     if (error instanceof RepositoryError) {
-      return NextResponse.json({ error: error.message }, { status: error.statusCode });
+      return NextResponse.json(
+        { error: error.message, code: 'upload_failed' },
+        { status: error.statusCode },
+      );
     }
     return NextResponse.json(
-      { error: 'Terjadi kesalahan saat memproses foto di server.' },
+      { error: 'Terjadi kesalahan saat memproses foto di server.', code: 'upload_failed' },
       { status: 500 },
     );
   }
