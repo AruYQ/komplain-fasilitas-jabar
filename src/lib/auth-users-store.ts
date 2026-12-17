@@ -2,6 +2,7 @@ import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { getRegionBySlug } from '@/lib/format';
+import { isAdminBootstrapEmail } from '@/lib/security/admin-bootstrap';
 import {
   generateNumericOtp,
   hashOtpCode,
@@ -316,20 +317,48 @@ function maskEmail(email: string): string {
 
 export async function listWebsiteUsersForAdmin(): Promise<AdminUserSummary[]> {
   const db = await readUsersDb();
-  return db.users
-    .map((u) => ({
-      id: u.id,
-      username: u.username,
-      displayName: u.displayName,
-      initials: u.initials,
-      maskedEmail: maskEmail(u.email),
-      role: u.role,
-      provider: u.provider,
-      emailVerified: u.emailVerified,
-      regionHint: u.regionHint,
-      createdAt: u.createdAt,
-    }))
-    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+  const list: AdminUserSummary[] = db.users.map((u) => ({
+    id: u.id,
+    username: u.username,
+    displayName: u.displayName,
+    initials: u.initials,
+    maskedEmail: maskEmail(u.email),
+    role: u.role,
+    provider: u.provider,
+    emailVerified: u.emailVerified,
+    regionHint: u.regionHint,
+    createdAt: u.createdAt,
+  }));
+
+  if (shouldUseSupabaseUsersBackend()) {
+    const ctx = getSupabaseWriteContext();
+    if (ctx) {
+      const seenIds = new Set(list.map((u) => u.id));
+      const { data } = await ctx.client.rpc('kfj_list_non_dummy_profiles', {
+        p_secret: ctx.secret,
+      });
+      const profiles = Array.isArray(data) ? (data as Array<Record<string, unknown>>) : [];
+      for (const p of profiles) {
+        const pid = String(p.id);
+        if (seenIds.has(pid)) continue;
+        seenIds.add(pid);
+        list.push({
+          id: pid,
+          username: String(p.username ?? 'warga'),
+          displayName: String(p.display_name ?? 'Warga Jabar'),
+          initials: String(p.initials ?? 'WJ'),
+          maskedEmail: 'Google OAuth (Supabase)',
+          role: (p.role as UserRole) ?? 'user',
+          provider: p.provider === 'google' ? 'google' : 'website',
+          emailVerified: true,
+          regionHint: String(p.region_hint ?? 'Jawa Barat'),
+          createdAt: String(p.created_at ?? new Date().toISOString()),
+        });
+      }
+    }
+  }
+
+  return list.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
 }
 
 export async function updateWebsiteUserRole(input: {
@@ -351,10 +380,10 @@ export async function updateWebsiteUserRole(input: {
     throw new AuthStoreError('Role tujuan tidak valid.', 400);
   }
 
-  return mutateUsersDb((db) => {
+  const fromWebsite = await mutateUsersDb((db) => {
     const target = db.users.find((u) => u.id === input.targetUserId);
     if (!target) {
-      throw new AuthStoreError('Pengguna tidak ditemukan.', 404);
+      return null;
     }
     target.role = input.nextRole;
     target.updatedAt = new Date().toISOString();
@@ -371,6 +400,38 @@ export async function updateWebsiteUserRole(input: {
       createdAt: target.createdAt,
     };
   });
+
+  if (fromWebsite) {
+    return fromWebsite;
+  }
+
+  if (shouldUseSupabaseUsersBackend()) {
+    const ctx = getSupabaseWriteContext();
+    if (ctx) {
+      const { data, error } = await ctx.client.rpc('kfj_admin_set_profile_role', {
+        p_secret: ctx.secret,
+        p_user_id: toSupabaseUserUuid(input.targetUserId),
+        p_role: input.nextRole,
+      });
+      if (!error && data) {
+        const p = data as Record<string, unknown>;
+        return {
+          id: String(p.id),
+          username: String(p.username ?? 'warga'),
+          displayName: String(p.display_name ?? 'Warga Jabar'),
+          initials: String(p.initials ?? 'WJ'),
+          maskedEmail: 'Google OAuth (Supabase)',
+          role: (p.role as UserRole) ?? input.nextRole,
+          provider: p.provider === 'google' ? 'google' : 'website',
+          emailVerified: true,
+          regionHint: String(p.region_hint ?? 'Jawa Barat'),
+          createdAt: String(p.created_at ?? new Date().toISOString()),
+        };
+      }
+    }
+  }
+
+  throw new AuthStoreError('Pengguna tidak ditemukan.', 404);
 }
 
 export async function registerWebsiteUser(input: {
@@ -458,7 +519,7 @@ export async function registerWebsiteUser(input: {
         username,
         displayName,
         initials: buildInitials(displayName),
-        role: 'user',
+        role: isAdminBootstrapEmail(email) ? 'admin' : 'user',
         regionSlug,
         regionHint,
         provider: 'website',
@@ -532,6 +593,9 @@ export async function verifyWebsiteOtp(input: {
     }
 
     user.emailVerified = true;
+    if (isAdminBootstrapEmail(user.email)) {
+      user.role = 'admin';
+    }
     user.failedLoginAttempts = 0;
     user.lockedUntil = null;
     user.otpHash = null;
@@ -636,6 +700,9 @@ export async function loginWithWebsiteCredentials(input: {
     }
 
     user.updatedAt = new Date().toISOString();
+    if (isAdminBootstrapEmail(user.email)) {
+      user.role = 'admin';
+    }
     return {
       status: 'authenticated',
       user: toPublicAuthUser(user),
@@ -672,6 +739,9 @@ export async function loginWithGoogleSandbox(input: {
       existing.displayName = displayName;
       existing.initials = buildInitials(displayName);
       existing.emailVerified = true;
+      if (isAdminBootstrapEmail(existing.email)) {
+        existing.role = 'admin';
+      }
       existing.updatedAt = nowIso;
       return toPublicAuthUser(existing);
     }
@@ -693,7 +763,7 @@ export async function loginWithGoogleSandbox(input: {
       username: uniqueUsername,
       displayName,
       initials: buildInitials(displayName),
-      role: 'user',
+      role: isAdminBootstrapEmail(email) ? 'admin' : 'user',
       regionSlug,
       regionHint,
       provider: 'google',

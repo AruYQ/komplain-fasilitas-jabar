@@ -59,6 +59,14 @@ export async function deliverOtpChallenge(input: {
 
   if (!res.ok) {
     const errText = await res.text().catch(() => '');
+    // Free Resend testing sender (`onboarding@resend.dev`) only permits sending to the owner's email;
+    // degrade gracefully to on-screen sandbox OTP for other test recipients instead of failing signup.
+    if (res.status === 403 && fromAddress.toLowerCase().includes('@resend.dev')) {
+      return {
+        delivery: 'sandbox',
+        devOtpCode: input.code,
+      };
+    }
     throw new Error(`Gagal mengirim email OTP (${res.status}): ${errText.slice(0, 120)}`);
   }
 

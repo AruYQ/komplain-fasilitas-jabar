@@ -1,4 +1,6 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { isAdminBootstrapEmail } from '@/lib/security/admin-bootstrap';
+import { deliverOtpChallenge } from '@/lib/security/otp-mailer';
 import { getSupabaseBridgeSecret, hasSupabaseServerWriteAccess } from '@/lib/supabase/config';
 import {
   isUuid,
@@ -64,5 +66,33 @@ describe('Supabase UUID & shared domain helpers', () => {
     expect(emptySummary.averageScore).toBeNull();
     expect(emptySummary.totalRatings).toBe(0);
     expect(emptySummary.isSmallSample).toBe(false);
+  });
+
+  it('matches bootstrap admin emails case-insensitively and degrades gracefully on Resend sandbox 403', async () => {
+    const prevAdmin = process.env.ADMIN_BOOTSTRAP_EMAILS;
+    const prevResend = process.env.RESEND_API_KEY;
+    const prevFrom = process.env.OTP_FROM_EMAIL;
+    process.env.ADMIN_BOOTSTRAP_EMAILS = 'verayq4@gmail.com, mod@jabar.id';
+    expect(isAdminBootstrapEmail('VerayQ4@gmail.com')).toBe(true);
+    expect(isAdminBootstrapEmail('warga@gmail.com')).toBe(false);
+
+    process.env.RESEND_API_KEY = 're_test_key';
+    delete process.env.OTP_FROM_EMAIL;
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(new Response('You can only send testing emails', { status: 403 }));
+
+    const result = await deliverOtpChallenge({
+      email: 'judge@example.com',
+      code: '123456',
+      purpose: 'register',
+    });
+    expect(result.delivery).toBe('sandbox');
+    expect(result.devOtpCode).toBe('123456');
+
+    fetchSpy.mockRestore();
+    process.env.ADMIN_BOOTSTRAP_EMAILS = prevAdmin;
+    process.env.RESEND_API_KEY = prevResend;
+    process.env.OTP_FROM_EMAIL = prevFrom;
   });
 });

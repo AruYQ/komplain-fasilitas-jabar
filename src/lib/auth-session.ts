@@ -1,7 +1,9 @@
 import { cookies } from 'next/headers';
 import { getWebsiteUserById } from './auth-users-store';
 import { DUMMY_AUTH_COOKIE_NAME, findDummyPersonaById } from './dummy-personas-utils';
+import { isAdminBootstrapEmail } from './security/admin-bootstrap';
 import { AUTH_SESSION_COOKIE_NAME, verifySessionToken } from './security/auth-crypto';
+import { getSupabaseWriteContext } from './supabase/bridge';
 import { isSupabaseConfigured } from './supabase/config';
 import { createSupabaseServerClient } from './supabase/server';
 import type { UserRole } from './supabase/types';
@@ -42,11 +44,24 @@ export async function getServerSession(): Promise<ActiveSession | null> {
           .eq('id', user.id)
           .maybeSingle();
 
+        let role = (profile?.role as UserRole | undefined) ?? 'user';
+        if (role !== 'admin' && isAdminBootstrapEmail(user.email)) {
+          const ctx = getSupabaseWriteContext();
+          if (ctx) {
+            await ctx.client.rpc('kfj_admin_set_profile_role', {
+              p_secret: ctx.secret,
+              p_user_id: user.id,
+              p_role: 'admin',
+            });
+          }
+          role = 'admin';
+        }
+
         return {
           userId: user.id,
           username: profile?.username ?? user.email ?? 'warga',
           displayName: profile?.display_name ?? 'Warga Jabar',
-          role: (profile?.role as UserRole | undefined) ?? 'user',
+          role,
           mode: 'supabase',
         };
       }

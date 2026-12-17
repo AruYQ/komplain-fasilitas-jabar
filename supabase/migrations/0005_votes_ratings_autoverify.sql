@@ -148,3 +148,62 @@ CREATE TABLE IF NOT EXISTS private.website_accounts (
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
+
+CREATE OR REPLACE FUNCTION public.kfj_admin_set_profile_role(
+  p_secret text,
+  p_user_id uuid,
+  p_role text
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, private, extensions, pg_temp
+AS '
+DECLARE
+  v_role public.user_role;
+  v_row public.profiles%ROWTYPE;
+BEGIN
+  IF NOT private.is_bridge_authorized(p_secret) THEN
+    RAISE EXCEPTION ''Unauthorized'';
+  END IF;
+  IF p_role NOT IN (''user'', ''moderator'', ''admin'') THEN
+    RAISE EXCEPTION ''Role tujuan tidak valid.'';
+  END IF;
+  v_role := p_role::public.user_role;
+
+  UPDATE public.profiles
+  SET role = v_role
+  WHERE id = p_user_id
+  RETURNING * INTO v_row;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION ''Pengguna tidak ditemukan.'';
+  END IF;
+
+  UPDATE private.website_accounts
+  SET role = v_role, updated_at = now()
+  WHERE id = p_user_id;
+
+  RETURN to_jsonb(v_row);
+END;
+';
+
+CREATE OR REPLACE FUNCTION public.kfj_list_non_dummy_profiles(
+  p_secret text
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, private, extensions, pg_temp
+AS '
+BEGIN
+  IF NOT private.is_bridge_authorized(p_secret) THEN
+    RAISE EXCEPTION ''Unauthorized'';
+  END IF;
+  RETURN (
+    SELECT coalesce(jsonb_agg(to_jsonb(p) ORDER BY p.created_at DESC), ''[]''::jsonb)
+    FROM public.profiles p
+    WHERE coalesce(p.provider, ''website'') <> ''dummy''
+  );
+END;
+';

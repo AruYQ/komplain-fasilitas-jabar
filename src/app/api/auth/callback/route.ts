@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { isAdminBootstrapEmail } from '@/lib/security/admin-bootstrap';
 import { getSupabaseWriteContext } from '@/lib/supabase/bridge';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 
@@ -34,16 +35,24 @@ export async function GET(request: Request) {
               ? `${parts[0]?.charAt(0) ?? ''}${parts[1]?.charAt(0) ?? ''}`.toUpperCase()
               : metaName.slice(0, 2).toUpperCase();
 
+          const initialRole = isAdminBootstrapEmail(data.user.email) ? 'admin' : 'user';
           await ctx.client.rpc('kfj_ensure_profile', {
             p_secret: ctx.secret,
             p_id: data.user.id,
             p_username: username,
             p_display_name: metaName.slice(0, 80),
-            p_role: 'user',
+            p_role: initialRole,
             p_region_hint: 'Jawa Barat',
             p_initials: initials,
             p_provider: 'google',
           });
+          if (initialRole === 'admin') {
+            await ctx.client.rpc('kfj_admin_set_profile_role', {
+              p_secret: ctx.secret,
+              p_user_id: data.user.id,
+              p_role: 'admin',
+            });
+          }
         }
       }
     }
