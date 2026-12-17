@@ -19,7 +19,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
-      KFJ_DATA_DIR: ${{ runner.temp }}/komplain-jabar
       NEXT_TELEMETRY_DISABLED: '1'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -29,6 +28,8 @@ jobs:
         with:
           node-version: '22'
           cache: npm
+      - name: Isolate local data
+        run: echo "KFJ_DATA_DIR=$RUNNER_TEMP/komplain-jabar" >> "$GITHUB_ENV"
       - run: npm ci
       - name: Format
         run: |
