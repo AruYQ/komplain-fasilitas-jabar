@@ -8,9 +8,9 @@
 
 .standaloneTopBar {
   width: 100%;
-  max-width: 1060px;
+  max-width: 1080px;
   margin: 0 auto;
-  padding: 0.9rem 1.5rem 0.25rem;
+  padding: 0.65rem 1.5rem 0.1rem;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -22,7 +22,8 @@
   display: inline-flex;
   align-items: center;
   gap: 0.45rem;
-  padding: 0.42rem 0.78rem;
+  min-height: 40px;
+  padding: 0.42rem 0.85rem;
   border-radius: var(--radius-pill);
   border: 1px solid var(--border);
   background-color: var(--surface);
@@ -46,7 +47,7 @@
 }
 
 .miniControlBtn {
-  height: 32px;
+  height: 40px;
   padding: 0 0.72rem;
   border-radius: var(--radius-pill);
   border: 1px solid var(--border);
@@ -66,14 +67,14 @@
 
 .pageWrap {
   width: 100%;
-  max-width: 980px;
+  max-width: 1040px;
   flex: 1;
   margin: 0 auto;
-  padding: 0.85rem 1.5rem 2rem;
+  padding: 0.6rem 1.5rem 1rem;
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 0.85rem;
+  gap: 0.65rem;
 }
 
 .splitCard {
@@ -84,15 +85,30 @@
   box-shadow: var(--shadow-sm);
   overflow: hidden;
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
 }
 
 .mapCol {
-  position: relative;
+  grid-column: 1;
+  grid-row: 1;
   border-right: 1px solid var(--border);
   background-color: var(--surface-subtle);
-  min-height: 520px;
+  padding: 1.6rem 1.6rem 1.35rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.1rem;
+  min-width: 0;
+}
+
+.mapBand {
+  position: relative;
+  flex: 1;
+  min-height: 132px;
+  margin: 0;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
   overflow: hidden;
+  background-color: var(--surface);
 }
 
 .mapImage {
@@ -101,14 +117,28 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: center;
+  object-position: 50% 40%;
   display: block;
+}
+
+.mapCaption {
+  position: absolute;
+  left: 0.65rem;
+  bottom: 0.65rem;
+  padding: 0.28rem 0.65rem;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  background-color: var(--surface);
+  color: var(--text);
+  font-size: 0.73rem;
+  font-weight: 700;
+  box-shadow: var(--shadow-sm);
 }
 
 .showcaseTop {
   display: flex;
   flex-direction: column;
-  gap: 0.9rem;
+  gap: 0.8rem;
 }
 
 .showcaseBrand {
@@ -137,10 +167,11 @@
 
 .showcaseTitle {
   margin: 0.25rem 0 0;
-  font-size: 1.45rem;
+  font-size: 1.5rem;
   font-weight: 800;
   letter-spacing: -0.025em;
-  line-height: 1.25;
+  line-height: 1.22;
+  max-width: 22ch;
   color: var(--text);
 }
 
@@ -152,51 +183,46 @@
 }
 
 .featureList {
-  margin: 0.35rem 0 0;
+  margin: 0.3rem 0 0;
   padding: 0;
   list-style: none;
   display: flex;
   flex-direction: column;
-  gap: 0.65rem;
+  gap: 0.85rem;
 }
 
 .featureItem {
   display: flex;
   align-items: flex-start;
-  gap: 0.65rem;
-  padding: 0.65rem 0.75rem;
-  border-radius: var(--radius-md);
-  background-color: var(--surface);
-  border: 1px solid var(--border);
+  gap: 0.75rem;
 }
 
 .featureIcon {
-  width: 24px;
-  height: 24px;
+  width: 34px;
+  height: 34px;
   border-radius: 50%;
   background-color: var(--brand-soft);
+  border: 1px solid var(--border);
   color: var(--brand);
   display: grid;
   place-items: center;
-  font-size: 0.75rem;
-  font-weight: 800;
   flex-shrink: 0;
-  margin-top: 1px;
 }
 
-.featureItem strong {
+.featureText strong {
   display: block;
-  font-size: 0.82rem;
+  font-size: 0.88rem;
   font-weight: 700;
   color: var(--text);
+  line-height: 1.3;
 }
 
-.featureItem span {
+.featureText span {
   display: block;
-  font-size: 0.75rem;
+  font-size: 0.79rem;
   color: var(--secondary);
   line-height: 1.4;
-  margin-top: 0.1rem;
+  margin-top: 0.12rem;
 }
 
 .showcaseFoot {
@@ -207,17 +233,25 @@
 }
 
 .formCol {
-  padding: 1.75rem 1.85rem;
+  grid-column: 2;
+  grid-row: 1;
+  min-width: 0;
+  padding: 1.3rem 1.7rem;
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 0.9rem;
+  gap: 0.6rem;
 }
 
 .twoColFields {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 0.7rem;
+  gap: 0.65rem;
+}
+
+/* Email needs the wider share so all four domain chips fit on one row. */
+.emailRegionFields {
+  grid-template-columns: minmax(0, 1.42fr) minmax(0, 1fr);
 }
 
 .cardHeader {
@@ -225,7 +259,7 @@
   flex-direction: column;
   align-items: flex-start;
   text-align: left;
-  gap: 0.3rem;
+  gap: 0.2rem;
 }
 
 .mobileBrandMark {
@@ -235,7 +269,7 @@
 
 .title {
   margin: 0;
-  font-size: 1.3rem;
+  font-size: 1.28rem;
   font-weight: 800;
   letter-spacing: -0.025em;
   color: var(--text);
@@ -243,10 +277,9 @@
 
 .subtitle {
   margin: 0;
-  font-size: 0.85rem;
+  font-size: 0.84rem;
   color: var(--secondary);
-  line-height: 1.45;
-  max-width: 38ch;
+  line-height: 1.4;
 }
 
 .activeSessionBanner {
@@ -300,7 +333,7 @@
 }
 
 .modeTab {
-  height: 34px;
+  height: 38px;
   border-radius: var(--radius-pill);
   display: inline-flex;
   align-items: center;
@@ -354,13 +387,13 @@
 }
 
 .googleSandboxPanel {
-  padding: 0.9rem;
+  padding: 0.8rem;
   border-radius: var(--radius-md);
   background-color: var(--surface-hover);
   border: 1px solid var(--border-strong);
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: 0.6rem;
 }
 
 .sandboxHead {
@@ -418,13 +451,14 @@
 .form {
   display: flex;
   flex-direction: column;
-  gap: 0.85rem;
+  gap: 0.65rem;
 }
 
 .fieldGroup {
   display: flex;
   flex-direction: column;
-  gap: 0.32rem;
+  gap: 0.28rem;
+  min-width: 0;
 }
 
 .labelRow {
@@ -435,7 +469,8 @@
 }
 
 .label {
-  font-size: 0.82rem;
+  font-size: 0.81rem;
+  line-height: 1.25;
   font-weight: 700;
   color: var(--text);
 }
@@ -481,8 +516,9 @@
 
 .togglePwBtn {
   position: absolute;
-  right: 0.45rem;
-  height: 28px;
+  right: 0.35rem;
+  height: 34px;
+  min-width: 46px;
   padding: 0 0.5rem;
   border-radius: var(--radius-sm);
   font-size: 0.73rem;
@@ -495,24 +531,24 @@
   color: var(--text);
 }
 
-/* Password Strength Meter */
+/* Password strength: thin bars + inline criteria, no boxed panel */
 .strengthBox {
   display: flex;
   flex-direction: column;
-  gap: 0.45rem;
-  padding: 0.65rem 0.75rem;
-  border-radius: var(--radius-sm);
-  background-color: var(--surface-hover);
-  border: 1px solid var(--border);
+  gap: 0.32rem;
+  padding-top: 0.18rem;
 }
 
-.strengthHeader {
+.strengthRow {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: 0.7rem;
+}
+
+.strengthLabel {
   font-size: 0.75rem;
   font-weight: 700;
-  color: var(--secondary);
+  white-space: nowrap;
 }
 
 .strengthLabelStrong {
@@ -528,13 +564,14 @@
 }
 
 .strengthBars {
+  flex: 1;
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 0.32rem;
+  gap: 0.3rem;
 }
 
 .strengthBar {
-  height: 5px;
+  height: 4px;
   border-radius: var(--radius-pill);
   background-color: var(--border-strong);
   transition: background-color 150ms var(--ease-out);
@@ -556,9 +593,9 @@
   list-style: none;
   margin: 0;
   padding: 0;
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0.25rem 0.55rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 0.85rem;
 }
 
 .criterionItem {
@@ -588,18 +625,18 @@
 
 .checkboxRow {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
+  min-height: 40px;
   gap: 0.55rem;
   font-size: 0.8rem;
-  line-height: 1.45;
+  line-height: 1.4;
   color: var(--secondary);
   cursor: pointer;
 }
 
 .checkboxInput {
-  width: 16px;
-  height: 16px;
-  margin-top: 2px;
+  width: 18px;
+  height: 18px;
   accent-color: var(--brand);
   flex-shrink: 0;
   cursor: pointer;
@@ -629,7 +666,8 @@
 
 .submitBtn {
   width: 100%;
-  height: 42px;
+  height: 44px;
+  flex-shrink: 0;
   border-radius: var(--radius-pill);
   background-color: var(--brand);
   color: var(--on-brand);
@@ -657,7 +695,7 @@
 .otpPanel {
   display: flex;
   flex-direction: column;
-  gap: 0.95rem;
+  gap: 0.8rem;
 }
 
 .otpHeaderRow {
@@ -974,10 +1012,10 @@
   background-color: var(--brand-hover);
 }
 
-@media (max-width: 860px) {
+@media (max-width: 1024px) {
   .pageWrap {
-    max-width: 520px;
-    padding: 0.75rem 1rem 2rem;
+    max-width: 560px;
+    padding: 0.6rem 1rem 1.5rem;
   }
 
   .splitCard {
@@ -989,7 +1027,8 @@
   }
 
   .formCol {
-    padding: 1.45rem 1.35rem;
+    grid-column: 1;
+    padding: 1.35rem 1.4rem;
   }
 
   .cardHeader {
@@ -1002,8 +1041,9 @@
   }
 }
 
-@media (max-width: 540px) {
-  .twoColFields {
+@media (max-width: 560px) {
+  .twoColFields,
+  .emailRegionFields {
     grid-template-columns: 1fr;
   }
 
@@ -1011,8 +1051,9 @@
     padding: 1.15rem 1rem;
   }
 
-  .strengthCriteria {
-    grid-template-columns: 1fr;
+  .emailPresetBtn {
+    flex: 1;
+    padding: 0 0.3rem;
   }
 
   .otpInputsRow {
@@ -1051,19 +1092,20 @@
 .emailDomainWrap {
   display: flex;
   align-items: stretch;
-  gap: 0.4rem;
+  gap: 0.35rem;
 }
-.emailLocalInput {
-  flex: 1 1 auto;
+.emailLocalInput,
+.emailDomainInput {
+  flex: 1 1 0;
   min-width: 0;
 }
 .emailLockedSuffix {
   display: inline-flex;
   align-items: center;
-  padding: 0 0.7rem;
+  padding: 0 0.6rem;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-strong);
-  background: var(--surface-muted, var(--surface));
+  background: var(--surface-subtle);
   color: var(--muted);
   font-size: 0.88rem;
   font-weight: 600;
@@ -1078,18 +1120,28 @@
 }
 .emailPresetRow {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem;
+  flex-wrap: nowrap;
+  gap: 0.3rem;
 }
 .emailPresetBtn {
-  padding: 0.28rem 0.65rem;
+  height: 40px;
+  padding: 0 0.5rem;
   border-radius: 999px;
   border: 1px solid var(--border-strong);
   background: var(--surface);
-  color: var(--muted);
-  font-size: 0.78rem;
+  color: var(--secondary);
+  font-size: 0.74rem;
   font-weight: 600;
+  white-space: nowrap;
   cursor: pointer;
+  transition:
+    background-color 140ms var(--ease-out),
+    border-color 140ms var(--ease-out),
+    color 140ms var(--ease-out);
+}
+.emailPresetBtn:hover {
+  border-color: var(--brand);
+  color: var(--text);
 }
 .emailPresetBtnActive {
   border-color: var(--brand);
@@ -1098,5 +1150,30 @@
 }
 .emailErrorHint {
   font-size: 0.73rem;
-  color: var(--danger, #b42318);
+  color: var(--accent);
+}
+
+/* Visible keyboard focus on every interactive control */
+.backHomeLink:focus-visible,
+.miniControlBtn:focus-visible,
+.modeTab:focus-visible,
+.googleBtn:focus-visible,
+.submitBtn:focus-visible,
+.emailPresetBtn:focus-visible,
+.togglePwBtn:focus-visible,
+.checkboxInput:focus-visible,
+.inlineLinkBtn:focus-visible,
+.legalFooterLinkBtn:focus-visible,
+.activeSessionLink:focus-visible,
+.activeSessionSignOut:focus-visible,
+.sandboxCloseBtn:focus-visible,
+.backLinkBtn:focus-visible,
+.resendBtn:focus-visible,
+.autoFillBtn:focus-visible,
+.legalModalTab:focus-visible,
+.legalModalCloseBtn:focus-visible,
+.legalModalSecondaryBtn:focus-visible,
+.legalModalAcceptBtn:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
 }
