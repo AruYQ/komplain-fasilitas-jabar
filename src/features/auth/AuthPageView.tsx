@@ -150,35 +150,36 @@ function EmailDomainField({
           aria-invalid={showError || undefined}
         />
         {parts.presetId === 'custom' ? (
-          <span className={styles.emailAtSign} aria-hidden="true">
-            @
-          </span>
+          <>
+            <span className={styles.emailAtSign} aria-hidden="true">
+              @
+            </span>
+            <input
+              id={`${id}-domain`}
+              type="text"
+              inputMode="url"
+              required
+              autoComplete="off"
+              className={`${styles.input} ${styles.emailDomainInput}`}
+              placeholder="binus.ac.id"
+              value={parts.domain}
+              onChange={(event) =>
+                emit({
+                  localPart: parts.localPart,
+                  domain:
+                    event.target.value.trim().toLowerCase().replace(/^@/, '').split('@')[0] ?? '',
+                  presetId: 'custom',
+                })
+              }
+              aria-label={isEn ? 'Organization email domain' : 'Domain email organisasi'}
+            />
+          </>
         ) : (
           <span className={styles.emailLockedSuffix} aria-hidden="true">
             @{parts.domain}
           </span>
         )}
       </div>
-      {parts.presetId === 'custom' ? (
-        <input
-          id={`${id}-domain`}
-          type="text"
-          inputMode="url"
-          required
-          autoComplete="off"
-          className={styles.input}
-          placeholder="binus.ac.id"
-          value={parts.domain}
-          onChange={(event) =>
-            emit({
-              localPart: parts.localPart,
-              domain: event.target.value.trim().toLowerCase().replace(/^@/, '').split('@')[0] ?? '',
-              presetId: 'custom',
-            })
-          }
-          aria-label={isEn ? 'Organization email domain' : 'Domain email organisasi'}
-        />
-      ) : null}
       <div
         className={styles.emailPresetRow}
         role="group"
@@ -204,8 +205,8 @@ function EmailDomainField({
         {showError
           ? validation?.error
           : isEn
-            ? 'Type the front part, or paste a full email to use its domain.'
-            : 'Ketik bagian depan, atau tempel email penuh untuk memakai domainnya.'}
+            ? 'Or paste a full email to use its domain.'
+            : 'Atau tempel email penuh untuk domain lain.'}
       </span>
     </div>
   );
@@ -741,11 +742,11 @@ export function AuthPageView({ initialMode }: AuthPageViewProps) {
       : 'Masukkan 6 digit kode verifikasi untuk keamanan akun Anda.'
     : isLogin
       ? isEn
-        ? 'Sign in to endorse reports, comment, and track West Java facility updates.'
-        : 'Masuk untuk menguatkan laporan, berdiskusi, dan memantau fasilitas Jawa Barat.'
+        ? 'Endorse reports, join the discussion, track facilities.'
+        : 'Kuatkan laporan, berdiskusi, pantau fasilitas publik.'
       : isEn
-        ? 'Join with a verified website account or Google to submit public facility reports.'
-        : 'Buat akun warga terverifikasi untuk melaporkan dan memantau fasilitas publik.';
+        ? 'Report and track West Java public facilities.'
+        : 'Laporkan dan pantau fasilitas publik Jawa Barat.';
 
   return (
     <div className={styles.standaloneViewport}>
@@ -790,26 +791,7 @@ export function AuthPageView({ initialMode }: AuthPageViewProps) {
 
       <main className={styles.pageWrap}>
         <section className={styles.splitCard} aria-labelledby="auth-page-title">
-          {/* Left clean West Java cartographic map column */}
-          <aside
-            className={styles.mapCol}
-            aria-label={isEn ? 'Map of West Java' : 'Peta Jawa Barat'}
-          >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src="/images/jabar-auth-map.webp"
-              alt={
-                isEn
-                  ? 'Topographic map of West Java province'
-                  : 'Peta topografi Provinsi Jawa Barat'
-              }
-              className={styles.mapImage}
-              loading="eager"
-              decoding="async"
-            />
-          </aside>
-
-          {/* Right symmetric auth form column */}
+          {/* Form first in DOM (keyboard/screen-reader order); showcase is placed left via grid. */}
           <div className={styles.formCol}>
             <header className={styles.cardHeader}>
               <span className={styles.mobileBrandMark}>
@@ -1126,7 +1108,7 @@ export function AuthPageView({ initialMode }: AuthPageViewProps) {
                       </div>
                     </div>
 
-                    <div className={styles.twoColFields}>
+                    <div className={`${styles.twoColFields} ${styles.emailRegionFields}`}>
                       <EmailDomainField
                         id="reg-email"
                         label={'Email'}
@@ -1189,38 +1171,36 @@ export function AuthPageView({ initialMode }: AuthPageViewProps) {
                       </div>
 
                       <div className={styles.strengthBox} aria-live="polite">
-                        <div className={styles.strengthHeader}>
-                          <span>{isEn ? 'Password strength' : 'Kekuatan kata sandi'}</span>
+                        <div className={styles.strengthRow}>
+                          <div className={styles.strengthBars} aria-hidden="true">
+                            {[1, 2, 3, 4].map((segment) => {
+                              const active = passwordChecks.score >= segment;
+                              const toneClass = !active
+                                ? ''
+                                : passwordChecks.score === 4
+                                  ? styles.strengthBarStrong
+                                  : passwordChecks.score >= 2
+                                    ? styles.strengthBarFair
+                                    : styles.strengthBarWeak;
+                              return (
+                                <span
+                                  key={segment}
+                                  className={`${styles.strengthBar} ${toneClass}`}
+                                />
+                              );
+                            })}
+                          </div>
                           <span
-                            className={
+                            className={`${styles.strengthLabel} ${
                               passwordChecks.score === 4
                                 ? styles.strengthLabelStrong
                                 : passwordChecks.score >= 2
                                   ? styles.strengthLabelMedium
                                   : styles.strengthLabelWeak
-                            }
+                            }`}
                           >
                             {strengthText}
                           </span>
-                        </div>
-
-                        <div className={styles.strengthBars} aria-hidden="true">
-                          {[1, 2, 3, 4].map((segment) => {
-                            const active = passwordChecks.score >= segment;
-                            const toneClass = !active
-                              ? ''
-                              : passwordChecks.score === 4
-                                ? styles.strengthBarStrong
-                                : passwordChecks.score >= 2
-                                  ? styles.strengthBarFair
-                                  : styles.strengthBarWeak;
-                            return (
-                              <span
-                                key={segment}
-                                className={`${styles.strengthBar} ${toneClass}`}
-                              />
-                            );
-                          })}
                         </div>
 
                         <ul className={styles.strengthCriteria}>
@@ -1238,7 +1218,7 @@ export function AuthPageView({ initialMode }: AuthPageViewProps) {
                             }`}
                           >
                             <span className={styles.criterionDot} aria-hidden="true" />
-                            <span>{isEn ? 'Uppercase (A-Z)' : 'Huruf besar (A-Z)'}</span>
+                            <span>{isEn ? 'Uppercase' : 'Huruf besar'}</span>
                           </li>
                           <li
                             className={`${styles.criterionItem} ${
@@ -1246,7 +1226,7 @@ export function AuthPageView({ initialMode }: AuthPageViewProps) {
                             }`}
                           >
                             <span className={styles.criterionDot} aria-hidden="true" />
-                            <span>{isEn ? 'Lowercase (a-z)' : 'Huruf kecil (a-z)'}</span>
+                            <span>{isEn ? 'Lowercase' : 'Huruf kecil'}</span>
                           </li>
                           <li
                             className={`${styles.criterionItem} ${
@@ -1254,7 +1234,7 @@ export function AuthPageView({ initialMode }: AuthPageViewProps) {
                             }`}
                           >
                             <span className={styles.criterionDot} aria-hidden="true" />
-                            <span>{isEn ? 'Number (0-9)' : 'Angka (0-9)'}</span>
+                            <span>{isEn ? 'Number' : 'Angka'}</span>
                           </li>
                         </ul>
                       </div>
@@ -1425,6 +1405,128 @@ export function AuthPageView({ initialMode }: AuthPageViewProps) {
               </form>
             )}
           </div>
+
+          {/* Brand showcase: how it works, with the West Java map as a supporting band. */}
+          <aside className={styles.mapCol}>
+            <div className={styles.showcaseTop}>
+              <div className={styles.showcaseBrand}>
+                <BrandLogo size={36} />
+                <span className={styles.showcaseBrandText}>
+                  <span className={styles.showcaseAppName}>Komplain Jabar</span>
+                  <span className={styles.showcaseScope}>
+                    {isEn ? 'West Java public facilities' : 'Fasilitas publik Jawa Barat'}
+                  </span>
+                </span>
+              </div>
+              <h2 className={styles.showcaseTitle}>
+                {isEn
+                  ? 'Broken facility? Report it, track it until fixed.'
+                  : 'Fasilitas rusak? Laporkan, pantau sampai beres.'}
+              </h2>
+              <ol className={styles.featureList}>
+                <li className={styles.featureItem}>
+                  <span className={styles.featureIcon} aria-hidden="true">
+                    <svg
+                      viewBox="0 0 24 24"
+                      width="17"
+                      height="17"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
+                      <path d="M12 21s-7-5.5-7-11a7 7 0 1 1 14 0c0 5.5-7 11-7 11Z" />
+                      <circle cx="12" cy="10" r="2.6" />
+                    </svg>
+                  </span>
+                  <span className={styles.featureText}>
+                    <strong>
+                      {isEn ? 'Report a facility problem' : 'Laporkan masalah fasilitas'}
+                    </strong>
+                    <span>
+                      {isEn
+                        ? 'Add a photo so the damage is clear.'
+                        : 'Sertakan foto agar kerusakan terlihat jelas.'}
+                    </span>
+                  </span>
+                </li>
+                <li className={styles.featureItem}>
+                  <span className={styles.featureIcon} aria-hidden="true">
+                    <svg
+                      viewBox="0 0 24 24"
+                      width="17"
+                      height="17"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
+                      <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+                      <circle cx="9" cy="7" r="4" />
+                      <path d="M22 21v-2a4 4 0 0 0-3-3.9" />
+                      <path d="M16 3.1a4 4 0 0 1 0 7.8" />
+                    </svg>
+                  </span>
+                  <span className={styles.featureText}>
+                    <strong>
+                      {isEn ? 'Neighbors endorse & discuss' : 'Warga lain menguatkan & berdiskusi'}
+                    </strong>
+                    <span>
+                      {isEn
+                        ? 'Support from residents sets the priority.'
+                        : 'Dukungan warga menentukan prioritasnya.'}
+                    </span>
+                  </span>
+                </li>
+                <li className={styles.featureItem}>
+                  <span className={styles.featureIcon} aria-hidden="true">
+                    <svg
+                      viewBox="0 0 24 24"
+                      width="17"
+                      height="17"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
+                      <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+                      <path d="M10.3 21a2 2 0 0 0 3.4 0" />
+                    </svg>
+                  </span>
+                  <span className={styles.featureText}>
+                    <strong>
+                      {isEn ? 'Track status & get notified' : 'Pantau status + notifikasi wilayah'}
+                    </strong>
+                    <span>
+                      {isEn
+                        ? 'Follow a regency/city and hear about updates.'
+                        : 'Ikuti kabupaten/kota, terima kabar perkembangannya.'}
+                    </span>
+                  </span>
+                </li>
+              </ol>
+            </div>
+            <figure className={styles.mapBand}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/images/jabar-auth-map.webp"
+                alt={
+                  isEn
+                    ? 'Topographic map of West Java province'
+                    : 'Peta topografi Provinsi Jawa Barat'
+                }
+                className={styles.mapImage}
+                loading="eager"
+                decoding="async"
+              />
+              <figcaption className={styles.mapCaption}>
+                {isEn ? '27 regencies & cities of West Java' : '27 kabupaten/kota Jawa Barat'}
+              </figcaption>
+            </figure>
+          </aside>
         </section>
 
         <footer className={styles.legalFooter}>
