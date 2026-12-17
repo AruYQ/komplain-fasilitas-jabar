@@ -256,7 +256,8 @@ export interface PublicUserProfile {
   comments: PublicProfileCommentItem[];
 }
 
-export type NotificationType = 'report_upvote' | 'report_comment' | 'comment_reply';
+export type NotificationType =
+  'report_upvote' | 'report_comment' | 'comment_reply' | 'region_new_report';
 
 export interface NotificationItem {
   id: string;
@@ -268,6 +269,8 @@ export interface NotificationItem {
   reportTitle: string;
   commentId: string | null;
   messagePreview: string | null;
+  regionSlug?: string | null;
+  regionDisplayName?: string | null;
   isRead: boolean;
   readAt: string | null;
   createdAt: string;

@@ -19,6 +19,7 @@ tidak mengarang jawabannya.
 | 2026-12-15 | Stack final: Next.js (App Router) + TypeScript strict + CSS Custom Properties (`design/tokens.css`) + Supabase + Vercel | Dikonfirmasi pemilik pada Fase 0; SSR untuk halaman publik/statistik, gratis untuk mulai, satu codebase |
 | 2026-12-15 | Pengembangan di Antigravity, repo ini sumber arahnya | Pilihan pemilik |
 | 2026-12-15 | Repo private selama pengembangan | Belum rilis; kolaborator ditambah manual |
+| 2026-12-17 | Notifikasi laporan baru di wilayah yang diikuti cukup di dalam web (in-app), tanpa email/push | Arahan pemilik menanggapi umpan balik Rafa; wilayah diikuti = pin wilayah yang kini tersimpan di server |
 
 ## Keputusan kerja (boleh diusulkan berubah, catat bila berubah)
 
