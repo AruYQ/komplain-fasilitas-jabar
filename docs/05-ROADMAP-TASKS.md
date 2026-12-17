@@ -49,7 +49,8 @@ benar di kedua tema, desktop dan mobile."
 - [x] Keadaan kosong/loading skeleton/error boundary/offline banner di semua halaman
 - [x] Perapian kartu di feed/profil, menu akun, dan ringkasan statistik sesuai umpan balik Rafa (render desktop dan mobile, Light/Dark, ID/EN)
 - [x] Edit judul dan deskripsi laporan berstatus Baru oleh pemilik, dengan pemeriksaan versi dan paritas aturan store lokal/Supabase (uji browser lokal dan PostgreSQL dengan fixture)
-- [ ] Terapkan migrasi `0009_edit_report_content.sql` dan verifikasi edit pada Supabase produksi
+- [x] Halaman notifikasi penuh serta perapian jarak tombol dan tab profil (verifikasi Chrome desktop dan mobile, Light/Dark, ID/EN)
+- [x] Terapkan migrasi `0009_edit_report_content.sql` melalui SQL Editor Supabase produksi (17 Desember 2026). Uji perubahan versi dan penolakan suntingan usang dalam transaksi yang di-rollback.
 
 ## Fase 4 — Peta tile 3D
 

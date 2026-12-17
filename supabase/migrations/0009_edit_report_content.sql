@@ -46,7 +46,9 @@ BEGIN
   END IF;
 
   UPDATE public.reports
-  SET title = p_title, body = p_body
+  SET title = p_title,
+      body = p_body,
+      updated_at = greatest(clock_timestamp(), v_report.updated_at + interval ''1 microsecond'')
   WHERE id = v_report.id
   RETURNING * INTO v_report;
 

@@ -18,7 +18,7 @@ function getActorInitials(name: string): string {
   return (parts[0] ?? 'WJ').slice(0, 2).toUpperCase();
 }
 
-export function NotificationBell() {
+export function NotificationBell({ fullPage = false }: { fullPage?: boolean }) {
   const user = useDummyUser();
   const { locale } = useI18n();
   const isEn = locale === 'en';
@@ -26,6 +26,8 @@ export function NotificationBell() {
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [markingAll, setMarkingAll] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const markingAllRef = useRef(false);
   const [fetched, setFetched] = useState<{
     ownerId: string;
     unreadCount: number;
@@ -44,25 +46,26 @@ export function NotificationBell() {
       const targetUserId = user.id;
       if (!quiet) setLoading(true);
       try {
-        const res = await fetch('/api/notifications?limit=25', {
+        const res = await fetch(`/api/notifications?limit=${fullPage ? 50 : 25}`, {
           method: 'GET',
           credentials: 'same-origin',
           cache: 'no-store',
         });
-        if (!res.ok) return;
+        if (!res.ok) throw new Error('Failed to load notifications');
         const payload = (await res.json()) as NotificationsPayload;
+        setLoadFailed(false);
         setFetched({
           ownerId: targetUserId,
           unreadCount: Number(payload.unreadCount ?? 0),
           items: Array.isArray(payload.items) ? payload.items : [],
         });
       } catch {
-        // Non-blocking background poll
+        if (fullPage || !quiet) setLoadFailed(true);
       } finally {
         if (!quiet) setLoading(false);
       }
     },
-    [user],
+    [fullPage, user],
   );
 
   useEffect(() => {
@@ -121,9 +124,7 @@ export function NotificationBell() {
     };
   }, [open]);
 
-  if (!user) {
-    return null;
-  }
+  if (!user && !fullPage) return null;
 
   const handleToggle = () => {
     const next = !open;
@@ -148,18 +149,20 @@ export function NotificationBell() {
     );
 
     try {
-      await fetch('/api/notifications', {
+      const res = await fetch('/api/notifications', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id: item.id }),
       });
+      if (res.ok) window.dispatchEvent(new Event(REFRESH_EVENT));
     } catch {
       // Non-blocking read receipt
     }
   };
 
   const handleMarkAllRead = async () => {
-    if (markingAll || data.unreadCount === 0 || !fetched) return;
+    if (markingAllRef.current || data.unreadCount === 0 || !fetched) return;
+    markingAllRef.current = true;
     setMarkingAll(true);
     const prevSnapshot = fetched;
 
@@ -177,10 +180,13 @@ export function NotificationBell() {
       });
       if (!res.ok) {
         setFetched(prevSnapshot);
+      } else if (fullPage) {
+        window.dispatchEvent(new Event(REFRESH_EVENT));
       }
     } catch {
       setFetched(prevSnapshot);
     } finally {
+      markingAllRef.current = false;
       setMarkingAll(false);
     }
   };
@@ -195,56 +201,70 @@ export function NotificationBell() {
     return isEn ? 'commented on your report' : 'mengomentari laporanmu';
   };
 
+  const title = isEn ? 'Notifications' : 'Notifikasi';
   const badgeText = data.unreadCount > 9 ? '9+' : String(data.unreadCount);
 
   return (
-    <div className={styles.anchor} ref={containerRef}>
-      <button
-        type="button"
-        className={`${styles.bellBtn} ${open ? styles.bellBtnActive : ''}`}
-        onClick={handleToggle}
-        aria-expanded={open}
-        aria-haspopup="dialog"
-        aria-label={
-          data.unreadCount > 0
-            ? isEn
-              ? `Notifications (${data.unreadCount} unread)`
-              : `Notifikasi (${data.unreadCount} belum dibaca)`
-            : isEn
-              ? 'Notifications'
-              : 'Notifikasi'
-        }
-      >
-        <svg
-          viewBox="0 0 24 24"
-          width="19"
-          height="19"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
+    <div className={fullPage ? styles.page : styles.anchor} ref={containerRef}>
+      {!fullPage ? (
+        <button
+          type="button"
+          className={`${styles.bellBtn} ${open ? styles.bellBtnActive : ''}`}
+          onClick={handleToggle}
+          aria-expanded={open}
+          aria-haspopup="dialog"
+          aria-label={
+            data.unreadCount > 0
+              ? isEn
+                ? `Notifications (${data.unreadCount} unread)`
+                : `Notifikasi (${data.unreadCount} belum dibaca)`
+              : isEn
+                ? 'Notifications'
+                : 'Notifikasi'
+          }
         >
-          <path d="M6.5 9.5a5.5 5.5 0 0 1 11 0c0 4.5 2 6 2 6H4.5s2-1.5 2-6Z" />
-          <path d="M10 19a2 2 0 0 0 4 0" />
-        </svg>
-        {data.unreadCount > 0 ? (
-          <span className={`${styles.badge} mono`} aria-hidden="true">
-            {badgeText}
-          </span>
-        ) : null}
-      </button>
+          <svg
+            viewBox="0 0 24 24"
+            width="19"
+            height="19"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M6.5 9.5a5.5 5.5 0 0 1 11 0c0 4.5 2 6 2 6H4.5s2-1.5 2-6Z" />
+            <path d="M10 19a2 2 0 0 0 4 0" />
+          </svg>
+          {data.unreadCount > 0 ? (
+            <span className={`${styles.badge} mono`} aria-hidden="true">
+              {badgeText}
+            </span>
+          ) : null}
+        </button>
+      ) : null}
 
-      {open ? (
+      {open || fullPage ? (
         <div
-          className={styles.popover}
-          role="dialog"
-          aria-label={isEn ? 'Notifications' : 'Notifikasi'}
+          className={fullPage ? styles.pagePanel : styles.popover}
+          role={fullPage ? undefined : 'dialog'}
+          aria-label={fullPage ? undefined : title}
         >
           <div className={styles.header}>
             <div className={styles.titleCluster}>
-              <h2 className={styles.title}>{isEn ? 'Notifications' : 'Notifikasi'}</h2>
+              {fullPage ? (
+                <h1 className={styles.pageTitle}>{title}</h1>
+              ) : (
+                <Link
+                  href="/notifikasi"
+                  className={styles.titleLink}
+                  onClick={() => setOpen(false)}
+                >
+                  <h2 className={styles.title}>{title}</h2>
+                  <span aria-hidden="true">↗</span>
+                </Link>
+              )}
               {data.unreadCount > 0 ? (
                 <span className={`${styles.unreadPill} mono`}>{data.unreadCount}</span>
               ) : null}
@@ -262,9 +282,20 @@ export function NotificationBell() {
           </div>
 
           <div className={styles.body}>
-            {loading && data.items.length === 0 ? (
-              <div className={styles.emptyState}>
+            {(loading || (fullPage && !fetched && !loadFailed)) && data.items.length === 0 ? (
+              <div className={styles.emptyState} role="status">
                 <span>{isEn ? 'Loading notifications...' : 'Memuat notifikasi...'}</span>
+              </div>
+            ) : loadFailed && data.items.length === 0 ? (
+              <div className={styles.emptyState} role="alert">
+                <strong>{isEn ? 'Could not load notifications' : 'Gagal memuat notifikasi'}</strong>
+                <button
+                  type="button"
+                  className={styles.markAllBtn}
+                  onClick={() => void fetchNotifications(false)}
+                >
+                  {isEn ? 'Try again' : 'Coba lagi'}
+                </button>
               </div>
             ) : data.items.length === 0 ? (
               <div className={styles.emptyState}>
@@ -340,9 +371,15 @@ export function NotificationBell() {
           </div>
 
           <div className={styles.footer}>
-            <span>
-              {isEn ? 'Anti-spam active · Max 50 stored' : 'Anti-spam aktif · Maks. 50 tersimpan'}
-            </span>
+            {fullPage ? (
+              <span>
+                {isEn ? 'Up to 50 notifications are kept' : 'Maksimal 50 notifikasi tersimpan'}
+              </span>
+            ) : (
+              <Link href="/notifikasi" className={styles.markAllBtn} onClick={() => setOpen(false)}>
+                {isEn ? 'View all notifications' : 'Lihat semua notifikasi'}
+              </Link>
+            )}
           </div>
         </div>
       ) : null}
