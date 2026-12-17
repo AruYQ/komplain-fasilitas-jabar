@@ -323,9 +323,12 @@ export function FeedView({
 
       <div className={styles.chrome}>
         {/* Single Crisp Control Row: Sort Tabs + Unified Filter Dropdown + View Density */}
-        <div className={styles.sortStrip} aria-label="Urutkan dan saring laporan">
+        <div
+          className={styles.sortStrip}
+          aria-label={isEn ? 'Sort and filter reports' : 'Urutkan dan saring laporan'}
+        >
           <div className={styles.sortLeft}>
-            <div className={styles.sortGroup} role="tablist" aria-label="Urutkan">
+            <div className={styles.sortGroup} role="tablist" aria-label={isEn ? 'Sort' : 'Urutkan'}>
               {sortOptions.map(([mode, label, ariaLabel]) => (
                 <button
                   key={mode}

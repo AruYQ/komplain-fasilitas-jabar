@@ -21,7 +21,11 @@ export function ToastViewport() {
             type="button"
             className={styles.closeBtn}
             onClick={() => dismissToast(toast.id)}
-            aria-label="Tutup notifikasi"
+            aria-label={
+              typeof document !== 'undefined' && /(?:^|; )kfj-lang=en(?:;|$)/.test(document.cookie)
+                ? 'Dismiss notification'
+                : 'Tutup notifikasi'
+            }
           >
             <svg
               viewBox="0 0 24 24"

@@ -76,6 +76,7 @@ export interface Dictionary {
     upvotedLabel: string;
     downvoteLabel: string;
     downvotedLabel: string;
+    ownDownvoteBlocked: string;
     commentsUnit: string;
     share: string;
     shareCopied: string;
@@ -150,6 +151,14 @@ export interface Dictionary {
     forbidden: string;
     limited: string;
     unavailable: string;
+    photos: string;
+    addPhoto: string;
+    photoHint: string;
+    photoResetNote: string;
+    uploadingPhoto: string;
+    uploadFailed: string;
+    maxPhotos: string;
+    photoPreview: string;
   };
   detail: {
     backToFeed: string;
@@ -381,6 +390,8 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
       upvotedLabel: 'Dikuatkan',
       downvoteLabel: 'Turunkan',
       downvotedLabel: 'Diturunkan',
+      ownDownvoteBlocked:
+        'Penulis tidak bisa menurunkan suara laporannya sendiri. Cabut dukungan lewat tombol naik, atau edit/hapus laporan.',
       commentsUnit: 'komentar',
       share: 'Bagikan',
       shareCopied: 'Tautan disalin.',
@@ -474,6 +485,16 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
       forbidden: 'Anda tidak dapat mengedit laporan ini.',
       limited: 'Terlalu banyak percobaan. Tunggu sebentar lalu coba lagi.',
       unavailable: 'Perubahan belum tersimpan. Coba lagi.',
+      photos: 'Foto laporan',
+      addPhoto: 'Tambah foto',
+      photoHint:
+        'Maks. 3 foto · JPG, PNG, WebP · EXIF/GPS dihapus otomatis, hindari wajah dan plat nomor.',
+      photoResetNote:
+        'Mengubah foto bersifat substantif: dukungan warga lain direset dan laporan terverifikasi kembali menunggu verifikasi.',
+      uploadingPhoto: 'Mengunggah foto…',
+      uploadFailed: 'Gagal mengunggah foto.',
+      maxPhotos: 'Maksimal 3 foto per laporan.',
+      photoPreview: 'Pratinjau foto',
     },
     detail: {
       backToFeed: 'Beranda',
@@ -730,6 +751,8 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
       upvotedLabel: 'Endorsed',
       downvoteLabel: 'Downvote',
       downvotedLabel: 'Downvoted',
+      ownDownvoteBlocked:
+        'Authors cannot downvote their own report. Withdraw support with the upvote button, or edit/delete the report.',
       commentsUnit: 'comments',
       share: 'Share',
       shareCopied: 'Link copied.',
@@ -823,6 +846,16 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
       forbidden: 'You cannot edit this report.',
       limited: 'Too many attempts. Wait a moment and try again.',
       unavailable: 'Changes could not be saved. Try again.',
+      photos: 'Report photos',
+      addPhoto: 'Add photo',
+      photoHint:
+        'Max 3 photos · JPG, PNG, WebP · EXIF/GPS is stripped automatically; avoid faces and license plates.',
+      photoResetNote:
+        'Changing photos is substantive: other citizens’ support is reset and a verified report returns to awaiting verification.',
+      uploadingPhoto: 'Uploading photo…',
+      uploadFailed: 'Failed to upload photo.',
+      maxPhotos: 'Maximum 3 photos per report.',
+      photoPreview: 'Photo preview',
     },
     detail: {
       backToFeed: 'Home',

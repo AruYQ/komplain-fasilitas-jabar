@@ -87,7 +87,7 @@ export function ReportDetailView({
     user &&
     (user.id === ownerSessionId || user.id === report.authorId) &&
     !report.isSeed &&
-    report.status === 'baru';
+    (report.status === 'baru' || report.status === 'terverifikasi');
   const lockKind = isReportInteractionLocked({ status: report.status, isSeed: report.isSeed });
   const lockedReason = lockKind === 'seed' ? t.feed.lockedSeed : t.feed.lockedResolved;
   const [brokenAvatarSrcs, setBrokenAvatarSrcs] = useState<Set<string>>(new Set());
@@ -941,21 +941,9 @@ export function ReportDetailView({
               className={styles.authorBylineLink}
               data-author-id={report.authorId}
             >
-              {report.authorAvatarUrl && !brokenAvatarSrcs.has(report.authorAvatarUrl) ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={report.authorAvatarUrl}
-                  alt=""
-                  aria-hidden="true"
-                  className={styles.authorAvatarMiniImg}
-                  onError={() => markAvatarBroken(report.authorAvatarUrl ?? '')}
-                />
-              ) : (
-                <span className={styles.authorAvatarMini} aria-hidden="true">
-                  {initialsForName(report.authorDisplayName)}
-                </span>
-              )}
-              <span style={{ overflowWrap: 'anywhere' }}>{report.authorDisplayName}</span>
+              <span className="mono" style={{ overflowWrap: 'anywhere' }}>
+                u/{report.authorUsername}
+              </span>
             </Link>
             {report.districtName ? ` · Kec. ${report.districtName}` : ''}
             {report.locationLabel ? ` · ${report.locationLabel}` : ''}

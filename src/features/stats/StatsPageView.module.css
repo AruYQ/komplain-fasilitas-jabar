@@ -319,6 +319,7 @@
 }
 
 .kpiLabel {
+  overflow-wrap: anywhere;
   font-size: 0.72rem;
   font-weight: 600;
   color: var(--muted);
@@ -366,11 +367,12 @@
   display: inline-flex;
   align-items: baseline;
   gap: 0.15rem;
+  white-space: nowrap;
 }
 
 .kpiRatingScale {
   font-family: var(--font-main);
-  font-size: 0.78rem;
+  font-size: 0.85rem;
   font-weight: 600;
   color: var(--muted);
 }
