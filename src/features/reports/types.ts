@@ -90,6 +90,16 @@ export interface ReportFeedItem {
   viewerVote: VoteValue;
 }
 
+export interface UpdateReportContentInput {
+  reportId: string;
+  actorId: string;
+  expectedUpdatedAt: string;
+  title: string;
+  body: string;
+}
+
+export type ReportContent = Pick<ReportFeedItem, 'title' | 'body' | 'updatedAt'>;
+
 export interface RegionRatingSummary {
   regionSlug: string;
   averageScore: number | null;

@@ -10,7 +10,7 @@ import {
   RepositoryError,
   detectSensitiveOrSpamReason,
 } from './shared';
-import type { FeedQueryParams } from './types';
+import type { FeedQueryParams, UpdateReportContentInput } from './types';
 
 export {
   AUTO_VERIFY_PHOTO_VOTES,
@@ -55,6 +55,10 @@ export function getReportDetail(
 
 export function createReport(input: Parameters<typeof localStore.createReport>[0]) {
   return backend().createReport(input);
+}
+
+export function updateReportContent(input: UpdateReportContentInput) {
+  return backend().updateReportContent(input);
 }
 
 export function toggleVote(

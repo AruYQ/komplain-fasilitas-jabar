@@ -944,8 +944,9 @@ export function TopHeader({ onOpenAuth, onOpenMobileMenu }: TopHeaderProps) {
                       <div className={styles.userMeta}>
                         <span className={styles.userName}>{user.displayName}</span>
                         <span className={styles.userSubMeta}>
-                          <span className="mono">u/{user.username}</span>
-                          <span aria-hidden="true">·</span>
+                          <span className={styles.userHandle} title={`u/${user.username}`}>
+                            u/{user.username}
+                          </span>
                           <span className={styles.roleChip}>{roleLabel}</span>
                         </span>
                       </div>

@@ -91,6 +91,7 @@ export function ReportPostCard({
       ? report.primaryPhoto.thumbPath
       : report.primaryPhoto.storagePath
     : null;
+  const regionLinkRef = useRef<HTMLAnchorElement>(null);
   const imgRef = useRef<HTMLImageElement | null>(null);
   const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
   const imgLoaded = imgSrc !== null && loadedSrc === imgSrc;
@@ -104,7 +105,7 @@ export function ReportPostCard({
     }
   }, [imgSrc]);
 
-  const handleToggleJoin = (event: React.MouseEvent) => {
+  const handleJoin = (event: React.MouseEvent) => {
     event.preventDefault();
     event.stopPropagation();
     if (!user) {
@@ -118,6 +119,7 @@ export function ReportPostCard({
       return;
     }
     togglePinnedRegion(report.regionSlug);
+    if (document.activeElement === event.currentTarget) regionLinkRef.current?.focus();
   };
 
   const handleRecordRecent = () => {
@@ -133,7 +135,6 @@ export function ReportPostCard({
   };
 
   const isResolved = report.status === 'selesai';
-  const detailCtaLabel = locale === 'en' ? 'View details' : 'Lihat detail';
 
   return (
     <article className={styles.row} aria-labelledby={`post-title-${report.id}`}>
@@ -141,7 +142,11 @@ export function ReportPostCard({
         <header className={styles.metaRow}>
           {!hideRegionContext ? (
             <>
-              <Link href={`/daerah/${report.regionSlug}`} className={styles.regionLink}>
+              <Link
+                ref={regionLinkRef}
+                href={`/daerah/${report.regionSlug}`}
+                className={styles.regionLink}
+              >
                 <span className={`${styles.avatar} ${toneClass}`} aria-hidden="true">
                   {monogram}
                 </span>
@@ -185,15 +190,14 @@ export function ReportPostCard({
             <SeedBadge label={t.feed.seedBadge} className={styles.seedBadge} />
           ) : null}
 
-          {!hideRegionContext ? (
+          {!hideRegionContext && !isJoined ? (
             <button
               type="button"
-              className={`${styles.joinBtn} ${isJoined ? styles.joinBtnJoined : ''}`}
-              onClick={handleToggleJoin}
-              aria-pressed={isJoined}
-              aria-label={`${isJoined ? t.feed.joinedRegion : t.feed.joinRegion} ${report.regionDisplayName}`}
+              className={styles.joinBtn}
+              onClick={handleJoin}
+              aria-label={`${t.feed.joinRegion} ${report.regionDisplayName}`}
             >
-              {isJoined ? t.feed.joinedRegion : t.feed.joinRegion}
+              {t.feed.joinRegion}
             </button>
           ) : null}
         </header>
@@ -303,15 +307,6 @@ export function ReportPostCard({
             voteCount={report.voteCount}
             compact={isCompact}
           />
-
-          <Link
-            href={`/laporan/${report.id}`}
-            className={styles.viewDetailsLink}
-            onClick={handleRecordRecent}
-          >
-            <span>{detailCtaLabel}</span>
-            <span aria-hidden="true">→</span>
-          </Link>
         </div>
       </div>
     </article>

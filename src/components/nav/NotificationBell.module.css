@@ -243,3 +243,41 @@
     max-height: min(72vh, 440px);
   }
 }
+
+.titleLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--brand);
+}
+
+.titleLink:hover {
+  text-decoration: underline;
+}
+
+.page {
+  min-width: 0;
+}
+
+.pagePanel {
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  background-color: var(--surface);
+}
+
+.pagePanel .header {
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 1rem;
+}
+
+.pageTitle {
+  margin: 0;
+  font-size: 1.35rem;
+}
+
+.pagePanel .itemLink {
+  min-height: 3.75rem;
+  border-bottom: 1px solid var(--border);
+}

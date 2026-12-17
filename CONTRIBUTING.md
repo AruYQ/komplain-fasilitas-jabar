@@ -4,11 +4,12 @@
 
 - Branch utama: `main` (selalu dalam keadaan bisa dijalankan).
 - Kerja di branch fitur: `feat/<singkat>`, `fix/<singkat>`, `docs/<singkat>`.
-- Satu pull request per tugas/fase kecil; minta review pasangan sebelum merge.
+- Satu pull request per tugas atau fase kecil. Jika pemilik meminta deploy,
+  agent menjalankan rilis sesuai `docs/11-RELEASE-WORKFLOW.md`. Tugas lain
+  tetap melalui review pasangan sebelum merge.
 - Commit message Bahasa Inggris, format singkat:
   `feat: add report creation form`, `fix: navbar notch centering`.
-- Agent (Antigravity dll.) mengikuti `AGENTS.md`; hasil kerja agent tetap
-  direview manusia sebelum merge.
+- Agent mengikuti `AGENTS.md` dan mencatat hasil verifikasi di pull request.
 
 ## Sebelum merge
 

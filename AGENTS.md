@@ -38,6 +38,11 @@ repo ini (Antigravity, dll.). Baca dokumen ini **sebelum** menulis kode.
   telepon, atau data pribadi di UI publik. Foto laporan: ingatkan pengguna
   soal wajah/plat nomor; jangan simpan metadata lokasi EXIF foto.
 
+- **Rilis atas permintaan pemilik.** Ikuti `docs/11-RELEASE-WORKFLOW.md`
+  untuk pemeriksaan GitHub, preview Vercel, migrasi Supabase dan deploy
+  produksi. Otorisasi deploy dari pemilik berlaku untuk perubahan yang
+  diminta pada sesi tersebut.
+
 ## Aturan desain terkunci (ringkasan)
 
 Detail lengkap di `docs/02-DESIGN-SYSTEM.md` (diperbarui `2026-12-16` atas keputusan pemilik di `docs/07`):

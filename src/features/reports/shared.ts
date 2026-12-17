@@ -1,4 +1,5 @@
 import { FACILITY_CATEGORIES, WEST_JAVA_REGIONS, type CategorySlug } from '@/lib/constants';
+import { sanitizePlainText } from '@/lib/security/input-sanitizer';
 import { getCategoryBySlug, getRegionBySlug } from '@/lib/format';
 import type {
   CategoryStatsItem,
@@ -44,6 +45,19 @@ export function detectSensitiveOrSpamReason(title: string, body: string): string
     return 'Sistem otomatis: terdeteksi >= 3 tautan eksternal (potensi spam).';
   }
   return null;
+}
+
+export function validateReportContentEdit(input: { title: string; body: string }) {
+  const title = sanitizePlainText(input.title);
+  const body = sanitizePlainText(input.body);
+  if (title.length < 8 || title.length > 160 || body.length < 15 || body.length > 4000) {
+    throw new RepositoryError('Judul harus 8–160 karakter dan deskripsi 15–4000 karakter.', 400);
+  }
+  const reason = detectSensitiveOrSpamReason(title, body);
+  if (reason) {
+    throw new RepositoryError(reason, 422);
+  }
+  return { title, body };
 }
 
 export function computeMedian(values: number[]): number | null {
