@@ -31,8 +31,9 @@ export async function GET() {
       username: session.username,
       displayName: session.displayName,
       initials: buildInitials(session.displayName),
+      avatarUrl: session.avatarUrl ?? null,
       role: session.role,
-      regionHint: 'Jawa Barat',
+      regionHint: session.regionHint ?? 'Jawa Barat',
       provider: session.mode,
     },
   });

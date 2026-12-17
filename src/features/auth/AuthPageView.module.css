@@ -3,9 +3,7 @@
   width: 100%;
   display: flex;
   flex-direction: column;
-  background:
-    radial-gradient(circle at 20% 0%, var(--brand-soft) 0%, transparent 42%),
-    radial-gradient(circle at 85% 15%, var(--accent-soft) 0%, transparent 38%), var(--bg);
+  background-color: var(--bg);
 }
 
 .standaloneTopBar {
@@ -83,22 +81,28 @@
   background-color: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-md);
+  box-shadow: var(--shadow-sm);
   overflow: hidden;
   display: grid;
-  grid-template-columns: 0.9fr 1.1fr;
+  grid-template-columns: 1fr 1fr;
 }
 
-.showcaseCol {
-  background:
-    linear-gradient(155deg, var(--brand-soft) 0%, transparent 62%),
-    linear-gradient(335deg, var(--accent-soft) 0%, transparent 55%), var(--surface-subtle);
+.mapCol {
+  position: relative;
   border-right: 1px solid var(--border);
-  padding: 1.85rem 1.65rem;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 1.5rem;
+  background-color: var(--surface-subtle);
+  min-height: 520px;
+  overflow: hidden;
+}
+
+.mapImage {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  display: block;
 }
 
 .showcaseTop {
@@ -658,6 +662,7 @@
 
 .otpHeaderRow {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
@@ -979,7 +984,7 @@
     grid-template-columns: 1fr;
   }
 
-  .showcaseCol {
+  .mapCol {
     display: none;
   }
 
@@ -1010,9 +1015,23 @@
     grid-template-columns: 1fr;
   }
 
+  .otpInputsRow {
+    gap: 0.32rem;
+  }
+
   .otpBox {
     height: 44px;
-    font-size: 1.1rem;
+    font-size: 1.05rem;
+    padding: 0;
+  }
+
+  .otpResendRow {
+    flex-wrap: wrap;
+    font-size: 0.78rem;
+  }
+
+  .devOtpText {
+    min-width: 0;
   }
 }
 

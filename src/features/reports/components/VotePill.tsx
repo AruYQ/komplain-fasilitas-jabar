@@ -69,6 +69,9 @@ export function VotePill({ reportId, initialCount, initialVote, compact = false 
       };
       setVote(data.viewerVote);
       setCount(data.voteCount);
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new Event('kfj-notifications-refresh'));
+      }
       if (data.autoVerified) {
         pushToast(
           t.status.terverifikasi === 'Reviewed'

@@ -87,6 +87,7 @@ export function FeedView({
   const [regionMenuOpen, setRegionMenuOpen] = useState(false);
   const [regionSearch, setRegionSearch] = useState('');
   const regionMenuRef = useRef<HTMLDivElement>(null);
+  const trendingRailRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!regionMenuOpen) return;
@@ -228,9 +229,29 @@ export function FeedView({
               </svg>
               <span>{trendingHeadingLabel}</span>
             </h2>
+            <div className={styles.trendingNavBtns}>
+              <button
+                type="button"
+                className={styles.trendingNavBtn}
+                aria-label={locale === 'en' ? 'Scroll left' : 'Geser ke kiri'}
+                onClick={() =>
+                  trendingRailRef.current?.scrollBy({ left: -240, behavior: 'smooth' })
+                }
+              >
+                ‹
+              </button>
+              <button
+                type="button"
+                className={styles.trendingNavBtn}
+                aria-label={locale === 'en' ? 'Scroll right' : 'Geser ke kanan'}
+                onClick={() => trendingRailRef.current?.scrollBy({ left: 240, behavior: 'smooth' })}
+              >
+                ›
+              </button>
+            </div>
           </div>
 
-          <div className={styles.trendingRail}>
+          <div className={styles.trendingRail} ref={trendingRailRef}>
             {trendingItems.map((item) => {
               const photo = item.primaryPhoto;
               if (!photo) return null;

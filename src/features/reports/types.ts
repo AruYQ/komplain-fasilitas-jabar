@@ -227,6 +227,7 @@ export interface PublicUserProfile {
   username: string;
   displayName: string;
   initials: string;
+  avatarUrl: string | null;
   role: UserRole;
   regionHint: string;
   provider: 'website' | 'google' | 'dummy' | 'community';
@@ -240,4 +241,26 @@ export interface PublicUserProfile {
   };
   reports: ReportFeedItem[];
   comments: PublicProfileCommentItem[];
+}
+
+export type NotificationType = 'report_upvote' | 'report_comment' | 'comment_reply';
+
+export interface NotificationItem {
+  id: string;
+  type: NotificationType;
+  actorId: string;
+  actorName: string;
+  actorUsername: string;
+  reportId: string;
+  reportTitle: string;
+  commentId: string | null;
+  messagePreview: string | null;
+  isRead: boolean;
+  readAt: string | null;
+  createdAt: string;
+}
+
+export interface NotificationsPayload {
+  unreadCount: number;
+  items: NotificationItem[];
 }

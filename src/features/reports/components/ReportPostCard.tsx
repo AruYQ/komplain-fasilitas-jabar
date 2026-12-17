@@ -266,34 +266,10 @@ export function ReportPostCard({ report, density }: ReportPostCardProps) {
                 onError={() => setLoadedSrc(imgSrc)}
               />
 
-              {!isCompact && (isResolved || locationContext) ? (
-                <span
-                  className={`${styles.photoBadge} ${isResolved ? styles.photoBadgeResolved : ''}`}
-                >
-                  {isResolved ? (
-                    <>
-                      <span className={styles.photoBadgeDot} aria-hidden="true" />
-                      <span className={styles.photoBadgeText}>Before &amp; After</span>
-                    </>
-                  ) : (
-                    <>
-                      <svg
-                        viewBox="0 0 24 24"
-                        width="12"
-                        height="12"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2.2"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        aria-hidden="true"
-                      >
-                        <path d="M12 21s-6-5.3-6-10a6 6 0 1 1 12 0c0 4.7-6 10-6 10Z" />
-                        <circle cx="12" cy="11" r="2.2" />
-                      </svg>
-                      <span className={styles.photoBadgeText}>{locationContext}</span>
-                    </>
-                  )}
+              {!isCompact && isResolved ? (
+                <span className={`${styles.photoBadge} ${styles.photoBadgeResolved}`}>
+                  <span className={styles.photoBadgeDot} aria-hidden="true" />
+                  <span className={styles.photoBadgeText}>Before &amp; After</span>
                 </span>
               ) : null}
             </Link>

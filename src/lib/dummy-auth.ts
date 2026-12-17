@@ -11,6 +11,7 @@ export type AuthProviderKind = 'website' | 'google' | 'dummy';
 export interface ClientAuthUser extends DummyUser {
   provider?: AuthProviderKind;
   email?: string;
+  avatarUrl?: string | null;
 }
 
 const STORAGE_KEY = DUMMY_AUTH_COOKIE_NAME;
@@ -50,6 +51,10 @@ function sanitizeClientUser(input: unknown): ClientAuthUser | null {
       : undefined;
   const email =
     typeof record.email === 'string' && record.email.trim() ? record.email.trim() : undefined;
+  const avatarUrl =
+    typeof record.avatarUrl === 'string' && record.avatarUrl.trim()
+      ? record.avatarUrl.trim()
+      : null;
 
   return {
     id,
@@ -60,6 +65,7 @@ function sanitizeClientUser(input: unknown): ClientAuthUser | null {
     regionHint: regionHint || 'Jawa Barat',
     ...(provider ? { provider } : {}),
     ...(email ? { email } : {}),
+    ...(avatarUrl ? { avatarUrl } : {}),
   };
 }
 

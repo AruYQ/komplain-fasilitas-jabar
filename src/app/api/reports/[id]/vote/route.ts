@@ -1,16 +1,13 @@
 import { NextResponse } from 'next/server';
 import { RepositoryError, toggleVote } from '@/features/reports/repository';
 import { getServerSession } from '@/lib/auth-session';
-import { assertSameOriginRequest, checkIpRateLimit } from '@/lib/security/request-guard';
+import { assertSameOriginRequest, checkDistributedRateLimit } from '@/lib/security/request-guard';
 
 export const runtime = 'nodejs';
 
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
   const csrfError = assertSameOriginRequest(request);
   if (csrfError) return csrfError;
-
-  const rateError = checkIpRateLimit(request, 'vote', 60, 60 * 1000);
-  if (rateError) return rateError;
 
   const session = await getServerSession();
   if (!session) {
@@ -19,6 +16,9 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       { status: 401 },
     );
   }
+
+  const rateError = await checkDistributedRateLimit(request, 'vote', 60, 60 * 1000, session.userId);
+  if (rateError) return rateError;
 
   let direction: 1 | -1 = 1;
   try {
@@ -42,7 +42,10 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
 
   const { id } = await context.params;
   try {
-    const result = await toggleVote(id, session.userId, direction);
+    const result = await toggleVote(id, session.userId, direction, {
+      username: session.username,
+      displayName: session.displayName,
+    });
     return NextResponse.json(result);
   } catch (error) {
     if (error instanceof RepositoryError) {

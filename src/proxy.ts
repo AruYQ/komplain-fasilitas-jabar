@@ -9,17 +9,53 @@ import {
   verifySessionToken,
 } from '@/lib/security/auth-crypto';
 import { hasPermission } from '@/lib/security/rbac';
+import { checkIpRateLimit } from '@/lib/security/request-guard';
 import { getSupabasePublicConfig } from '@/lib/supabase/config';
 import type { UserRole } from '@/lib/supabase/types';
 
+const MAX_API_JSON_BYTES = 256 * 1024;
+const MAX_UPLOAD_BYTES = 6 * 1024 * 1024;
+
+function applySecurityHeaders(response: NextResponse): NextResponse {
+  response.headers.set('X-Content-Type-Options', 'nosniff');
+  response.headers.set('X-Frame-Options', 'DENY');
+  response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+  response.headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  response.headers.set('X-DNS-Prefetch-Control', 'off');
+  return response;
+}
+
 /**
  * Per-page & per-API security gate running before every route in Next.js 16:
- * 1. Refreshes Supabase SSR cookies when Supabase is configured.
- * 2. Verifies HMAC-SHA256 `kfj-auth-session` token signature + live user role on EVERY request.
- * 3. Strips tampered/expired auth cookies or blocked demo cookies automatically.
- * 4. Blocks unauthorized requests to `/api/admin/*` BEFORE route handlers execute.
+ * 1. Enforces L1 Edge/Proxy DDoS burst rate limit + payload size caps on `/api/*`.
+ * 2. Refreshes Supabase SSR cookies when Supabase is configured.
+ * 3. Verifies HMAC-SHA256 `kfj-auth-session` token signature + live user role on EVERY request.
+ * 4. Strips tampered/expired auth cookies or blocked demo cookies automatically.
+ * 5. Blocks unauthorized requests to `/api/admin/*` BEFORE route handlers execute.
  */
 export async function proxy(request: NextRequest) {
+  const pathname = request.nextUrl.pathname;
+
+  if (pathname.startsWith('/api')) {
+    const contentLength = Number(request.headers.get('content-length') ?? '0');
+    const maxBytes = pathname.startsWith('/api/upload') ? MAX_UPLOAD_BYTES : MAX_API_JSON_BYTES;
+    if (Number.isFinite(contentLength) && contentLength > maxBytes) {
+      return applySecurityHeaders(
+        NextResponse.json(
+          { error: 'Ukuran payload permintaan melebihi batas aman server.' },
+          { status: 413 },
+        ),
+      );
+    }
+
+    const burstLimit = pathname.startsWith('/api/auth')
+      ? checkIpRateLimit(request, 'proxy-auth-burst', 30, 60 * 1000)
+      : checkIpRateLimit(request, 'proxy-api-burst', 120, 60 * 1000);
+    if (burstLimit) {
+      return applySecurityHeaders(burstLimit);
+    }
+  }
+
   const requestHeaders = new Headers(request.headers);
   // Prevent external header spoofing from clients
   requestHeaders.delete('x-kfj-verified-role');
@@ -88,8 +124,6 @@ export async function proxy(request: NextRequest) {
     }
   }
 
-  const pathname = request.nextUrl.pathname;
-
   // Enforce strict per-endpoint RBAC at the proxy boundary for /api/admin/*
   if (pathname.startsWith('/api/admin')) {
     if (!activeUid || !activeRole) {
@@ -100,21 +134,23 @@ export async function proxy(request: NextRequest) {
       if (shouldClearAuthCookie) {
         unauth.cookies.set(AUTH_SESSION_COOKIE_NAME, '', buildSessionCookieOptions(0));
       }
-      return unauth;
+      return applySecurityHeaders(unauth);
     }
 
     const requiredPermission = pathname.startsWith('/api/admin/roles')
       ? 'admin:manage_roles'
       : 'mod:verify';
     if (!hasPermission(activeRole, requiredPermission)) {
-      return NextResponse.json(
-        {
-          error:
-            requiredPermission === 'admin:manage_roles'
-              ? 'Akses ditolak: hanya Admin Provinsi yang berhak mengelola role.'
-              : 'Akses ditolak: membutuhkan hak akses moderator atau admin.',
-        },
-        { status: 403 },
+      return applySecurityHeaders(
+        NextResponse.json(
+          {
+            error:
+              requiredPermission === 'admin:manage_roles'
+                ? 'Akses ditolak: hanya Admin Provinsi yang berhak mengelola role.'
+                : 'Akses ditolak: membutuhkan hak akses moderator atau admin.',
+          },
+          { status: 403 },
+        ),
       );
     }
   }
@@ -127,9 +163,9 @@ export async function proxy(request: NextRequest) {
     response.cookies.set(DUMMY_AUTH_COOKIE_NAME, '', buildSessionCookieOptions(0));
   }
 
-  return response;
+  return applySecurityHeaders(response);
 }
 
 export const config = {
-  matcher: ['/((?!_next/static|_next/image|icon\\.svg|examples/|favicon\\.ico).*)'],
+  matcher: ['/((?!_next/static|_next/image|icon\\.svg|examples/|images/|favicon\\.ico).*)'],
 };

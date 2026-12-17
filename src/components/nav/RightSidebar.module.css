@@ -6,8 +6,9 @@
 }
 
 .widget {
-  background-color: var(--surface-subtle);
-  border-radius: 16px;
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
   padding: 0.95rem 1.05rem;
   display: flex;
   flex-direction: column;

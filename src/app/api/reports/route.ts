@@ -3,7 +3,7 @@ import { RepositoryError, createReport, queryFeedReports } from '@/features/repo
 import type { FeedSortMode } from '@/features/reports/types';
 import { getServerSession } from '@/lib/auth-session';
 import type { ReportStatus } from '@/lib/constants';
-import { assertSameOriginRequest, checkIpRateLimit } from '@/lib/security/request-guard';
+import { assertSameOriginRequest, checkDistributedRateLimit } from '@/lib/security/request-guard';
 
 export const runtime = 'nodejs';
 
@@ -13,6 +13,9 @@ function parseSort(value: string | null): FeedSortMode {
 }
 
 export async function GET(request: Request) {
+  const rateError = await checkDistributedRateLimit(request, 'reports-read', 90, 60 * 1000);
+  if (rateError) return rateError;
+
   const { searchParams } = new URL(request.url);
   const session = await getServerSession();
 
@@ -47,9 +50,6 @@ export async function POST(request: Request) {
   const csrfError = assertSameOriginRequest(request);
   if (csrfError) return csrfError;
 
-  const rateError = checkIpRateLimit(request, 'create-report', 10, 15 * 60 * 1000);
-  if (rateError) return rateError;
-
   const session = await getServerSession();
   if (!session) {
     return NextResponse.json(
@@ -57,6 +57,15 @@ export async function POST(request: Request) {
       { status: 401 },
     );
   }
+
+  const rateError = await checkDistributedRateLimit(
+    request,
+    'create-report',
+    10,
+    15 * 60 * 1000,
+    session.userId,
+  );
+  if (rateError) return rateError;
 
   let body: Record<string, unknown>;
   try {

@@ -553,6 +553,15 @@
   color: var(--on-accent);
 }
 
+.avatarImg {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  object-fit: cover;
+  display: block;
+  border: 1px solid var(--border);
+}
+
 .guestTrigger {
   height: 36px;
   padding: 0 0.85rem;
@@ -608,6 +617,16 @@
   font-weight: 700;
   background-color: var(--accent);
   color: var(--on-accent);
+  flex-shrink: 0;
+}
+
+.avatarLgImg {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  object-fit: cover;
+  display: block;
+  border: 1px solid var(--border);
   flex-shrink: 0;
 }
 

@@ -37,6 +37,7 @@ export interface StoredWebsiteUser {
   username: string;
   displayName: string;
   initials: string;
+  avatarUrl?: string | null;
   role: UserRole;
   regionSlug: string;
   regionHint: string;
@@ -62,6 +63,7 @@ export interface PublicAuthUser {
   username: string;
   displayName: string;
   initials: string;
+  avatarUrl: string | null;
   role: UserRole;
   regionHint: string;
   provider: 'website' | 'google' | 'dummy';
@@ -103,6 +105,7 @@ export function toPublicAuthUser(user: StoredWebsiteUser): PublicAuthUser {
     username: user.username,
     displayName: user.displayName,
     initials: user.initials,
+    avatarUrl: user.avatarUrl ?? null,
     role: user.role,
     regionHint: user.regionHint,
     provider: user.provider,
@@ -123,6 +126,7 @@ function mapRowToStoredUser(row: Record<string, unknown>): StoredWebsiteUser {
     username: String(row.username),
     displayName: String(row.display_name),
     initials: String(row.initials ?? 'WJ'),
+    avatarUrl: (row.avatar_url as string | null | undefined) ?? null,
     role: (row.role as UserRole) ?? 'user',
     regionSlug: String(row.region_slug ?? 'kota-bandung'),
     regionHint: String(row.region_hint ?? 'Kota Bandung'),
@@ -432,6 +436,97 @@ export async function updateWebsiteUserRole(input: {
   }
 
   throw new AuthStoreError('Pengguna tidak ditemukan.', 404);
+}
+
+export async function updateWebsiteUserProfile(input: {
+  userId: string;
+  username: string;
+  role: UserRole;
+  mode: 'supabase' | 'website' | 'google' | 'dummy';
+  displayName: string;
+  regionSlug?: string;
+  avatarUrl?: string | null;
+  clearAvatar?: boolean;
+}): Promise<PublicAuthUser> {
+  if (input.mode === 'dummy') {
+    throw new AuthStoreError(
+      'Akun pratinjau demo tidak mendukung edit profil permanen. Masuk dengan akun warga atau Google terlebih dahulu.',
+      403,
+    );
+  }
+
+  const displayName = sanitizePlainText(input.displayName, 60);
+  if (displayName.length < 3 || displayName.length > 60) {
+    throw new AuthStoreError('Nama tampilan harus antara 3 hingga 60 karakter.', 400);
+  }
+  const initials = buildInitials(displayName);
+
+  const region = input.regionSlug ? getRegionBySlug(input.regionSlug) : null;
+  if (input.regionSlug && !region) {
+    throw new AuthStoreError('Wilayah kabupaten/kota tidak valid.', 400);
+  }
+
+  const nextAvatar = input.clearAvatar ? null : input.avatarUrl?.trim() || undefined;
+
+  const updatedLocal = await mutateUsersDb((db) => {
+    const mappedId = toSupabaseUserUuid(input.userId);
+    const target = db.users.find((u) => u.id === input.userId || u.id === mappedId);
+    if (!target) return null;
+
+    target.displayName = displayName;
+    target.initials = initials;
+    if (region) {
+      target.regionSlug = region.slug;
+      target.regionHint = region.displayName;
+    }
+    if (input.clearAvatar) {
+      target.avatarUrl = null;
+    } else if (nextAvatar !== undefined) {
+      target.avatarUrl = nextAvatar;
+    }
+    target.updatedAt = new Date().toISOString();
+    return toPublicAuthUser(target);
+  });
+
+  if (shouldUseSupabaseUsersBackend()) {
+    const ctx = getSupabaseWriteContext();
+    if (ctx) {
+      const { data, error } = await ctx.client.rpc('kfj_update_profile', {
+        p_secret: ctx.secret,
+        p_user_id: toSupabaseUserUuid(input.userId),
+        p_display_name: displayName,
+        p_initials: initials,
+        p_region_slug: region?.slug ?? null,
+        p_region_hint: region?.displayName ?? null,
+        p_avatar_url: nextAvatar ?? null,
+        p_clear_avatar: Boolean(input.clearAvatar),
+      });
+      if (error) {
+        throw new AuthStoreError(`Gagal memperbarui profil: ${error.message}`, 500);
+      }
+      if (updatedLocal) {
+        return updatedLocal;
+      }
+      const row = (data ?? {}) as Record<string, unknown>;
+      return {
+        id: input.userId,
+        email: '',
+        username: input.username,
+        displayName: String(row.displayName ?? displayName),
+        initials: String(row.initials ?? initials),
+        avatarUrl: (row.avatarUrl as string | null | undefined) ?? null,
+        role: input.role,
+        regionHint: String(row.regionHint ?? region?.displayName ?? 'Jawa Barat'),
+        provider: 'google',
+      };
+    }
+  }
+
+  if (updatedLocal) {
+    return updatedLocal;
+  }
+
+  throw new AuthStoreError('Profil akun tidak ditemukan.', 404);
 }
 
 export async function registerWebsiteUser(input: {

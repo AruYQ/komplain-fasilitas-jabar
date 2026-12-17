@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { RepositoryError, createContentFlag } from '@/features/reports/repository';
 import { getServerSession } from '@/lib/auth-session';
-import { assertSameOriginRequest, checkIpRateLimit } from '@/lib/security/request-guard';
+import { assertSameOriginRequest, checkDistributedRateLimit } from '@/lib/security/request-guard';
 import type { ContentReportTarget } from '@/lib/supabase/types';
 
 export const runtime = 'nodejs';
@@ -10,9 +10,6 @@ export async function POST(request: Request) {
   const csrfError = assertSameOriginRequest(request);
   if (csrfError) return csrfError;
 
-  const rateError = checkIpRateLimit(request, 'flags', 15, 15 * 60 * 1000);
-  if (rateError) return rateError;
-
   const session = await getServerSession();
   if (!session) {
     return NextResponse.json(
@@ -20,6 +17,15 @@ export async function POST(request: Request) {
       { status: 401 },
     );
   }
+
+  const rateError = await checkDistributedRateLimit(
+    request,
+    'flags',
+    15,
+    15 * 60 * 1000,
+    session.userId,
+  );
+  if (rateError) return rateError;
 
   let payload: Record<string, unknown>;
   try {

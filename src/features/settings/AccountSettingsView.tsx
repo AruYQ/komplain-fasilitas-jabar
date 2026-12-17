@@ -90,12 +90,17 @@ export function AccountSettingsView({
         <div className={styles.groupCard}>
           <div className={styles.accountRow}>
             <div className={styles.accountIdentity}>
-              <span
-                className={`${styles.avatar} ${user ? styles.avatarActive : ''} mono`}
-                aria-hidden="true"
-              >
-                {user ? user.initials : '—'}
-              </span>
+              {user?.avatarUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={user.avatarUrl} alt={user.displayName} className={styles.avatarImg} />
+              ) : (
+                <span
+                  className={`${styles.avatar} ${user ? styles.avatarActive : ''} mono`}
+                  aria-hidden="true"
+                >
+                  {user ? user.initials : '—'}
+                </span>
+              )}
               <div className={styles.accountMeta}>
                 <div className={styles.nameLine}>
                   <strong className={styles.displayName}>
@@ -131,7 +136,7 @@ export function AccountSettingsView({
                     <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
                     <circle cx="12" cy="7" r="4" />
                   </svg>
-                  <span>{locale === 'en' ? 'View Public Profile' : 'Lihat Profil Publik'}</span>
+                  <span>{locale === 'en' ? 'Edit Profile & Photo' : 'Edit Profil & Foto'}</span>
                 </Link>
               ) : null}
               <Link href="/masuk" className={styles.googleBtn}>

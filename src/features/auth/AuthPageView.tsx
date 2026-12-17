@@ -26,6 +26,7 @@ interface OtpChallengeState {
   email: string;
   purpose: 'login' | 'register';
   devOtpCode: string | null;
+  sandboxReason?: 'missing_api_key' | 'resend_testing_sender_limit';
 }
 
 const OTP_LENGTH = 6;
@@ -295,6 +296,7 @@ export function AuthPageView({ initialMode }: AuthPageViewProps) {
         status?: 'authenticated' | 'otp_required';
         email?: string;
         devOtpCode?: string;
+        sandboxReason?: 'missing_api_key' | 'resend_testing_sender_limit';
         user?: ClientAuthUser;
         error?: string;
       };
@@ -311,6 +313,7 @@ export function AuthPageView({ initialMode }: AuthPageViewProps) {
           email: data.email ?? loginEmail.trim().toLowerCase(),
           purpose: 'login',
           devOtpCode: typeof data.devOtpCode === 'string' ? data.devOtpCode : null,
+          sandboxReason: data.sandboxReason,
         });
         pushToast(
           isEn ? '6-digit verification code sent.' : 'Kode verifikasi OTP 6 digit telah dikirim.',
@@ -370,6 +373,7 @@ export function AuthPageView({ initialMode }: AuthPageViewProps) {
         requiresOtp?: boolean;
         email?: string;
         devOtpCode?: string;
+        sandboxReason?: 'missing_api_key' | 'resend_testing_sender_limit';
         user?: ClientAuthUser;
         error?: string;
       };
@@ -384,6 +388,7 @@ export function AuthPageView({ initialMode }: AuthPageViewProps) {
           email: data.email ?? registerEmail.trim().toLowerCase(),
           purpose: 'register',
           devOtpCode: typeof data.devOtpCode === 'string' ? data.devOtpCode : null,
+          sandboxReason: data.sandboxReason,
         });
         pushToast(
           isEn
@@ -499,6 +504,7 @@ export function AuthPageView({ initialMode }: AuthPageViewProps) {
       });
       const data = (await response.json().catch(() => ({}))) as {
         devOtpCode?: string;
+        sandboxReason?: 'missing_api_key' | 'resend_testing_sender_limit';
         error?: string;
       };
 
@@ -514,6 +520,7 @@ export function AuthPageView({ initialMode }: AuthPageViewProps) {
           ? {
               ...prev,
               devOtpCode: typeof data.devOtpCode === 'string' ? data.devOtpCode : prev.devOtpCode,
+              sandboxReason: data.sandboxReason ?? prev.sandboxReason,
             }
           : null,
       );
@@ -646,86 +653,23 @@ export function AuthPageView({ initialMode }: AuthPageViewProps) {
 
       <main className={styles.pageWrap}>
         <section className={styles.splitCard} aria-labelledby="auth-page-title">
-          {/* Left balanced civic showcase & security trust column */}
-          <aside className={styles.showcaseCol}>
-            <div className={styles.showcaseTop}>
-              <div className={styles.showcaseBrand}>
-                <BrandLogo size={38} />
-                <div className={styles.showcaseBrandText}>
-                  <strong className={styles.showcaseAppName}>{t.appName}</strong>
-                  <span className={styles.showcaseScope}>
-                    {isEn ? '27 Regencies & Cities' : '27 Kab/Kota Jawa Barat'}
-                  </span>
-                </div>
-              </div>
-
-              <h2 className={styles.showcaseTitle}>
-                {isEn
-                  ? 'Civic Reporting with Real Evidence & Impact'
-                  : 'Suara Warga Jawa Barat yang Terverifikasi'}
-              </h2>
-              <p className={styles.showcaseLead}>
-                {isEn
-                  ? 'Amplify damaged roads, broken streetlights, drainage, and public facilities so local officials act faster.'
-                  : 'Laporkan jalan rusak, lampu mati, drainase, dan fasilitas umum agar segera jadi sorotan publik & ditangani.'}
-              </p>
-
-              <ul className={styles.featureList}>
-                <li className={styles.featureItem}>
-                  <span className={styles.featureIcon} aria-hidden="true">
-                    ✓
-                  </span>
-                  <div>
-                    <strong>
-                      {isEn ? 'Auto-Verified & Anti-Spam' : 'Otomatisasi Verified & Anti-Spam'}
-                    </strong>
-                    <span>
-                      {isEn
-                        ? 'Community consensus check + automatic phone/NIK privacy filter.'
-                        : 'Konsensus warga + sensor otomatis nomor HP/NIK pribadi.'}
-                    </span>
-                  </div>
-                </li>
-                <li className={styles.featureItem}>
-                  <span className={styles.featureIcon} aria-hidden="true">
-                    ★
-                  </span>
-                  <div>
-                    <strong>
-                      {isEn
-                        ? 'scrypt + 6-Digit OTP + Google'
-                        : 'Keamanan scrypt + OTP 6-Digit + Google'}
-                    </strong>
-                    <span>
-                      {isEn
-                        ? 'HMAC-signed HttpOnly sessions and EXIF/GPS-stripped photo uploads.'
-                        : 'Sesi HttpOnly bertanda tangan HMAC & foto otomatis bersih EXIF.'}
-                    </span>
-                  </div>
-                </li>
-                <li className={styles.featureItem}>
-                  <span className={styles.featureIcon} aria-hidden="true">
-                    ◎
-                  </span>
-                  <div>
-                    <strong>
-                      {isEn ? '3D West Java Map & Ratings' : 'Peta 3D Jabar & Rating Daerah'}
-                    </strong>
-                    <span>
-                      {isEn
-                        ? 'Transparent regional tracking across all 27 West Java areas.'
-                        : 'Pantauan transparan & penilaian warga untuk 27 kab/kota.'}
-                    </span>
-                  </div>
-                </li>
-              </ul>
-            </div>
-
-            <div className={styles.showcaseFoot}>
-              <span>
-                {isEn ? '© 2026 Komplain Jabar' : '© 2026 Komplain Jabar · Hak Cipta Dilindungi'}
-              </span>
-            </div>
+          {/* Left clean West Java cartographic map column */}
+          <aside
+            className={styles.mapCol}
+            aria-label={isEn ? 'Map of West Java' : 'Peta Jawa Barat'}
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/images/jabar-auth-map.webp"
+              alt={
+                isEn
+                  ? 'Topographic map of West Java province'
+                  : 'Peta topografi Provinsi Jawa Barat'
+              }
+              className={styles.mapImage}
+              loading="eager"
+              decoding="async"
+            />
           </aside>
 
           {/* Right symmetric auth form column */}
@@ -1271,9 +1215,13 @@ export function AuthPageView({ initialMode }: AuthPageViewProps) {
                 {otpState.devOtpCode ? (
                   <div className={styles.devOtpBox} role="status" aria-live="polite">
                     <span className={styles.devOtpText}>
-                      {isEn
-                        ? 'Local Simulated OTP Inbox (Email/SMTP not configured): Your code '
-                        : 'Simulasi Kotak Masuk OTP Lokal (Email/SMTP belum dikonfigurasi): Kode Anda '}
+                      {otpState.sandboxReason === 'resend_testing_sender_limit'
+                        ? isEn
+                          ? 'Free email testing sender (onboarding@resend.dev) can only deliver directly to the project owner email. Use your OTP code: '
+                          : 'Pengirim email gratis Resend (onboarding@resend.dev) hanya mengirim langsung ke email pemilik. Gunakan kode OTP Anda: '
+                        : isEn
+                          ? 'Sandbox OTP verification code: '
+                          : 'Kode verifikasi OTP instan Anda: '}
                       <strong className={`${styles.devOtpCode} mono`}>{otpState.devOtpCode}</strong>
                     </span>
                     <button
@@ -1327,15 +1275,7 @@ export function AuthPageView({ initialMode }: AuthPageViewProps) {
                 </div>
 
                 <div className={styles.otpResendRow}>
-                  <span>
-                    {resendCooldown > 0
-                      ? isEn
-                        ? `Resend available in ${resendCooldown}s`
-                        : `Kirim ulang tersedia dalam ${resendCooldown}d`
-                      : isEn
-                        ? "Didn't receive the code?"
-                        : 'Belum menerima kode?'}
-                  </span>
+                  <span>{isEn ? "Didn't receive the code?" : 'Belum menerima kode?'}</span>
                   <button
                     type="button"
                     className={styles.resendBtn}
@@ -1348,8 +1288,8 @@ export function AuthPageView({ initialMode }: AuthPageViewProps) {
                         : 'Mengirim...'
                       : resendCooldown > 0
                         ? isEn
-                          ? `Resend OTP (${resendCooldown}s)`
-                          : `Kirim Ulang OTP (${resendCooldown}d)`
+                          ? `Resend (${resendCooldown}s)`
+                          : `Kirim ulang (${resendCooldown}d)`
                         : isEn
                           ? 'Resend OTP'
                           : 'Kirim Ulang OTP'}

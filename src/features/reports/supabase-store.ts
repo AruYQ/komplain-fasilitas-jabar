@@ -33,6 +33,9 @@ import type {
   ContentFlagItem,
   FeedQueryParams,
   FeedQueryResult,
+  NotificationItem,
+  NotificationType,
+  NotificationsPayload,
   PublicProfileCommentItem,
   PublicUserProfile,
   RegionRatingSummary,
@@ -45,6 +48,11 @@ import type {
   StatusHistoryItem,
   VoteValue,
 } from './types';
+
+const NOTIFICATION_UPVOTE_COOLDOWN_SEC = 900; // 15m per actor+report anti-toggle spam
+const NOTIFICATION_COMMENT_COOLDOWN_SEC = 45; // 45s per actor+report anti-comment flood
+const NOTIFICATION_MAX_PER_HOUR = 25;
+const NOTIFICATION_MAX_PER_USER = 50;
 
 interface SummaryRow {
   id: string;
@@ -74,6 +82,7 @@ interface ProfileRow {
   region_hint: string | null;
   initials: string | null;
   provider: string | null;
+  avatar_url?: string | null;
 }
 
 interface RefRow {
@@ -737,10 +746,46 @@ async function evaluateAutoVerifyInSupabase(reportUuid: string): Promise<{
   return { autoVerified: Boolean(verified), flagged: false };
 }
 
+async function emitSupabaseNotification(input: {
+  recipientId: string;
+  actorId: string;
+  actorName: string;
+  actorUsername: string;
+  type: NotificationType;
+  reportId: string;
+  reportTitle: string;
+  commentId?: string | null;
+  preview?: string | null;
+  cooldownSeconds: number;
+}): Promise<void> {
+  if (!input.recipientId || !input.actorId || input.recipientId === input.actorId) return;
+  try {
+    const { client, secret } = getWriteCtx();
+    await client.rpc('kfj_create_notification', {
+      p_secret: secret,
+      p_recipient_id: toSupabaseUserUuid(input.recipientId),
+      p_actor_id: toSupabaseUserUuid(input.actorId),
+      p_actor_name: input.actorName,
+      p_actor_username: input.actorUsername,
+      p_type: input.type,
+      p_report_id: input.reportId,
+      p_report_title: input.reportTitle,
+      p_comment_id: input.commentId ?? null,
+      p_preview: input.preview ?? null,
+      p_cooldown_seconds: input.cooldownSeconds,
+      p_max_per_hour: NOTIFICATION_MAX_PER_HOUR,
+      p_max_per_user: NOTIFICATION_MAX_PER_USER,
+    });
+  } catch {
+    // Notification delivery must never fail primary civic actions
+  }
+}
+
 export async function toggleVote(
   reportId: string,
   userId: string,
   direction: 1 | -1 = 1,
+  actor?: { username?: string; displayName?: string },
 ): Promise<{
   voted: boolean;
   viewerVote: VoteValue;
@@ -775,6 +820,39 @@ export async function toggleVote(
   ) as VoteValue;
   const voteCount = Number(data.voteCount ?? 0);
   const evalResult = await evaluateAutoVerifyInSupabase(reportUuid);
+
+  if (direction === 1 && viewerVote === 1) {
+    const { data: reportMeta } = await client
+      .from('reports')
+      .select('author_id, title')
+      .eq('id', reportUuid)
+      .maybeSingle();
+
+    if (reportMeta && String(reportMeta.author_id) !== userUuid) {
+      let actorName = actor?.displayName?.trim() ?? '';
+      let actorUsername = actor?.username?.trim() ?? '';
+      if (!actorName || !actorUsername) {
+        const { data: actorProf } = await client
+          .from('profiles')
+          .select('username, display_name')
+          .eq('id', userUuid)
+          .maybeSingle();
+        actorName = actorName || String(actorProf?.display_name ?? 'Warga Jabar');
+        actorUsername = actorUsername || String(actorProf?.username ?? 'warga');
+      }
+
+      await emitSupabaseNotification({
+        recipientId: String(reportMeta.author_id),
+        actorId: userUuid,
+        actorName,
+        actorUsername,
+        type: 'report_upvote',
+        reportId: reportUuid,
+        reportTitle: String(reportMeta.title ?? 'Laporan Fasilitas'),
+        cooldownSeconds: NOTIFICATION_UPVOTE_COOLDOWN_SEC,
+      });
+    }
+  }
 
   return {
     voted: viewerVote === 1,
@@ -831,7 +909,7 @@ export async function addComment(input: {
 
   const { data: reportExists } = await client
     .from('reports')
-    .select('id')
+    .select('id, author_id, title')
     .eq('id', reportUuid)
     .neq('status', 'disembunyikan')
     .maybeSingle();
@@ -839,13 +917,14 @@ export async function addComment(input: {
     throw new RepositoryError('Laporan tidak ditemukan.', 404);
   }
 
+  let parentAuthorId: string | null = null;
   if (input.parentId) {
     if (!isUuid(input.parentId)) {
       throw new RepositoryError('Komentar induk yang dibalas tidak ditemukan.', 404);
     }
     const { data: parent } = await client
       .from('comments')
-      .select('id')
+      .select('id, author_id')
       .eq('id', input.parentId)
       .eq('report_id', reportUuid)
       .eq('is_hidden', false)
@@ -853,6 +932,7 @@ export async function addComment(input: {
     if (!parent) {
       throw new RepositoryError('Komentar induk yang dibalas tidak ditemukan.', 404);
     }
+    parentAuthorId = String(parent.author_id);
   }
 
   const oneHourAgoIso = new Date(Date.now() - 3600 * 1000).toISOString();
@@ -881,8 +961,40 @@ export async function addComment(input: {
     throw new RepositoryError(error?.message ?? 'Gagal menyimpan komentar.', 500);
   }
 
+  const createdCommentId = String(commentId);
+  const reportAuthorId = String(reportExists.author_id);
+  const reportTitle = String(reportExists.title ?? 'Laporan Fasilitas');
+
+  await emitSupabaseNotification({
+    recipientId: reportAuthorId,
+    actorId: authorUuid,
+    actorName: input.author.displayName,
+    actorUsername: input.author.username,
+    type: 'report_comment',
+    reportId: reportUuid,
+    reportTitle,
+    commentId: createdCommentId,
+    preview: body.slice(0, 140),
+    cooldownSeconds: NOTIFICATION_COMMENT_COOLDOWN_SEC,
+  });
+
+  if (parentAuthorId && parentAuthorId !== reportAuthorId) {
+    await emitSupabaseNotification({
+      recipientId: parentAuthorId,
+      actorId: authorUuid,
+      actorName: input.author.displayName,
+      actorUsername: input.author.username,
+      type: 'comment_reply',
+      reportId: reportUuid,
+      reportTitle,
+      commentId: createdCommentId,
+      preview: body.slice(0, 140),
+      cooldownSeconds: NOTIFICATION_COMMENT_COOLDOWN_SEC,
+    });
+  }
+
   return {
-    id: String(commentId),
+    id: createdCommentId,
     reportId: reportUuid,
     parentId: input.parentId ?? null,
     authorId: authorUuid,
@@ -1325,7 +1437,7 @@ export async function getPublicUserProfile(
   const [profileRes, registeredUser] = await Promise.all([
     client
       .from('profiles')
-      .select('id, username, display_name, role, region_hint, initials, provider')
+      .select('id, username, display_name, role, region_hint, initials, provider, avatar_url')
       .ilike('username', normalized)
       .maybeSingle(),
     getWebsiteUserByUsername(normalized),
@@ -1439,6 +1551,7 @@ export async function getPublicUserProfile(
       dummyPersona?.initials ??
       profileRow?.initials ??
       buildInitials(displayName),
+    avatarUrl: profileRow?.avatar_url ?? registeredUser?.avatarUrl ?? null,
     role,
     regionHint,
     provider:
@@ -1449,7 +1562,7 @@ export async function getPublicUserProfile(
           : dummyPersona
             ? 'dummy'
             : 'community',
-    isVerifiedAccount: Boolean(registeredUser),
+    isVerifiedAccount: Boolean(registeredUser || (profileRow && profileRow.provider !== 'dummy')),
     stats: {
       totalReports: reports.length,
       activeReports,
@@ -1459,5 +1572,53 @@ export async function getPublicUserProfile(
     },
     reports,
     comments,
+  };
+}
+
+export async function listUserNotifications(
+  userId: string,
+  limit = 25,
+): Promise<NotificationsPayload> {
+  const { client, secret } = getWriteCtx();
+  const recipientUuid = toSupabaseUserUuid(userId);
+  const { data, error } = await client.rpc('kfj_list_notifications', {
+    p_secret: secret,
+    p_recipient_id: recipientUuid,
+    p_limit: Math.min(50, Math.max(1, limit)),
+  });
+
+  if (error || !data) {
+    return { unreadCount: 0, items: [] };
+  }
+
+  const payload = data as { unreadCount?: number; items?: NotificationItem[] };
+  return {
+    unreadCount: Number(payload.unreadCount ?? 0),
+    items: Array.isArray(payload.items) ? payload.items : [],
+  };
+}
+
+export async function markUserNotificationsRead(
+  userId: string,
+  notificationId?: string | null,
+): Promise<{ updatedCount: number; unreadCount: number }> {
+  const { client, secret } = getWriteCtx();
+  const recipientUuid = toSupabaseUserUuid(userId);
+  const validNotificationId = notificationId && isUuid(notificationId) ? notificationId : null;
+
+  const { data, error } = await client.rpc('kfj_mark_notifications_read', {
+    p_secret: secret,
+    p_recipient_id: recipientUuid,
+    p_notification_id: validNotificationId,
+  });
+
+  if (error || !data) {
+    throw new RepositoryError(error?.message ?? 'Gagal memperbarui status notifikasi.', 500);
+  }
+
+  const payload = data as { updatedCount?: number; unreadCount?: number };
+  return {
+    updatedCount: Number(payload.updatedCount ?? 0),
+    unreadCount: Number(payload.unreadCount ?? 0),
   };
 }

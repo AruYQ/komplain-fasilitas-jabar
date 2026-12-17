@@ -9,7 +9,7 @@ import {
   PhotoValidationError,
   sanitizeReportPhoto,
 } from '@/lib/media/exif-sanitizer';
-import { assertSameOriginRequest, checkIpRateLimit } from '@/lib/security/request-guard';
+import { assertSameOriginRequest, checkDistributedRateLimit } from '@/lib/security/request-guard';
 import { getLocalDataDir } from '@/lib/storage-dir';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { getSupabaseWriteContext } from '@/lib/supabase/bridge';
@@ -19,15 +19,12 @@ import { toSupabaseUserUuid } from '@/lib/supabase/uuid';
 
 export const runtime = 'nodejs';
 
-const VALID_KINDS = new Set<PhotoKind>(['awal', 'susulan', 'bukti_selesai']);
+const VALID_KINDS = new Set<string>(['awal', 'susulan', 'bukti_selesai', 'avatar']);
 const MAX_MULTIPART_BYTES = MAX_PHOTO_BYTES + 512 * 1024; // 5 MB image + multipart overhead
 
 export async function POST(request: Request) {
   const csrfError = assertSameOriginRequest(request);
   if (csrfError) return csrfError;
-
-  const rateError = checkIpRateLimit(request, 'upload', 15, 15 * 60 * 1000);
-  if (rateError) return rateError;
 
   const contentLength = Number(request.headers.get('content-length') ?? '0');
   if (Number.isFinite(contentLength) && contentLength > MAX_MULTIPART_BYTES) {
@@ -45,6 +42,15 @@ export async function POST(request: Request) {
     );
   }
 
+  const rateError = await checkDistributedRateLimit(
+    request,
+    'upload',
+    15,
+    15 * 60 * 1000,
+    session.userId,
+  );
+  if (rateError) return rateError;
+
   let formData: FormData;
   try {
     formData = await request.formData();
@@ -56,10 +62,10 @@ export async function POST(request: Request) {
   }
 
   const rawKind = (formData.get('kind') as string | null) ?? 'awal';
-  if (!VALID_KINDS.has(rawKind as PhotoKind)) {
+  if (!VALID_KINDS.has(rawKind)) {
     return NextResponse.json({ error: 'Jenis foto tidak dikenali.' }, { status: 400 });
   }
-  const kind = rawKind as PhotoKind;
+  const kind = rawKind as PhotoKind | 'avatar';
 
   if (kind === 'bukti_selesai' && !isModeratorRole(session.role)) {
     return NextResponse.json(

@@ -11,6 +11,7 @@ import { useI18n } from '@/lib/preferences-store';
 import { applyTheme, useTheme } from '@/lib/theme-store';
 import { pushToast } from '@/lib/toast-store';
 import { BrandLogo } from './BrandLogo';
+import { NotificationBell } from './NotificationBell';
 import styles from './TopHeader.module.css';
 
 interface TopHeaderProps {
@@ -881,6 +882,8 @@ export function TopHeader({ onOpenAuth, onOpenMobileMenu }: TopHeaderProps) {
             <span className={styles.createLabel}>{t.nav.createReportCta}</span>
           </Link>
 
+          <NotificationBell />
+
           <div className={styles.menuAnchor} ref={menuContainerRef}>
             <button
               type="button"
@@ -891,7 +894,12 @@ export function TopHeader({ onOpenAuth, onOpenMobileMenu }: TopHeaderProps) {
               aria-label={user ? `${user.displayName} (${roleLabel})` : t.auth.signIn}
             >
               {user ? (
-                <span className={`${styles.avatar} mono`}>{user.initials}</span>
+                user.avatarUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={user.avatarUrl} alt={user.displayName} className={styles.avatarImg} />
+                ) : (
+                  <span className={`${styles.avatar} mono`}>{user.initials}</span>
+                )
               ) : (
                 <>
                   <svg
@@ -918,7 +926,16 @@ export function TopHeader({ onOpenAuth, onOpenMobileMenu }: TopHeaderProps) {
                 <div className={styles.popoverHeader}>
                   {user ? (
                     <div className={styles.userRow}>
-                      <span className={`${styles.avatarLg} mono`}>{user.initials}</span>
+                      {user.avatarUrl ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={user.avatarUrl}
+                          alt={user.displayName}
+                          className={styles.avatarLgImg}
+                        />
+                      ) : (
+                        <span className={`${styles.avatarLg} mono`}>{user.initials}</span>
+                      )}
                       <div className={styles.userMeta}>
                         <span className={styles.userName}>{user.displayName}</span>
                         <span className={styles.roleChip}>{roleLabel}</span>

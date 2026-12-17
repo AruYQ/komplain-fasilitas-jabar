@@ -5,7 +5,7 @@ import {
   buildSessionCookieOptions,
   signSessionToken,
 } from '@/lib/security/auth-crypto';
-import { assertSameOriginRequest, checkIpRateLimit } from '@/lib/security/request-guard';
+import { assertSameOriginRequest, checkDistributedRateLimit } from '@/lib/security/request-guard';
 import { isSupabaseConfigured } from '@/lib/supabase/config';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 
@@ -15,7 +15,7 @@ export async function POST(request: Request) {
   const csrfError = assertSameOriginRequest(request);
   if (csrfError) return csrfError;
 
-  const rateError = checkIpRateLimit(request, 'auth-verify-otp', 15, 15 * 60 * 1000);
+  const rateError = await checkDistributedRateLimit(request, 'auth-verify-otp', 15, 15 * 60 * 1000);
   if (rateError) return rateError;
 
   let body: Record<string, unknown>;

@@ -14,6 +14,8 @@ export interface ActiveSession {
   displayName: string;
   role: UserRole;
   mode: 'supabase' | 'website' | 'google' | 'dummy';
+  avatarUrl?: string | null;
+  regionHint?: string;
 }
 
 export function isDemoAuthDisabled(): boolean {
@@ -25,8 +27,8 @@ export function isDemoAuthDisabled(): boolean {
 
 /**
  * Resolves and verifies the current session on the server for EVERY page & API call.
- * 1. Supabase Auth JWT + live `profiles.role` (when Supabase is configured)
- * 2. HMAC-SHA256 `kfj-auth-session` cookie + live role lookup from user store (demotions/locks take effect immediately)
+ * 1. Supabase Auth JWT + live `profiles` (when Supabase is configured)
+ * 2. HMAC-SHA256 `kfj-auth-session` cookie + live role/profile lookup from user store
  * 3. Optional demo switcher cookie (`kfj-dummy-user-id`) unless disabled via env
  */
 export async function getServerSession(): Promise<ActiveSession | null> {
@@ -40,7 +42,7 @@ export async function getServerSession(): Promise<ActiveSession | null> {
       if (!error && user) {
         const { data: profile } = await supabase
           .from('profiles')
-          .select('username, display_name, role')
+          .select('username, display_name, role, avatar_url, region_hint')
           .eq('id', user.id)
           .maybeSingle();
 
@@ -63,6 +65,8 @@ export async function getServerSession(): Promise<ActiveSession | null> {
           displayName: profile?.display_name ?? 'Warga Jabar',
           role,
           mode: 'supabase',
+          avatarUrl: (profile?.avatar_url as string | null | undefined) ?? null,
+          regionHint: (profile?.region_hint as string | undefined) ?? 'Jawa Barat',
         };
       }
     }
@@ -72,7 +76,7 @@ export async function getServerSession(): Promise<ActiveSession | null> {
   const signedToken = cookieStore.get(AUTH_SESSION_COOKIE_NAME)?.value;
   const verified = await verifySessionToken(signedToken);
   if (verified) {
-    // Re-check live user store so role promotions/demotions take effect immediately per page/request
+    // Re-check live user store so role promotions, profile updates & locks take effect immediately
     const liveUser = await getWebsiteUserById(verified.userId);
     if (!liveUser) {
       return null;
@@ -83,6 +87,8 @@ export async function getServerSession(): Promise<ActiveSession | null> {
       displayName: liveUser.displayName,
       role: liveUser.role,
       mode: verified.provider,
+      avatarUrl: liveUser.avatarUrl ?? null,
+      regionHint: liveUser.regionHint,
     };
   }
 
@@ -100,5 +106,7 @@ export async function getServerSession(): Promise<ActiveSession | null> {
     displayName: persona.displayName,
     role: persona.role,
     mode: 'dummy',
+    avatarUrl: null,
+    regionHint: persona.regionHint,
   };
 }

@@ -277,6 +277,9 @@ export function ReportDetailView({ initialReport }: { initialReport: ReportDetai
         setComposerExpanded(false);
       }
       pushToast(locale === 'en' ? 'Comment posted.' : 'Komentar terkirim.');
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new Event('kfj-notifications-refresh'));
+      }
     } catch {
       pushToast(
         locale === 'en'

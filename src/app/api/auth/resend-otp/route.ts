@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { AuthStoreError, resendWebsiteOtp } from '@/lib/auth-users-store';
 import { deliverOtpChallenge } from '@/lib/security/otp-mailer';
-import { assertSameOriginRequest, checkIpRateLimit } from '@/lib/security/request-guard';
+import { assertSameOriginRequest, checkDistributedRateLimit } from '@/lib/security/request-guard';
 import { isSupabaseConfigured } from '@/lib/supabase/config';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 
@@ -11,7 +11,7 @@ export async function POST(request: Request) {
   const csrfError = assertSameOriginRequest(request);
   if (csrfError) return csrfError;
 
-  const rateError = checkIpRateLimit(request, 'auth-resend-otp', 10, 15 * 60 * 1000);
+  const rateError = await checkDistributedRateLimit(request, 'auth-resend-otp', 10, 15 * 60 * 1000);
   if (rateError) return rateError;
 
   let body: Record<string, unknown>;
@@ -49,6 +49,7 @@ export async function POST(request: Request) {
       email: result.email,
       otpExpiresInSec: result.otpExpiresInSec,
       otpDelivery: delivered.delivery,
+      ...(delivered.sandboxReason ? { sandboxReason: delivered.sandboxReason } : {}),
       ...(delivered.devOtpCode ? { devOtpCode: delivered.devOtpCode } : {}),
     });
   } catch (error) {

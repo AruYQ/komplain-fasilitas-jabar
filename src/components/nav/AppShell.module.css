@@ -188,7 +188,7 @@
   }
 
   .centerCol {
-    padding: 0.75rem 0 calc(5.2rem + env(safe-area-inset-bottom));
+    padding: 0.75rem 0 calc(6.75rem + env(safe-area-inset-bottom));
   }
 }
 

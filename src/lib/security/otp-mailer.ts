@@ -1,11 +1,13 @@
 export interface OtpDeliveryResult {
   delivery: 'email' | 'sandbox';
   devOtpCode: string | null;
+  sandboxReason?: 'missing_api_key' | 'resend_testing_sender_limit';
 }
 
 /**
  * Sends a 6-digit OTP email via Resend Free API when `RESEND_API_KEY` is configured.
- * When no email provider key is configured (local/competition preview), falls back to sandbox mode.
+ * When no email provider key is configured or Resend restricts `onboarding@resend.dev`
+ * to the API owner address, falls back cleanly to on-screen Sandbox OTP mode.
  */
 export async function deliverOtpChallenge(input: {
   email: string;
@@ -18,6 +20,7 @@ export async function deliverOtpChallenge(input: {
     return {
       delivery: 'sandbox',
       devOtpCode: input.code,
+      sandboxReason: 'missing_api_key',
     };
   }
 
@@ -65,6 +68,7 @@ export async function deliverOtpChallenge(input: {
       return {
         delivery: 'sandbox',
         devOtpCode: input.code,
+        sandboxReason: 'resend_testing_sender_limit',
       };
     }
     throw new Error(`Gagal mengirim email OTP (${res.status}): ${errText.slice(0, 120)}`);

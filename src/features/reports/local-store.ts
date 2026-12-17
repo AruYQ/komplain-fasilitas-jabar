@@ -32,6 +32,9 @@ import type {
   ContentFlagItem,
   FeedQueryParams,
   FeedQueryResult,
+  NotificationItem,
+  NotificationType,
+  NotificationsPayload,
   PublicProfileCommentItem,
   PublicUserProfile,
   RegionRatingSummary,
@@ -47,6 +50,11 @@ import type {
   TrendPoint,
   VoteValue,
 } from './types';
+
+const NOTIFICATION_UPVOTE_COOLDOWN_MS = 15 * 60 * 1000;
+const NOTIFICATION_COMMENT_COOLDOWN_MS = 45 * 1000;
+const NOTIFICATION_MAX_PER_HOUR = 25;
+const NOTIFICATION_MAX_PER_USER = 50;
 
 const STORE_VERSION = 4;
 
@@ -105,6 +113,10 @@ interface StoredFlag {
   createdAt: string;
 }
 
+interface StoredNotification extends NotificationItem {
+  recipientId: string;
+}
+
 interface LocalDbSchema {
   version: number;
   reports: StoredReport[];
@@ -114,6 +126,7 @@ interface LocalDbSchema {
   statusHistory: StatusHistoryItem[];
   flags: StoredFlag[];
   regionRatings: RegionRatingRecord[];
+  notifications?: StoredNotification[];
 }
 
 function getStorePath(): string {
@@ -1292,6 +1305,7 @@ function buildInitialSeedDb(): LocalDbSchema {
     statusHistory,
     flags: [],
     regionRatings: buildSeedRegionRatings(),
+    notifications: [],
   };
 }
 
@@ -1424,6 +1438,7 @@ async function readDb(): Promise<LocalDbSchema> {
         }
 
         parsed.version = STORE_VERSION;
+        parsed.notifications = Array.isArray(parsed.notifications) ? parsed.notifications : [];
         await fs.writeFile(
           /*turbopackIgnore: true*/ filePath,
           JSON.stringify(parsed, null, 2),
@@ -1431,6 +1446,7 @@ async function readDb(): Promise<LocalDbSchema> {
         );
       } else {
         parsed.regionRatings = Array.isArray(parsed.regionRatings) ? parsed.regionRatings : [];
+        parsed.notifications = Array.isArray(parsed.notifications) ? parsed.notifications : [];
       }
       return parsed;
     }
@@ -1864,10 +1880,73 @@ function evaluateAutoVerifyReport(db: LocalDbSchema, reportId: string): boolean 
   return true;
 }
 
+function emitLocalNotification(
+  db: LocalDbSchema,
+  input: {
+    recipientId: string;
+    actorId: string;
+    actorName: string;
+    actorUsername: string;
+    type: NotificationType;
+    reportId: string;
+    reportTitle: string;
+    commentId?: string | null;
+    preview?: string | null;
+    cooldownMs: number;
+  },
+) {
+  if (!input.recipientId || !input.actorId || input.recipientId === input.actorId) return;
+  if (!Array.isArray(db.notifications)) {
+    db.notifications = [];
+  }
+
+  const now = Date.now();
+  const hasCooldown = db.notifications.some(
+    (n) =>
+      n.recipientId === input.recipientId &&
+      n.actorId === input.actorId &&
+      n.type === input.type &&
+      n.reportId === input.reportId &&
+      now - Date.parse(n.createdAt) < input.cooldownMs,
+  );
+  if (hasCooldown) return;
+
+  const oneHourAgo = now - 3600 * 1000;
+  const hourlyCount = db.notifications.filter(
+    (n) => n.recipientId === input.recipientId && Date.parse(n.createdAt) >= oneHourAgo,
+  ).length;
+  if (hourlyCount >= NOTIFICATION_MAX_PER_HOUR) return;
+
+  db.notifications.unshift({
+    id: randomUUID(),
+    recipientId: input.recipientId,
+    type: input.type,
+    actorId: input.actorId,
+    actorName: input.actorName,
+    actorUsername: input.actorUsername,
+    reportId: input.reportId,
+    reportTitle: input.reportTitle.slice(0, 180),
+    commentId: input.commentId ?? null,
+    messagePreview: input.preview ? input.preview.slice(0, 180) : null,
+    isRead: false,
+    readAt: null,
+    createdAt: new Date(now).toISOString(),
+  });
+
+  // Enforce strict per-recipient stored cap
+  let seenForRecipient = 0;
+  db.notifications = db.notifications.filter((n) => {
+    if (n.recipientId !== input.recipientId) return true;
+    seenForRecipient += 1;
+    return seenForRecipient <= NOTIFICATION_MAX_PER_USER;
+  });
+}
+
 export async function toggleVote(
   reportId: string,
   userId: string,
   direction: 1 | -1 = 1,
+  actor?: { username?: string; displayName?: string },
 ): Promise<{
   voted: boolean;
   viewerVote: VoteValue;
@@ -1907,6 +1986,20 @@ export async function toggleVote(
         createdAt: new Date().toISOString(),
       });
       viewerVote = direction;
+    }
+
+    if (direction === 1 && viewerVote === 1 && report.authorId !== userId) {
+      const persona = DUMMY_PERSONAS.find((p) => p.id === userId);
+      emitLocalNotification(db, {
+        recipientId: report.authorId,
+        actorId: userId,
+        actorName: actor?.displayName?.trim() || persona?.displayName || 'Warga Jabar',
+        actorUsername: actor?.username?.trim() || persona?.username || 'warga',
+        type: 'report_upvote',
+        reportId: report.id,
+        reportTitle: report.title,
+        cooldownMs: NOTIFICATION_UPVOTE_COOLDOWN_MS,
+      });
     }
 
     const autoVerified = evaluateAutoVerifyReport(db, reportId);
@@ -1960,6 +2053,7 @@ export async function addComment(input: {
       throw new RepositoryError('Laporan tidak ditemukan.', 404);
     }
 
+    let parentAuthorId: string | null = null;
     if (input.parentId) {
       const parent = db.comments.find(
         (c) => c.id === input.parentId && c.reportId === input.reportId && !c.isHidden,
@@ -1967,6 +2061,7 @@ export async function addComment(input: {
       if (!parent) {
         throw new RepositoryError('Komentar induk yang dibalas tidak ditemukan.', 404);
       }
+      parentAuthorId = parent.authorId;
     }
 
     const oneHourAgo = Date.now() - 3600 * 1000;
@@ -2000,6 +2095,35 @@ export async function addComment(input: {
       createdAt: new Date().toISOString(),
     };
     db.comments.push(item);
+
+    emitLocalNotification(db, {
+      recipientId: report.authorId,
+      actorId: input.author.userId,
+      actorName: input.author.displayName,
+      actorUsername: input.author.username,
+      type: 'report_comment',
+      reportId: report.id,
+      reportTitle: report.title,
+      commentId: item.id,
+      preview: body.slice(0, 140),
+      cooldownMs: NOTIFICATION_COMMENT_COOLDOWN_MS,
+    });
+
+    if (parentAuthorId && parentAuthorId !== report.authorId) {
+      emitLocalNotification(db, {
+        recipientId: parentAuthorId,
+        actorId: input.author.userId,
+        actorName: input.author.displayName,
+        actorUsername: input.author.username,
+        type: 'comment_reply',
+        reportId: report.id,
+        reportTitle: report.title,
+        commentId: item.id,
+        preview: body.slice(0, 140),
+        cooldownMs: NOTIFICATION_COMMENT_COOLDOWN_MS,
+      });
+    }
+
     return item;
   });
 }
@@ -2689,6 +2813,7 @@ export async function getPublicUserProfile(
     username: registeredUser?.username ?? dummyPersona?.username ?? normalized,
     displayName,
     initials: registeredUser?.initials ?? dummyPersona?.initials ?? makeInitials(displayName),
+    avatarUrl: registeredUser?.avatarUrl ?? null,
     role,
     regionHint,
     provider: registeredUser
@@ -2709,4 +2834,55 @@ export async function getPublicUserProfile(
     reports,
     comments,
   };
+}
+
+export async function listUserNotifications(
+  userId: string,
+  limit = 25,
+): Promise<NotificationsPayload> {
+  const db = await readDb();
+  const mine = (db.notifications ?? [])
+    .filter((n) => n.recipientId === userId)
+    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+
+  return {
+    unreadCount: mine.filter((n) => !n.isRead).length,
+    items: mine.slice(0, Math.min(50, Math.max(1, limit))).map((entry) => ({
+      id: entry.id,
+      type: entry.type,
+      actorId: entry.actorId,
+      actorName: entry.actorName,
+      actorUsername: entry.actorUsername,
+      reportId: entry.reportId,
+      reportTitle: entry.reportTitle,
+      commentId: entry.commentId,
+      messagePreview: entry.messagePreview,
+      isRead: entry.isRead,
+      readAt: entry.readAt,
+      createdAt: entry.createdAt,
+    })),
+  };
+}
+
+export async function markUserNotificationsRead(
+  userId: string,
+  notificationId?: string | null,
+): Promise<{ updatedCount: number; unreadCount: number }> {
+  return mutateDb((db) => {
+    const list = db.notifications ?? [];
+    let updatedCount = 0;
+    const nowIso = new Date().toISOString();
+
+    for (const item of list) {
+      if (item.recipientId !== userId || item.isRead) continue;
+      if (!notificationId || item.id === notificationId) {
+        item.isRead = true;
+        item.readAt = nowIso;
+        updatedCount += 1;
+      }
+    }
+
+    const unreadCount = list.filter((n) => n.recipientId === userId && !n.isRead).length;
+    return { updatedCount, unreadCount };
+  });
 }

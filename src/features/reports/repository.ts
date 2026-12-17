@@ -57,8 +57,13 @@ export function createReport(input: Parameters<typeof localStore.createReport>[0
   return backend().createReport(input);
 }
 
-export function toggleVote(reportId: string, userId: string, direction: 1 | -1 = 1) {
-  return backend().toggleVote(reportId, userId, direction);
+export function toggleVote(
+  reportId: string,
+  userId: string,
+  direction: 1 | -1 = 1,
+  actor?: { username?: string; displayName?: string },
+) {
+  return backend().toggleVote(reportId, userId, direction, actor);
 }
 
 export function runAutoVerificationSweep(actor: ActiveSession) {
@@ -116,4 +121,12 @@ export function getStatistics(options?: { includeSeed?: boolean } | boolean) {
 
 export function getPublicUserProfile(username: string, viewerUserId?: string | null) {
   return backend().getPublicUserProfile(username, viewerUserId);
+}
+
+export function listUserNotifications(userId: string, limit = 25) {
+  return backend().listUserNotifications(userId, limit);
+}
+
+export function markUserNotificationsRead(userId: string, notificationId?: string | null) {
+  return backend().markUserNotificationsRead(userId, notificationId);
 }

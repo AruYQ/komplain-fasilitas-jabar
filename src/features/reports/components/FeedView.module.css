@@ -37,6 +37,33 @@
   flex-shrink: 0;
 }
 
+.trendingNavBtns {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.trendingNavBtn {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background-color: var(--surface);
+  color: var(--secondary);
+  display: grid;
+  place-items: center;
+  font-size: 0.95rem;
+  line-height: 1;
+  transition:
+    background-color 140ms var(--ease-out),
+    color 140ms var(--ease-out);
+}
+
+.trendingNavBtn:hover {
+  background-color: var(--surface-subtle);
+  color: var(--text);
+}
+
 .trendingRail {
   display: flex;
   flex-wrap: nowrap;
@@ -54,9 +81,10 @@
 }
 
 .trendingCard {
-  flex: 0 0 230px;
-  height: 152px;
-  border-radius: 16px;
+  flex: 0 0 228px;
+  height: 148px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
   overflow: hidden;
   position: relative;
   display: flex;
@@ -65,10 +93,9 @@
   padding: 0.65rem;
   scroll-snap-align: start;
   background-color: #161d24;
-  box-shadow: var(--shadow-sm);
   transition:
     box-shadow 200ms var(--ease-out),
-    transform 200ms var(--ease-out);
+    border-color 200ms var(--ease-out);
 }
 
 .trendingCard:hover {

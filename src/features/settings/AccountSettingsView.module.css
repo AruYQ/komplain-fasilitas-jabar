@@ -70,6 +70,16 @@
   flex-shrink: 0;
 }
 
+.avatarImg {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  object-fit: cover;
+  display: block;
+  border: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
 .avatarActive {
   background-color: var(--brand);
   color: var(--on-brand);
