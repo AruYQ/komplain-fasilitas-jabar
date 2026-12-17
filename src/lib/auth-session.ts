@@ -1,5 +1,6 @@
 import { cookies } from 'next/headers';
 import { getWebsiteUserById } from './auth-users-store';
+import { normalizeMediaUrlOrNull } from './media/media-url';
 import { DUMMY_AUTH_COOKIE_NAME, findDummyPersonaById } from './dummy-personas-utils';
 import { isAdminBootstrapEmail } from './security/admin-bootstrap';
 import { sanitizeDisplayName, sanitizeUsernameInput } from './security/payload-validation';
@@ -85,8 +86,8 @@ export async function getServerSession(): Promise<ActiveSession | null> {
           displayName: sanitizeDisplayName(profile?.display_name ?? '') || 'Warga Jabar',
           role,
           mode: 'supabase',
-          avatarUrl: (profile?.avatar_url as string | null | undefined) ?? null,
-          bannerUrl: (profile?.banner_url as string | null | undefined) ?? null,
+          avatarUrl: normalizeMediaUrlOrNull(profile?.avatar_url as string | null | undefined),
+          bannerUrl: normalizeMediaUrlOrNull(profile?.banner_url as string | null | undefined),
           regionHint: (profile?.region_hint as string | undefined) ?? 'Jawa Barat',
         };
       }
@@ -108,8 +109,8 @@ export async function getServerSession(): Promise<ActiveSession | null> {
       displayName: sanitizeDisplayName(liveUser.displayName) || 'Warga Jabar',
       role: liveUser.role,
       mode: verified.provider,
-      avatarUrl: liveUser.avatarUrl ?? null,
-      bannerUrl: liveUser.bannerUrl ?? null,
+      avatarUrl: normalizeMediaUrlOrNull(liveUser.avatarUrl),
+      bannerUrl: normalizeMediaUrlOrNull(liveUser.bannerUrl),
       regionHint: liveUser.regionHint,
     };
   }
