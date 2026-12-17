@@ -51,7 +51,7 @@ benar di kedua tema, desktop dan mobile."
 - [x] Edit judul dan deskripsi laporan berstatus Baru oleh pemilik, dengan pemeriksaan versi dan paritas aturan store lokal/Supabase (uji browser lokal dan PostgreSQL dengan fixture)
 - [x] Halaman notifikasi penuh serta perapian jarak tombol dan tab profil (verifikasi Chrome desktop dan mobile, Light/Dark, ID/EN)
 - [x] Terapkan migrasi `0009_edit_report_content.sql` melalui SQL Editor Supabase produksi (17 Desember 2026). Uji perubahan versi dan penolakan suntingan usang dalam transaksi yang di-rollback.
-- [x] Notifikasi in-app laporan baru di wilayah yang diikuti (follow tersimpan di server, anti notif-sendiri/duplikat; migrasi `0010_region_follow_notifications.sql` menunggu diterapkan sebelum rilis) + border kartu diperkuat, kartu bisa diklik penuh, inset profil diselaraskan (umpan balik 17 Desember 2026)
+- [x] Notifikasi in-app laporan baru di wilayah yang diikuti (follow tersimpan di server, anti notif-sendiri/duplikat; migrasi `0010_region_follow_notifications.sql` sudah diterapkan dan terverifikasi di Supabase produksi pada 17 Desember 2026) + border kartu diperkuat, kartu bisa diklik penuh, inset profil diselaraskan (umpan balik 17 Desember 2026)
 
 ## Fase 4 — Peta tile 3D
 
