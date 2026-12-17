@@ -16,6 +16,7 @@ export function DummyAuthModal({ open, onClose }: DummyAuthModalProps) {
   const activeUser = useDummyUser();
   const { locale, t } = useI18n();
   const isEn = locale === 'en';
+  const showDemoPersonas = process.env.NEXT_PUBLIC_DISABLE_DEMO_PERSONAS !== 'true';
 
   useEffect(() => {
     if (!open) return;
@@ -106,55 +107,59 @@ export function DummyAuthModal({ open, onClose }: DummyAuthModalProps) {
           </Link>
         </div>
 
-        <div className={styles.dividerRow}>
-          <span className={styles.dividerLine} />
-          <span className={styles.dividerText}>
-            {isEn ? 'Demo Account Preview' : 'Pratinjau Akun Demo'}
-          </span>
-          <span className={styles.dividerLine} />
-        </div>
+        {showDemoPersonas ? (
+          <>
+            <div className={styles.dividerRow}>
+              <span className={styles.dividerLine} />
+              <span className={styles.dividerText}>
+                {isEn ? 'Demo Account Preview' : 'Pratinjau Akun Demo'}
+              </span>
+              <span className={styles.dividerLine} />
+            </div>
 
-        <div className={styles.personaList}>
-          {DUMMY_PERSONAS.map((persona) => {
-            const isActive = activeUser?.id === persona.id;
-            const roleText = formatRole(persona.role);
-            return (
-              <button
-                key={persona.id}
-                type="button"
-                className={`${styles.personaBtn} ${isActive ? styles.personaBtnActive : ''}`}
-                onClick={() =>
-                  selectPersona(
-                    persona.id,
-                    isEn
-                      ? `Signed in as ${persona.displayName}`
-                      : `Masuk sebagai ${persona.displayName}`,
-                  )
-                }
-              >
-                <span className={`${styles.avatar} mono`}>{persona.initials}</span>
-                <span className={styles.personaName}>{persona.displayName}</span>
-                <span className={styles.rolePill}>{roleText}</span>
-                {isActive ? (
-                  <svg
-                    className={styles.checkIcon}
-                    viewBox="0 0 24 24"
-                    width="16"
-                    height="16"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2.5"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-label={t.auth.activeLabel}
+            <div className={styles.personaList}>
+              {DUMMY_PERSONAS.map((persona) => {
+                const isActive = activeUser?.id === persona.id;
+                const roleText = formatRole(persona.role);
+                return (
+                  <button
+                    key={persona.id}
+                    type="button"
+                    className={`${styles.personaBtn} ${isActive ? styles.personaBtnActive : ''}`}
+                    onClick={() =>
+                      selectPersona(
+                        persona.id,
+                        isEn
+                          ? `Signed in as ${persona.displayName}`
+                          : `Masuk sebagai ${persona.displayName}`,
+                      )
+                    }
                   >
-                    <path d="m5 12 5 5L20 7" />
-                  </svg>
-                ) : null}
-              </button>
-            );
-          })}
-        </div>
+                    <span className={`${styles.avatar} mono`}>{persona.initials}</span>
+                    <span className={styles.personaName}>{persona.displayName}</span>
+                    <span className={styles.rolePill}>{roleText}</span>
+                    {isActive ? (
+                      <svg
+                        className={styles.checkIcon}
+                        viewBox="0 0 24 24"
+                        width="16"
+                        height="16"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2.5"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        aria-label={t.auth.activeLabel}
+                      >
+                        <path d="m5 12 5 5L20 7" />
+                      </svg>
+                    ) : null}
+                  </button>
+                );
+              })}
+            </div>
+          </>
+        ) : null}
 
         {activeUser ? (
           <button

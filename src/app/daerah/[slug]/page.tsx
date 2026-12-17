@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { FeedView } from '@/features/reports/components/FeedView';
 import { getRegionRating, getStatistics, queryFeedReports } from '@/features/reports/repository';
@@ -8,6 +9,26 @@ import { getRegionBySlug } from '@/lib/format';
 import { RegionalHeader } from './RegionalHeader';
 
 export const dynamic = 'force-dynamic';
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}): Promise<Metadata> {
+  const { slug } = await params;
+  const regionMeta = getRegionBySlug(slug);
+  if (!regionMeta) {
+    return { title: 'Wilayah Tidak Ditemukan — Komplain Jabar' };
+  }
+  const title = `j/${regionMeta.displayName} — Komplain Jabar`;
+  const description = `Pantau laporan fasilitas publik, rating warga, dan progres penanganan di ${regionMeta.displayName}, Jawa Barat.`;
+  return {
+    title,
+    description,
+    openGraph: { title, description, type: 'website' },
+    twitter: { card: 'summary', title, description },
+  };
+}
 
 function firstParam(value: string | string[] | undefined): string {
   if (Array.isArray(value)) return value[0] ?? '';

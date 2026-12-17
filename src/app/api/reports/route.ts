@@ -19,6 +19,8 @@ export async function GET(request: Request) {
   const sort = parseSort(searchParams.get('sort'));
   const categorySlug = searchParams.get('kategori') ?? undefined;
   const regionSlug = searchParams.get('daerah') ?? undefined;
+  const authorParam = searchParams.get('author');
+  const authorId = authorParam === 'me' ? (session?.userId ?? '__guest__') : undefined;
   const rawStatus = searchParams.get('status') ?? 'all';
   const query = searchParams.get('q') ?? undefined;
   const includeSeed = searchParams.get('seed') !== '0';
@@ -29,6 +31,7 @@ export async function GET(request: Request) {
     sort,
     categorySlug,
     regionSlug,
+    authorId,
     status: rawStatus as 'all' | 'active' | ReportStatus,
     query,
     includeSeed,

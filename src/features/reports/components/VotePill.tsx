@@ -62,9 +62,20 @@ export function VotePill({ reportId, initialCount, initialVote, compact = false 
         const err = (await res.json().catch(() => ({}))) as { error?: string };
         throw new Error(err.error ?? 'Gagal menyimpan suara.');
       }
-      const data = (await res.json()) as { viewerVote: VoteValue; voteCount: number };
+      const data = (await res.json()) as {
+        viewerVote: VoteValue;
+        voteCount: number;
+        autoVerified?: boolean;
+      };
       setVote(data.viewerVote);
       setCount(data.voteCount);
+      if (data.autoVerified) {
+        pushToast(
+          t.status.terverifikasi === 'Reviewed'
+            ? 'Your vote pushed this report to Auto-Verified (Reviewed)!'
+            : 'Dukungan Anda membuat laporan ini otomatis Terverifikasi (Ditinjau)!',
+        );
+      }
     } catch (error) {
       // Honest rollback on network or server failure
       setVote(prevVote);

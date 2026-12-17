@@ -1,9 +1,11 @@
 'use client';
 
 import Link from 'next/link';
+import { StatusBadge } from '@/components/ui/Primitives';
+import type { ReportFeedItem } from '@/features/reports/types';
 import { WEST_JAVA_REGIONS } from '@/lib/constants';
 import { DUMMY_PERSONAS, setDummyUser, signOutEverywhere, useDummyUser } from '@/lib/dummy-auth';
-import { getRegionBySlug } from '@/lib/format';
+import { formatRelativeTime, getRegionBySlug } from '@/lib/format';
 import {
   togglePinnedRegion,
   updatePreferences,
@@ -43,11 +45,17 @@ function GoogleMark() {
   );
 }
 
-export function AccountSettingsView() {
+export function AccountSettingsView({
+  initialMyReports = [],
+}: {
+  initialMyReports?: ReportFeedItem[];
+}) {
   const user = useDummyUser();
   const theme = useTheme();
   const prefs = usePreferences();
   const { locale, t, setLocale } = useI18n();
+  const showDemoPersonas = process.env.NEXT_PUBLIC_DISABLE_DEMO_PERSONAS !== 'true';
+  const myReports = user ? initialMyReports.filter((r) => r.authorId === user.id) : [];
 
   const roleLabel = user
     ? user.role === 'moderator' || user.role === 'admin'
@@ -125,44 +133,50 @@ export function AccountSettingsView() {
             </div>
           </div>
 
-          <div className={styles.personaBar}>
-            <span className={styles.personaBarLabel}>
-              {locale === 'en' ? 'Demo accounts' : 'Akun demo'}
-            </span>
-            <div className={styles.personaPills}>
-              {DUMMY_PERSONAS.map((persona) => {
-                const active = user?.id === persona.id;
-                return (
+          {showDemoPersonas || user ? (
+            <div className={styles.personaBar}>
+              {showDemoPersonas ? (
+                <span className={styles.personaBarLabel}>
+                  {locale === 'en' ? 'Demo accounts' : 'Akun demo'}
+                </span>
+              ) : null}
+              <div className={styles.personaPills}>
+                {showDemoPersonas
+                  ? DUMMY_PERSONAS.map((persona) => {
+                      const active = user?.id === persona.id;
+                      return (
+                        <button
+                          key={persona.id}
+                          type="button"
+                          className={`${styles.personaPill} ${active ? styles.personaPillActive : ''}`}
+                          aria-pressed={active}
+                          onClick={() => {
+                            setDummyUser(persona.id);
+                            pushToast(`${persona.displayName} (${persona.role}) aktif.`);
+                          }}
+                        >
+                          <span className={`${styles.miniAvatar} mono`}>{persona.initials}</span>
+                          <span>{persona.displayName}</span>
+                        </button>
+                      );
+                    })
+                  : null}
+
+                {user ? (
                   <button
-                    key={persona.id}
                     type="button"
-                    className={`${styles.personaPill} ${active ? styles.personaPillActive : ''}`}
-                    aria-pressed={active}
+                    className={styles.signOutPill}
                     onClick={() => {
-                      setDummyUser(persona.id);
-                      pushToast(`${persona.displayName} (${persona.role}) aktif.`);
+                      void signOutEverywhere();
+                      pushToast(`${t.auth.guestMode} aktif.`);
                     }}
                   >
-                    <span className={`${styles.miniAvatar} mono`}>{persona.initials}</span>
-                    <span>{persona.displayName}</span>
+                    {t.auth.signOut}
                   </button>
-                );
-              })}
-
-              {user ? (
-                <button
-                  type="button"
-                  className={styles.signOutPill}
-                  onClick={() => {
-                    void signOutEverywhere();
-                    pushToast(`${t.auth.guestMode} aktif.`);
-                  }}
-                >
-                  {t.auth.signOut}
-                </button>
-              ) : null}
+                ) : null}
+              </div>
             </div>
-          </div>
+          ) : null}
         </div>
       </section>
 
@@ -332,6 +346,64 @@ export function AccountSettingsView() {
               </div>
             )}
           </div>
+        </div>
+      </section>
+
+      {/* Citizen Activity: My Submitted Reports */}
+      <section
+        className={styles.groupSection}
+        aria-label={locale === 'en' ? 'My Reports' : 'Laporan Saya'}
+      >
+        <div className={styles.sectionHeadRow}>
+          <h2 className={styles.groupHeading}>
+            {locale === 'en' ? 'My Submitted Reports' : 'Laporan Saya'}
+          </h2>
+          <Link href="/lapor" className={styles.newReportLink}>
+            + {t.nav.createReportCta}
+          </Link>
+        </div>
+
+        <div className={styles.groupCard}>
+          {!user ? (
+            <div className={styles.emptyReportsRow}>
+              <p className={styles.mutedNote}>
+                {locale === 'en'
+                  ? 'Sign in to view and track the status of reports you have submitted.'
+                  : 'Masuk terlebih dahulu untuk melihat dan memantau progres laporan yang pernah Anda kirim.'}
+              </p>
+              <Link href="/masuk" className={styles.googleBtn}>
+                {t.auth.signIn}
+              </Link>
+            </div>
+          ) : myReports.length === 0 ? (
+            <div className={styles.emptyReportsRow}>
+              <p className={styles.mutedNote}>
+                {locale === 'en'
+                  ? 'You have not submitted any reports with this account yet.'
+                  : 'Anda belum menerbitkan laporan dengan akun ini.'}
+              </p>
+              <Link href="/lapor" className={styles.googleBtn}>
+                + {t.nav.createReportCta}
+              </Link>
+            </div>
+          ) : (
+            <ul className={styles.myReportsList}>
+              {myReports.map((item) => (
+                <li key={item.id} className={styles.myReportRow}>
+                  <Link href={`/laporan/${item.id}`} className={styles.myReportLink}>
+                    <div className={styles.myReportTop}>
+                      <span className={styles.myReportRegion}>{item.regionDisplayName}</span>
+                      <StatusBadge status={item.status} label={t.status[item.status]} />
+                      <span className={`${styles.myReportMeta} mono`}>
+                        ▲ {item.voteCount} · {formatRelativeTime(item.createdAt, locale)}
+                      </span>
+                    </div>
+                    <strong className={styles.myReportTitle}>{item.title}</strong>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       </section>
     </div>

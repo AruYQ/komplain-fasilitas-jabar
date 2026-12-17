@@ -198,6 +198,7 @@ export interface FeedQueryParams {
   sort?: FeedSortMode;
   categorySlug?: string;
   regionSlug?: string;
+  authorId?: string;
   status?: 'all' | 'active' | ReportStatus;
   query?: string;
   includeSeed?: boolean;

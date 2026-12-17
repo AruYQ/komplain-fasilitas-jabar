@@ -105,6 +105,9 @@ export function ReportDetailView({ initialReport }: { initialReport: ReportDetai
   const [hideReason, setHideReason] = useState('');
   const [hidingComment, setHidingComment] = useState(false);
 
+  // Fullscreen photo lightbox
+  const [lightboxPhoto, setLightboxPhoto] = useState<{ src: string; caption: string } | null>(null);
+
   // Moderator quick status state
   const [nextStatus, setNextStatus] = useState<ReportStatus>(report.status);
   const [statusNote, setStatusNote] = useState('');
@@ -170,6 +173,7 @@ export function ReportDetailView({ initialReport }: { initialReport: ReportDetai
         setOpenCommentMenuId(null);
         setFlagTarget(null);
         setHideTargetId(null);
+        setLightboxPhoto(null);
       }
     };
 
@@ -959,10 +963,21 @@ export function ReportDetailView({ initialReport }: { initialReport: ReportDetai
               secondaryPhotos.length === 1 ? styles.photoGridSingle : ''
             }`}
           >
-            {secondaryPhotos.map((photo) => (
-              <div
+            {secondaryPhotos.map((photo, idx) => (
+              <button
                 key={photo.id}
-                className={styles.photoWrap}
+                type="button"
+                className={styles.photoZoomBtn}
+                onClick={() =>
+                  setLightboxPhoto({
+                    src: photo.storagePath,
+                    caption:
+                      photo.kind === 'bukti_selesai'
+                        ? t.detail.afterPhoto
+                        : `${report.title} (${idx + 1}/${secondaryPhotos.length})`,
+                  })
+                }
+                aria-label={locale === 'en' ? 'Open full-size photo' : 'Buka foto ukuran penuh'}
                 style={
                   photo.blurDataUrl
                     ? { backgroundImage: `url(${photo.blurDataUrl})`, backgroundSize: 'cover' }
@@ -971,7 +986,10 @@ export function ReportDetailView({ initialReport }: { initialReport: ReportDetai
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={photo.storagePath} alt={report.title} className={styles.detailImg} />
-              </div>
+                <span className={styles.zoomHint} aria-hidden="true">
+                  ⤢
+                </span>
+              </button>
             ))}
           </div>
         ) : null}
@@ -1344,6 +1362,37 @@ export function ReportDetailView({ initialReport }: { initialReport: ReportDetai
               </div>
             </form>
           </div>
+        </div>
+      ) : null}
+
+      {/* Fullscreen Photo Lightbox Modal */}
+      {lightboxPhoto ? (
+        <div
+          className={styles.lightboxBackdrop}
+          role="dialog"
+          aria-modal="true"
+          aria-label={lightboxPhoto.caption}
+          onClick={(event) => {
+            if (event.target === event.currentTarget) setLightboxPhoto(null);
+          }}
+        >
+          <button
+            type="button"
+            className={styles.lightboxCloseBtn}
+            onClick={() => setLightboxPhoto(null)}
+            aria-label={locale === 'en' ? 'Close photo preview' : 'Tutup pratinjau foto'}
+          >
+            ×
+          </button>
+          <figure className={styles.lightboxFigure}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={lightboxPhoto.src}
+              alt={lightboxPhoto.caption}
+              className={styles.lightboxImg}
+            />
+            <figcaption className={styles.lightboxCaption}>{lightboxPhoto.caption}</figcaption>
+          </figure>
         </div>
       ) : null}
     </article>

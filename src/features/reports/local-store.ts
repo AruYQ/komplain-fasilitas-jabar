@@ -1522,6 +1522,7 @@ export async function queryFeedReports(params: FeedQueryParams = {}): Promise<Fe
     sort = 'trending',
     categorySlug,
     regionSlug,
+    authorId,
     status = 'all',
     query,
     includeSeed = true,
@@ -1536,6 +1537,7 @@ export async function queryFeedReports(params: FeedQueryParams = {}): Promise<Fe
     .filter((report) => {
       if (report.status === 'disembunyikan') return false;
       if (!includeSeed && report.isSeed) return false;
+      if (authorId && report.authorId !== authorId) return false;
       if (categorySlug && categorySlug !== 'all' && report.categorySlug !== categorySlug) {
         return false;
       }
