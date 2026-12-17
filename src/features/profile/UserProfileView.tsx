@@ -660,6 +660,41 @@ export function UserProfileView({ profile }: UserProfileViewProps) {
             </div>
 
             <div
+              className={`${styles.bannerPreview} ${
+                !clearBanner && draftBannerUrl && !draftBannerUrl.startsWith('preset:')
+                  ? ''
+                  : resolveBannerPresetClass(clearBanner ? null : draftBannerUrl)
+              }`}
+              aria-label={isEn ? 'Banner preview' : 'Pratinjau banner'}
+            >
+              {!clearBanner &&
+              draftBannerUrl &&
+              !draftBannerUrl.startsWith('preset:') &&
+              brokenBannerSrc !== draftBannerUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={draftBannerUrl}
+                  alt=""
+                  className={styles.bannerPreviewImg}
+                  onError={() => setBrokenBannerSrc(draftBannerUrl)}
+                />
+              ) : null}
+              <span className={styles.bannerPreviewBadge}>
+                {uploadingMedia === 'banner'
+                  ? isEn
+                    ? 'Uploading…'
+                    : 'Mengunggah…'
+                  : draftBannerUrl !== profileBannerUrl || clearBanner
+                    ? isEn
+                      ? 'Preview — not saved yet'
+                      : 'Pratinjau — belum disimpan'
+                    : isEn
+                      ? 'Current banner'
+                      : 'Banner saat ini'}
+              </span>
+            </div>
+
+            <div
               className={styles.presetSwatchRow}
               role="group"
               aria-label={isEn ? 'Banner color presets' : 'Pilihan warna banner'}

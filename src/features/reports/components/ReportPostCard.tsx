@@ -424,6 +424,7 @@ export function ReportPostCard({
             regionDisplayName={report.regionDisplayName}
             categoryName={t.categories[report.categorySlug]}
             voteCount={report.voteCount}
+            photoUrl={report.primaryPhoto?.storagePath ?? null}
             compact={isCompact}
           />
         </div>

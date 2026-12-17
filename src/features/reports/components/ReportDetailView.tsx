@@ -19,6 +19,7 @@ import {
   useI18n,
 } from '@/lib/preferences-store';
 import { recordRecentPost } from '@/lib/recent-posts-store';
+import { downloadImage } from '@/lib/download-image';
 import { pushToast } from '@/lib/toast-store';
 import { ReportEditDialog } from './ReportEditDialog';
 import { ShareMenu } from './ShareMenu';
@@ -249,12 +250,11 @@ export function ReportDetailView({
     setPostMenuOpen(false);
     try {
       const url = window.location.href;
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(url);
-      }
+      if (!navigator.clipboard?.writeText) throw new Error('clipboard_unavailable');
+      await navigator.clipboard.writeText(url);
       pushToast(t.feed.shareCopied);
     } catch {
-      pushToast(t.feed.shareCopied);
+      pushToast(window.location.href);
     }
   };
 
@@ -1227,6 +1227,7 @@ export function ReportDetailView({
             regionDisplayName={report.regionDisplayName}
             categoryName={t.categories[report.categorySlug]}
             voteCount={report.voteCount}
+            photoUrl={report.primaryPhoto?.storagePath ?? report.photos[0]?.storagePath ?? null}
           />
         </div>
       </div>
@@ -1591,6 +1592,48 @@ export function ReportDetailView({
             if (event.target === event.currentTarget) setLightboxPhoto(null);
           }}
         >
+          <button
+            type="button"
+            className={styles.lightboxDownloadBtn}
+            onClick={async () => {
+              try {
+                const result = await downloadImage(lightboxPhoto.src, report.title);
+                pushToast(
+                  result === 'downloaded'
+                    ? locale === 'en'
+                      ? 'Photo downloaded.'
+                      : 'Foto berhasil diunduh.'
+                    : locale === 'en'
+                      ? 'Photo opened in a new tab — long-press to save it.'
+                      : 'Foto dibuka di tab baru — tekan lama untuk menyimpannya.',
+                );
+              } catch {
+                pushToast(
+                  locale === 'en'
+                    ? 'This photo cannot be downloaded right now.'
+                    : 'Foto ini belum bisa diunduh.',
+                );
+              }
+            }}
+            aria-label={locale === 'en' ? 'Download photo' : 'Unduh foto'}
+            title={locale === 'en' ? 'Download photo' : 'Unduh foto'}
+          >
+            <svg
+              viewBox="0 0 24 24"
+              width="18"
+              height="18"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+              <path d="m7 10 5 5 5-5" />
+              <path d="M12 15V3" />
+            </svg>
+          </button>
           <button
             type="button"
             className={styles.lightboxCloseBtn}

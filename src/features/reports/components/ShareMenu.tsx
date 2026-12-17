@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useI18n } from '@/lib/preferences-store';
+import { downloadImage } from '@/lib/download-image';
 import { pushToast } from '@/lib/toast-store';
 import styles from './ShareMenu.module.css';
 
@@ -11,6 +12,7 @@ interface ShareMenuProps {
   regionDisplayName: string;
   categoryName?: string;
   voteCount?: number;
+  photoUrl?: string | null;
   compact?: boolean;
 }
 
@@ -27,6 +29,7 @@ export function ShareMenu({
   regionDisplayName,
   categoryName,
   voteCount,
+  photoUrl,
   compact = false,
 }: ShareMenuProps) {
   const { locale, t } = useI18n();
@@ -90,9 +93,8 @@ export function ShareMenu({
         : `[SOROTAN FASILITAS PUBLIK — ${regionDisplayName}]\n${title}${catPart}\n${supportLine ? `${supportLine}\n` : ''}Bukti & lokasi lengkap: ${url}\n\nBantu sebarkan agar segera mendapat tindak lanjut pihak berwenang.\n#LaporJabar #${regionTag} #JawaBarat #FasilitasPublik`;
 
     try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(viralCaption);
-      }
+      if (!navigator.clipboard?.writeText) throw new Error('clipboard_unavailable');
+      await navigator.clipboard.writeText(viralCaption);
       pushToast(
         locale === 'en'
           ? 'Viral post template copied! Ready for X, IG, TikTok, or WhatsApp.'
@@ -109,9 +111,8 @@ export function ShareMenu({
     const url = getShareUrl();
     setOpen(false);
     try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(url);
-      }
+      if (!navigator.clipboard?.writeText) throw new Error('clipboard_unavailable');
+      await navigator.clipboard.writeText(url);
       pushToast(t.feed.shareCopied);
     } catch {
       pushToast(url);
@@ -129,6 +130,31 @@ export function ShareMenu({
       }
     } catch {
       // User cancelled native share sheet
+    }
+  };
+
+  const handleDownloadPhoto = async (event: React.MouseEvent) => {
+    event.preventDefault();
+    event.stopPropagation();
+    if (!photoUrl) return;
+    setOpen(false);
+    try {
+      const result = await downloadImage(photoUrl, title);
+      pushToast(
+        result === 'downloaded'
+          ? locale === 'en'
+            ? 'Photo downloaded.'
+            : 'Foto berhasil diunduh.'
+          : locale === 'en'
+            ? 'Photo opened in a new tab — long-press to save it.'
+            : 'Foto dibuka di tab baru — tekan lama untuk menyimpannya.',
+      );
+    } catch {
+      pushToast(
+        locale === 'en'
+          ? 'This photo cannot be downloaded right now. It may have been hidden by moderation.'
+          : 'Foto ini belum bisa diunduh. Mungkin sudah disembunyikan moderasi.',
+      );
     }
   };
 
@@ -310,6 +336,33 @@ export function ShareMenu({
                 <line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
               </svg>
               <span>{t.feed.shareNative}</span>
+            </button>
+          ) : null}
+
+          {photoUrl ? (
+            <button
+              type="button"
+              role="menuitem"
+              className={styles.menuItem}
+              onClick={handleDownloadPhoto}
+            >
+              <svg
+                className={styles.itemIcon}
+                viewBox="0 0 24 24"
+                width="16"
+                height="16"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.9"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <path d="m7 10 5 5 5-5" />
+                <path d="M12 15V3" />
+              </svg>
+              <span>{t.feed.shareDownloadPhoto}</span>
             </button>
           ) : null}
 

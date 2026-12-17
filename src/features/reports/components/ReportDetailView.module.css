@@ -1179,6 +1179,23 @@
   place-items: center;
 }
 
+.lightboxDownloadBtn {
+  position: fixed;
+  top: 1rem;
+  right: 4rem;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background-color: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+}
+
+.lightboxDownloadBtn:hover {
+  background-color: rgba(255, 255, 255, 0.24);
+}
+
 .lightboxCloseBtn:hover {
   background-color: rgba(255, 255, 255, 0.24);
 }
