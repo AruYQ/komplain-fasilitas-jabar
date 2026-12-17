@@ -86,6 +86,7 @@ export interface Dictionary {
     shareTelegram: string;
     shareCopyLink: string;
     shareNative: string;
+    shareDownloadPhoto: string;
     joinRegion: string;
     joinRegionShort: string;
     joinedRegion: string;
@@ -390,6 +391,7 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
       shareTelegram: 'Telegram',
       shareCopyLink: 'Salin tautan',
       shareNative: 'Bagikan lainnya',
+      shareDownloadPhoto: 'Unduh foto',
       joinRegion: 'Ikuti Wilayah',
       joinRegionShort: 'Ikuti',
       joinedRegion: 'Mengikuti',
@@ -738,6 +740,7 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
       shareTelegram: 'Telegram',
       shareCopyLink: 'Copy link',
       shareNative: 'More options',
+      shareDownloadPhoto: 'Download photo',
       joinRegion: 'Join Region',
       joinRegionShort: 'Join',
       joinedRegion: 'Joined',
