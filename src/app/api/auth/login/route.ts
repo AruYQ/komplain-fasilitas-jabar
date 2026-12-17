@@ -30,7 +30,7 @@ export async function POST(request: Request) {
   const password = String(body.password ?? '');
   const requireOtp2fa = body.requireOtp2fa === true;
 
-  if (isSupabaseConfigured()) {
+  if (isSupabaseConfigured() && process.env.NEXT_PUBLIC_USE_SUPABASE_EMAIL_AUTH === 'true') {
     const supabase = await createSupabaseServerClient();
     if (supabase) {
       const { data, error } = await supabase.auth.signInWithPassword({

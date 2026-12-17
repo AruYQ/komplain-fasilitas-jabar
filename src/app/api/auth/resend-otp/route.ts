@@ -24,7 +24,7 @@ export async function POST(request: Request) {
   const email = String(body.email ?? '');
   const purpose = body.purpose === 'login' ? 'login' : 'register';
 
-  if (isSupabaseConfigured()) {
+  if (isSupabaseConfigured() && process.env.NEXT_PUBLIC_USE_SUPABASE_EMAIL_AUTH === 'true') {
     const supabase = await createSupabaseServerClient();
     if (supabase) {
       const { error } = await supabase.auth.resend({

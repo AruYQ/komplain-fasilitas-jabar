@@ -25,3 +25,18 @@ export function getSupabaseServiceRoleKey(): string | null {
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
   return key || null;
 }
+
+export function getSupabaseBridgeSecret(): string | null {
+  if (typeof window !== 'undefined') {
+    throw new Error('SUPABASE_BRIDGE_SECRET tidak boleh diakses di browser.');
+  }
+  const key = process.env.SUPABASE_BRIDGE_SECRET?.trim();
+  return key || null;
+}
+
+export function hasSupabaseServerWriteAccess(): boolean {
+  return (
+    isSupabaseConfigured() &&
+    (getSupabaseServiceRoleKey() !== null || getSupabaseBridgeSecret() !== null)
+  );
+}

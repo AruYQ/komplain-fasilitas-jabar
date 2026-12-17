@@ -19,6 +19,14 @@ import {
   sanitizePlainText,
 } from '@/lib/security/input-sanitizer';
 import type { ContentReportState, ContentReportTarget, PhotoKind } from '@/lib/supabase/types';
+import {
+  AUTO_VERIFY_PHOTO_VOTES,
+  AUTO_VERIFY_TEXT_VOTES,
+  MAX_COMMENTS_PER_HOUR,
+  MAX_REPORTS_PER_HOUR,
+  RepositoryError,
+  detectSensitiveOrSpamReason,
+} from './shared';
 import type {
   CategoryStatsItem,
   ContentFlagItem,
@@ -42,18 +50,7 @@ import type {
 
 const STORE_VERSION = 4;
 
-export const MAX_REPORTS_PER_HOUR = 5;
-export const MAX_COMMENTS_PER_HOUR = 15;
-
-export class RepositoryError extends Error {
-  constructor(
-    message: string,
-    public readonly statusCode: number = 400,
-  ) {
-    super(message);
-    this.name = 'RepositoryError';
-  }
-}
+export { MAX_COMMENTS_PER_HOUR, MAX_REPORTS_PER_HOUR, RepositoryError };
 
 interface StoredReport {
   id: string;
@@ -1802,27 +1799,7 @@ export async function createReport(input: {
   });
 }
 
-const PHONE_PII_RE = /(?:\+62|62|0)8[1-9][0-9\-\s]{6,12}/;
-const NIK_PII_RE = /\b\d{16}\b/;
-const URL_FLOOD_RE = /https?:\/\//gi;
-
-export const AUTO_VERIFY_PHOTO_VOTES = 5;
-export const AUTO_VERIFY_TEXT_VOTES = 10;
-
-export function detectSensitiveOrSpamReason(title: string, body: string): string | null {
-  const combined = `${title}\n${body}`;
-  if (NIK_PII_RE.test(combined)) {
-    return 'Sistem otomatis: terdeteksi pola 16 digit (diduga NIK/KTP) yang melanggar privasi.';
-  }
-  if (PHONE_PII_RE.test(combined)) {
-    return 'Sistem otomatis: terdeteksi pola nomor telepon pribadi yang perlu dicek moderator.';
-  }
-  const urlMatches = combined.match(URL_FLOOD_RE) ?? [];
-  if (urlMatches.length >= 3) {
-    return 'Sistem otomatis: terdeteksi >= 3 tautan eksternal (potensi spam).';
-  }
-  return null;
-}
+export { AUTO_VERIFY_PHOTO_VOTES, AUTO_VERIFY_TEXT_VOTES, detectSensitiveOrSpamReason };
 
 function evaluateAutoVerifyReport(db: LocalDbSchema, reportId: string): boolean {
   const report = db.reports.find((r) => r.id === reportId);

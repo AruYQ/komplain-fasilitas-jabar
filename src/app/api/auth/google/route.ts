@@ -25,7 +25,7 @@ export async function POST(request: Request) {
     body = {};
   }
 
-  if (isSupabaseConfigured()) {
+  if (isSupabaseConfigured() && process.env.NEXT_PUBLIC_GOOGLE_OAUTH_ENABLED === 'true') {
     const supabase = await createSupabaseServerClient();
     if (supabase) {
       const origin = new URL(request.url).origin;

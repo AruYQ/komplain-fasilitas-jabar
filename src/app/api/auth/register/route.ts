@@ -35,7 +35,7 @@ export async function POST(request: Request) {
     );
   }
 
-  if (isSupabaseConfigured()) {
+  if (isSupabaseConfigured() && process.env.NEXT_PUBLIC_USE_SUPABASE_EMAIL_AUTH === 'true') {
     const supabase = await createSupabaseServerClient();
     if (supabase) {
       const { data, error } = await supabase.auth.signUp({

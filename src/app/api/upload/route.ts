@@ -12,9 +12,10 @@ import {
 import { assertSameOriginRequest, checkIpRateLimit } from '@/lib/security/request-guard';
 import { getLocalDataDir } from '@/lib/storage-dir';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
+import { getSupabaseWriteContext } from '@/lib/supabase/bridge';
 import { isSupabaseConfigured } from '@/lib/supabase/config';
-import { createSupabaseServerClient } from '@/lib/supabase/server';
 import type { PhotoKind } from '@/lib/supabase/types';
+import { toSupabaseUserUuid } from '@/lib/supabase/uuid';
 
 export const runtime = 'nodejs';
 
@@ -82,44 +83,81 @@ export async function POST(request: Request) {
     const thumbPath = `${safeUserDir}/${photoId}_thumb.webp`;
 
     if (isSupabaseConfigured()) {
-      const storageClient = createSupabaseAdminClient() ?? (await createSupabaseServerClient());
-      if (!storageClient) {
+      const adminClient = createSupabaseAdminClient();
+      if (adminClient) {
+        const [detailUpload, thumbUpload] = await Promise.all([
+          adminClient.storage.from('report-photos').upload(detailPath, sanitized.detailBuffer, {
+            contentType: sanitized.contentType,
+            upsert: false,
+          }),
+          adminClient.storage.from('report-photos').upload(thumbPath, sanitized.thumbBuffer, {
+            contentType: sanitized.contentType,
+            upsert: false,
+          }),
+        ]);
+
+        if (!detailUpload.error && !thumbUpload.error) {
+          const { data: detailPublic } = adminClient.storage
+            .from('report-photos')
+            .getPublicUrl(detailPath);
+          const { data: thumbPublic } = adminClient.storage
+            .from('report-photos')
+            .getPublicUrl(thumbPath);
+
+          return NextResponse.json({
+            mode: 'supabase',
+            kind,
+            storagePath: detailPublic.publicUrl,
+            thumbPath: thumbPublic.publicUrl,
+            blurDataUrl: sanitized.blurDataUrl,
+            exifStripped: true,
+            dimensions: {
+              width: sanitized.detailWidth,
+              height: sanitized.detailHeight,
+            },
+          });
+        }
+      }
+
+      // Bridge Postgres media persistence fallback when service_role key isn't set on free tier
+      const writeCtx = getSupabaseWriteContext();
+      if (!writeCtx) {
         return NextResponse.json(
           { error: 'Koneksi penyimpanan Supabase belum tersedia.' },
           { status: 503 },
         );
       }
 
-      const [detailUpload, thumbUpload] = await Promise.all([
-        storageClient.storage.from('report-photos').upload(detailPath, sanitized.detailBuffer, {
-          contentType: sanitized.contentType,
-          upsert: false,
+      const uploaderUuid = toSupabaseUserUuid(session.userId);
+      const [detailRpc, thumbRpc] = await Promise.all([
+        writeCtx.client.rpc('kfj_store_media', {
+          p_secret: writeCtx.secret,
+          p_id: detailPath,
+          p_uploader_id: uploaderUuid,
+          p_content_type: sanitized.contentType,
+          p_data_base64: sanitized.detailBuffer.toString('base64'),
         }),
-        storageClient.storage.from('report-photos').upload(thumbPath, sanitized.thumbBuffer, {
-          contentType: sanitized.contentType,
-          upsert: false,
+        writeCtx.client.rpc('kfj_store_media', {
+          p_secret: writeCtx.secret,
+          p_id: thumbPath,
+          p_uploader_id: uploaderUuid,
+          p_content_type: sanitized.contentType,
+          p_data_base64: sanitized.thumbBuffer.toString('base64'),
         }),
       ]);
 
-      if (detailUpload.error || thumbUpload.error) {
+      if (detailRpc.error || thumbRpc.error) {
         return NextResponse.json(
           { error: 'Gagal menyimpan foto ke penyimpanan Supabase.' },
           { status: 502 },
         );
       }
 
-      const { data: detailPublic } = storageClient.storage
-        .from('report-photos')
-        .getPublicUrl(detailPath);
-      const { data: thumbPublic } = storageClient.storage
-        .from('report-photos')
-        .getPublicUrl(thumbPath);
-
       return NextResponse.json({
         mode: 'supabase',
         kind,
-        storagePath: detailPublic.publicUrl,
-        thumbPath: thumbPublic.publicUrl,
+        storagePath: `/api/media/${detailPath}`,
+        thumbPath: `/api/media/${thumbPath}`,
         blurDataUrl: sanitized.blurDataUrl,
         exifStripped: true,
         dimensions: {

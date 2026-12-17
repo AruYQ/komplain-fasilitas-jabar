@@ -15,7 +15,10 @@ import {
 } from '@/lib/security/auth-crypto';
 import { sanitizePlainText } from '@/lib/security/input-sanitizer';
 import { getLocalDataDir } from '@/lib/storage-dir';
+import { getSupabaseWriteContext } from '@/lib/supabase/bridge';
+import { hasSupabaseServerWriteAccess } from '@/lib/supabase/config';
 import type { UserRole } from '@/lib/supabase/types';
+import { toSupabaseUserUuid } from '@/lib/supabase/uuid';
 
 export class AuthStoreError extends Error {
   constructor(
@@ -105,7 +108,85 @@ export function toPublicAuthUser(user: StoredWebsiteUser): PublicAuthUser {
   };
 }
 
+function shouldUseSupabaseUsersBackend(): boolean {
+  if (process.env.KFJ_USERS_STORE_PATH?.trim()) {
+    return false;
+  }
+  return hasSupabaseServerWriteAccess();
+}
+
+function mapRowToStoredUser(row: Record<string, unknown>): StoredWebsiteUser {
+  return {
+    id: String(row.id),
+    email: String(row.email),
+    username: String(row.username),
+    displayName: String(row.display_name),
+    initials: String(row.initials ?? 'WJ'),
+    role: (row.role as UserRole) ?? 'user',
+    regionSlug: String(row.region_slug ?? 'kota-bandung'),
+    regionHint: String(row.region_hint ?? 'Kota Bandung'),
+    provider: row.provider === 'google' ? 'google' : 'website',
+    passwordHash: (row.password_hash as string | null) ?? null,
+    emailVerified: Boolean(row.email_verified),
+    termsAcceptedAt: String(row.terms_accepted_at ?? new Date().toISOString()),
+    failedLoginAttempts: Number(row.failed_login_attempts ?? 0),
+    lockedUntil: (row.locked_until as string | null) ?? null,
+    otpHash: (row.otp_hash as string | null) ?? null,
+    otpSalt: (row.otp_salt as string | null) ?? null,
+    otpExpiresAt: (row.otp_expires_at as string | null) ?? null,
+    otpAttempts: Number(row.otp_attempts ?? 0),
+    otpLastSentAt: (row.otp_last_sent_at as string | null) ?? null,
+    otpPurpose:
+      row.otp_purpose === 'login' ? 'login' : row.otp_purpose === 'register' ? 'register' : null,
+    createdAt: String(row.created_at ?? new Date().toISOString()),
+    updatedAt: String(row.updated_at ?? new Date().toISOString()),
+  };
+}
+
+function toDbAccountPayload(user: StoredWebsiteUser) {
+  return {
+    id: toSupabaseUserUuid(user.id),
+    email: user.email,
+    username: user.username,
+    display_name: user.displayName,
+    initials: user.initials,
+    role: user.role,
+    region_slug: user.regionSlug,
+    region_hint: user.regionHint,
+    provider: user.provider,
+    password_hash: user.passwordHash,
+    email_verified: user.emailVerified,
+    terms_accepted_at: user.termsAcceptedAt,
+    failed_login_attempts: user.failedLoginAttempts,
+    locked_until: user.lockedUntil,
+    otp_hash: user.otpHash,
+    otp_salt: user.otpSalt,
+    otp_expires_at: user.otpExpiresAt,
+    otp_attempts: user.otpAttempts,
+    otp_last_sent_at: user.otpLastSentAt,
+    otp_purpose: user.otpPurpose,
+    created_at: user.createdAt,
+  };
+}
+
 async function readUsersDb(): Promise<UsersDbSchema> {
+  if (shouldUseSupabaseUsersBackend()) {
+    const ctx = getSupabaseWriteContext();
+    if (ctx) {
+      const { data, error } = await ctx.client.rpc('kfj_list_website_accounts', {
+        p_secret: ctx.secret,
+      });
+      if (error) {
+        throw new AuthStoreError(`Gagal membaca akun pengguna: ${error.message}`, 500);
+      }
+      const rows = Array.isArray(data) ? (data as Array<Record<string, unknown>>) : [];
+      return {
+        version: USERS_STORE_VERSION,
+        users: rows.map(mapRowToStoredUser),
+      };
+    }
+  }
+
   const filePath = getUsersStorePath();
   try {
     const raw = await fs.readFile(/*turbopackIgnore: true*/ filePath, 'utf8');
@@ -129,17 +210,51 @@ async function writeUsersAtomically(filePath: string, data: UsersDbSchema): Prom
   await fs.rename(/*turbopackIgnore: true*/ tempPath, filePath);
 }
 
+async function syncSupabaseAccountDiff(
+  beforeMap: Map<string, string>,
+  usersAfter: StoredWebsiteUser[],
+): Promise<void> {
+  const ctx = getSupabaseWriteContext();
+  if (!ctx) return;
+  for (const user of usersAfter) {
+    const normalizedId = toSupabaseUserUuid(user.id);
+    if (user.id !== normalizedId) {
+      user.id = normalizedId;
+    }
+    const serialized = JSON.stringify(user);
+    if (beforeMap.get(user.id) !== serialized) {
+      const { error } = await ctx.client.rpc('kfj_website_account_upsert', {
+        p_secret: ctx.secret,
+        p_payload: toDbAccountPayload(user),
+      });
+      if (error) {
+        throw new AuthStoreError(`Gagal menyimpan akun ke database: ${error.message}`, 500);
+      }
+    }
+  }
+}
+
 async function mutateUsersDb<T>(mutator: (db: UsersDbSchema) => T | Promise<T>): Promise<T> {
   const run = usersWriteQueue.then(async () => {
+    const useSupabase = shouldUseSupabaseUsersBackend();
     const db = await readUsersDb();
+    const beforeMap = new Map(db.users.map((u) => [u.id, JSON.stringify(u)]));
     try {
       const result = await mutator(db);
-      await writeUsersAtomically(getUsersStorePath(), db);
+      if (useSupabase) {
+        await syncSupabaseAccountDiff(beforeMap, db.users);
+      } else {
+        await writeUsersAtomically(getUsersStorePath(), db);
+      }
       return result;
     } catch (error) {
       // Security counters (failedLoginAttempts, lockedUntil, otpAttempts) must persist even on rejected attempts
       if (error instanceof AuthStoreError) {
-        await writeUsersAtomically(getUsersStorePath(), db);
+        if (useSupabase) {
+          await syncSupabaseAccountDiff(beforeMap, db.users);
+        } else {
+          await writeUsersAtomically(getUsersStorePath(), db);
+        }
       }
       throw error;
     }
@@ -168,7 +283,8 @@ function issueOtpFields(email: string, purpose: 'register' | 'login') {
 
 export async function getWebsiteUserById(userId: string): Promise<PublicAuthUser | null> {
   const db = await readUsersDb();
-  const found = db.users.find((u) => u.id === userId);
+  const mappedId = toSupabaseUserUuid(userId);
+  const found = db.users.find((u) => u.id === userId || u.id === mappedId);
   return found ? toPublicAuthUser(found) : null;
 }
 
@@ -337,7 +453,7 @@ export async function registerWebsiteUser(input: {
       Object.assign(existingByEmail, fields);
     } else {
       db.users.push({
-        id: `web-${randomUUID()}`,
+        id: shouldUseSupabaseUsersBackend() ? randomUUID() : `web-${randomUUID()}`,
         email,
         username,
         displayName,
@@ -572,7 +688,7 @@ export async function loginWithGoogleSandbox(input: {
         : `warga.${randomInt(100, 999)}`;
 
     const created: StoredWebsiteUser = {
-      id: `google-${randomUUID()}`,
+      id: shouldUseSupabaseUsersBackend() ? randomUUID() : `google-${randomUUID()}`,
       email,
       username: uniqueUsername,
       displayName,
