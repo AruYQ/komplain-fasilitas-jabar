@@ -661,6 +661,51 @@ export async function updateWebsiteUserProfile(input: {
   throw new AuthStoreError('Profil akun tidak ditemukan.', 404);
 }
 
+/**
+ * A username is only reserved once its owner verifies their email. Pending
+ * (unverified) registrations must not squat a username: someone who typed a
+ * wrong/nonexistent email would otherwise block the real owner forever.
+ * When a new registration claims a username held by pending accounts of
+ * other emails, rename those pendings to a unique placeholder and burn
+ * their OTPs. Renaming (instead of deleting) matters because the Supabase
+ * sync only upserts — a local deletion would never reach the database,
+ * while the rename syncs through mutateUsersDb like any other change.
+ */
+function releasePendingUsernameHolders(
+  db: UsersDbSchema,
+  username: string,
+  exceptEmail: string,
+): void {
+  const nowIso = new Date().toISOString();
+  for (const holder of db.users) {
+    if (holder.username !== username || holder.email === exceptEmail || holder.emailVerified) {
+      continue;
+    }
+    const idPart =
+      holder.id
+        .replace(/[^a-z0-9]/gi, '')
+        .toLowerCase()
+        .slice(0, 12) || 'warga';
+    let candidate = `pending-${idPart}`;
+    let suffix = 2;
+    while (
+      db.users.some((u) => u !== holder && u.username === candidate) ||
+      isReservedUsername(candidate)
+    ) {
+      candidate = `pending-${idPart.slice(0, 9)}-${suffix}`;
+      suffix += 1;
+    }
+    holder.username = candidate;
+    holder.otpHash = null;
+    holder.otpSalt = null;
+    holder.otpExpiresAt = null;
+    holder.otpAttempts = 0;
+    holder.otpLastSentAt = null;
+    holder.otpPurpose = null;
+    holder.updatedAt = nowIso;
+  }
+}
+
 export async function registerWebsiteUser(input: {
   displayName: string;
   username: string;
@@ -723,9 +768,13 @@ export async function registerWebsiteUser(input: {
 
   return mutateUsersDb((db) => {
     const existingByEmail = db.users.find((u) => u.email === email);
-    const existingByUsername = db.users.find((u) => u.username === username && u.email !== email);
+    // Only a verified account reserves its username; pending registrations
+    // of other emails are released below instead of blocking this signup.
+    const verifiedUsernameHolder = db.users.find(
+      (u) => u.username === username && u.email !== email && u.emailVerified,
+    );
 
-    if (existingByUsername) {
+    if (verifiedUsernameHolder) {
       throw new AuthStoreError('Username sudah digunakan warga lain. Pilih username lain.', 409);
     }
 
@@ -737,6 +786,8 @@ export async function registerWebsiteUser(input: {
         'email_already_registered',
       );
     }
+
+    releasePendingUsernameHolders(db, username, email);
 
     const { code, fields } = issueOtpFields(email, 'register');
     const nowIso = new Date().toISOString();
@@ -835,6 +886,22 @@ export async function verifyWebsiteOtp(input: {
         );
       }
       throw new AuthStoreError('Kode OTP salah atau sudah kedaluwarsa.', 401);
+    }
+
+    if (!user.emailVerified) {
+      // Anti-race: another account may have verified this username while
+      // this registration was pending. Never create a second verified
+      // owner of the same username.
+      const verifiedHolder = db.users.find(
+        (u) => u.id !== user.id && u.username === user.username && u.emailVerified,
+      );
+      if (verifiedHolder) {
+        throw new AuthStoreError(
+          'Username sudah digunakan warga lain yang terverifikasi. Daftar ulang dengan username lain.',
+          409,
+          'username_taken',
+        );
+      }
     }
 
     user.emailVerified = true;
