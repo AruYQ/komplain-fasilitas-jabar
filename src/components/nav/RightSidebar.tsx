@@ -1,6 +1,8 @@
 'use client';
 
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import { useState } from 'react';
 import { WestJavaTileMap3D } from '@/features/map3d/WestJavaTileMap3D';
 import type { ProvinceStatsSummary, RegionStatsItem } from '@/features/reports/types';
 import { SectionErrorBoundary } from '@/components/ui/SectionErrorBoundary';
@@ -13,9 +15,117 @@ interface RightSidebarProps {
   summary: ProvinceStatsSummary;
 }
 
+const REGION_RULES_ID = [
+  {
+    id: 'privacy',
+    title: '1. Jaga privasi wajah & plat nomor',
+    body: 'Sensor wajah warga, plat nomor kendaraan, dan hindari menulis nomor HP atau alamat rumah persis.',
+  },
+  {
+    id: 'location',
+    title: '2. Sebutkan lokasi & kecamatan jelas',
+    body: 'Cantumkan nama kecamatan dan patokan fasilitas umum agar warga dan petugas mudah memverifikasi.',
+  },
+  {
+    id: 'photo',
+    title: '3. Unggah foto kondisi nyata',
+    body: 'Gunakan foto langsung dari lapangan tanpa rekayasa. Metadata GPS (EXIF) dihapus otomatis.',
+  },
+  {
+    id: 'duplicate',
+    title: '4. Tidak spam / laporan duplikat',
+    body: 'Periksa laporan serupa terlebih dahulu dan gunakan tombol dukung jika masalahnya sama.',
+  },
+] as const;
+
+const REGION_RULES_EN = [
+  {
+    id: 'privacy',
+    title: '1. Protect faces & license plates',
+    body: 'Avoid exposing bystanders’ faces, license plates, phone numbers, or exact home addresses.',
+  },
+  {
+    id: 'location',
+    title: '2. Specify district & landmark',
+    body: 'Include the district name and a public landmark so residents and responders can locate the issue.',
+  },
+  {
+    id: 'photo',
+    title: '3. Upload real on-site photos',
+    body: 'Attach genuine photos of the facility condition. Photo GPS/EXIF metadata is stripped automatically.',
+  },
+  {
+    id: 'duplicate',
+    title: '4. No spam or duplicate reports',
+    body: 'Check existing reports first and upvote an existing thread if the same issue is already listed.',
+  },
+] as const;
+
 export function RightSidebar({ regions, summary }: RightSidebarProps) {
+  const pathname = usePathname();
   const { locale, t } = useI18n();
   const recentPosts = useRecentPosts();
+  const [openRuleId, setOpenRuleId] = useState<string | null>('privacy');
+
+  const activeRegionSlug = pathname.startsWith('/daerah/')
+    ? pathname.slice('/daerah/'.length).split('/')[0] || null
+    : null;
+  const activeRegion = activeRegionSlug
+    ? (regions.find((r) => r.regionSlug === activeRegionSlug) ?? null)
+    : null;
+
+  const rules = locale === 'en' ? REGION_RULES_EN : REGION_RULES_ID;
+  const rulesHeading = activeRegion
+    ? locale === 'en'
+      ? `j/${activeRegion.regionName} Rules`
+      : `Aturan j/${activeRegion.regionName}`
+    : locale === 'en'
+      ? 'Reporting Rules'
+      : 'Aturan Laporan';
+
+  const rulesSection = (
+    <section className={styles.widget} aria-label={rulesHeading}>
+      <div className={styles.widgetHead}>
+        <h2 className={styles.widgetTitle}>{rulesHeading}</h2>
+        <Link href="/aturan" className={styles.widgetLink}>
+          {t.nav.rules} →
+        </Link>
+      </div>
+
+      <div className={styles.rulesList}>
+        {rules.map((rule) => {
+          const isOpen = openRuleId === rule.id;
+          return (
+            <div key={rule.id} className={styles.ruleItem}>
+              <button
+                type="button"
+                className={styles.ruleTrigger}
+                aria-expanded={isOpen}
+                onClick={() => setOpenRuleId((prev) => (prev === rule.id ? null : rule.id))}
+              >
+                <span className={styles.ruleTitle}>{rule.title}</span>
+                <svg
+                  viewBox="0 0 24 24"
+                  width="14"
+                  height="14"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  className={`${styles.ruleChevron} ${isOpen ? styles.ruleChevronOpen : ''}`}
+                  aria-hidden="true"
+                >
+                  <path d="m6 9 6 6 6-6" />
+                </svg>
+              </button>
+              {isOpen ? <p className={styles.ruleBody}>{rule.body}</p> : null}
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
 
   return (
     <aside
@@ -24,6 +134,8 @@ export function RightSidebar({ regions, summary }: RightSidebarProps) {
         locale === 'en' ? 'West Java map and statistics' : 'Peta dan statistik Jawa Barat'
       }
     >
+      {activeRegion ? rulesSection : null}
+
       {recentPosts.length > 0 ? (
         <section className={styles.widget} aria-label={t.feed.recentPosts}>
           <div className={styles.widgetHead}>
@@ -116,6 +228,8 @@ export function RightSidebar({ regions, summary }: RightSidebarProps) {
 
         <p className={styles.honestNote}>{t.stats.realDataOnlyNote}</p>
       </section>
+
+      {!activeRegion ? rulesSection : null}
 
       <footer
         className={styles.footer}

@@ -75,11 +75,7 @@ export default async function RegionFeedPage({
 
   return (
     <div>
-      <RegionalHeader
-        region={regionStat}
-        initialRating={regionRating}
-        highlightReport={feedData.items[0] ?? null}
-      />
+      <RegionalHeader region={regionStat} initialRating={regionRating} />
       <FeedView
         initialData={feedData}
         currentSort={sort}

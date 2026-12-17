@@ -260,16 +260,10 @@
   overflow: hidden;
 }
 
-.categoryPill {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.34rem;
-  padding: 0.14rem 0.52rem 0.14rem 0.42rem;
-  border-radius: var(--radius-pill);
-  background-color: var(--surface-subtle);
-  color: var(--secondary);
-  font-size: 0.73rem;
+.categoryPlain {
+  font-size: 0.76rem;
   font-weight: 600;
+  color: var(--secondary);
   white-space: nowrap;
   flex-shrink: 0;
 }
@@ -538,6 +532,38 @@
 
 .cardCompact .actionCount {
   font-size: 0.76rem;
+}
+
+.viewDetailsLink {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  height: 32px;
+  padding: 0 0.78rem;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  background-color: transparent;
+  color: var(--secondary);
+  font-size: 0.76rem;
+  font-weight: 700;
+  white-space: nowrap;
+  transition:
+    background-color 140ms var(--ease-out),
+    border-color 140ms var(--ease-out),
+    color 140ms var(--ease-out);
+}
+
+.cardCompact .viewDetailsLink {
+  height: 28px;
+  padding: 0 0.65rem;
+  font-size: 0.73rem;
+}
+
+.viewDetailsLink:hover {
+  background-color: var(--surface-subtle);
+  border-color: var(--brand);
+  color: var(--brand);
 }
 
 @media (prefers-reduced-motion: reduce) {

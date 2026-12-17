@@ -264,231 +264,95 @@ export function UserProfileView({ profile }: UserProfileViewProps) {
 
   return (
     <div className={styles.wrapper}>
-      {/* Profile Cover & Clean Non-Overlapping Identity Header */}
+      {/* Unified Symmetrical Profile Identity Card */}
       <header className={styles.profileHeader}>
         <div className={styles.banner} aria-hidden="true" />
 
-        <div className={styles.avatarRow}>
-          {profileAvatarUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={profileAvatarUrl} alt={profileDisplayName} className={styles.avatarImg} />
-          ) : (
-            <span
-              className={`${styles.avatar} ${isModOrAdmin ? styles.avatarMod : ''} mono`}
-              aria-hidden="true"
-            >
-              {profileInitials}
-            </span>
-          )}
-
-          {isOwner ? (
-            <div className={styles.ownerActionsRow}>
-              <button
-                type="button"
-                className={`${styles.ownerAction} ${editOpen ? styles.ownerActionActive : ''}`}
-                onClick={openEditor}
-                aria-expanded={editOpen}
+        <div className={styles.profileBody}>
+          <div className={styles.avatarRow}>
+            {profileAvatarUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={profileAvatarUrl} alt={profileDisplayName} className={styles.avatarImg} />
+            ) : (
+              <span
+                className={`${styles.avatar} ${isModOrAdmin ? styles.avatarMod : ''} mono`}
+                aria-hidden="true"
               >
-                {editOpen ? (isEn ? 'Close' : 'Tutup') : labels.editProfile}
-              </button>
-              <Link href="/pengaturan" className={styles.ownerActionSecondary}>
-                {labels.settingsShort}
-              </Link>
-            </div>
-          ) : null}
-        </div>
+                {profileInitials}
+              </span>
+            )}
 
-        <div className={styles.identityBlock}>
-          <div className={styles.nameRow}>
-            <h1 className={styles.displayName}>{profileDisplayName}</h1>
-            {profile.isVerifiedAccount ? (
-              <span className={styles.verifiedBadge}>
+            {isOwner ? (
+              <div className={styles.ownerActionsRow}>
+                <button
+                  type="button"
+                  className={`${styles.ownerAction} ${editOpen ? styles.ownerActionActive : ''}`}
+                  onClick={openEditor}
+                  aria-expanded={editOpen}
+                >
+                  {editOpen ? (isEn ? 'Close' : 'Tutup') : labels.editProfile}
+                </button>
+                <Link href="/pengaturan" className={styles.ownerActionSecondary}>
+                  {labels.settingsShort}
+                </Link>
+              </div>
+            ) : null}
+          </div>
+
+          <div className={styles.identityBlock}>
+            <div className={styles.nameRow}>
+              <h1 className={styles.displayName}>{profileDisplayName}</h1>
+              {profile.isVerifiedAccount ? (
+                <span className={styles.verifiedBadge}>
+                  <svg
+                    viewBox="0 0 24 24"
+                    width="12"
+                    height="12"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.4"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <circle cx="12" cy="12" r="10" />
+                    <path d="m9 12 2 2 4-4" />
+                  </svg>
+                  <span>{labels.verified}</span>
+                </span>
+              ) : null}
+            </div>
+
+            <div className={styles.metaRow}>
+              <span className={`${styles.handle} mono`}>u/{profile.username}</span>
+              <span className={styles.dot} aria-hidden="true">
+                ·
+              </span>
+              <span className={`${styles.roleBadge} ${isModOrAdmin ? styles.roleBadgeMod : ''}`}>
+                {roleLabel}
+              </span>
+              <span className={styles.regionPill}>
                 <svg
                   viewBox="0 0 24 24"
-                  width="12"
-                  height="12"
+                  width="11"
+                  height="11"
                   fill="none"
                   stroke="currentColor"
-                  strokeWidth="2.4"
+                  strokeWidth="2.2"
                   strokeLinecap="round"
                   strokeLinejoin="round"
                   aria-hidden="true"
                 >
-                  <circle cx="12" cy="12" r="10" />
-                  <path d="m9 12 2 2 4-4" />
+                  <path d="M12 21s-6-5.3-6-10a6 6 0 1 1 12 0c0 4.7-6 10-6 10Z" />
+                  <circle cx="12" cy="11" r="2.2" />
                 </svg>
-                <span>{labels.verified}</span>
+                <span>{profileRegionHint}</span>
               </span>
-            ) : null}
-          </div>
-
-          <div className={styles.metaRow}>
-            <span className={`${styles.handle} mono`}>u/{profile.username}</span>
-            <span className={styles.dot} aria-hidden="true">
-              ·
-            </span>
-            <span className={`${styles.roleBadge} ${isModOrAdmin ? styles.roleBadgeMod : ''}`}>
-              {roleLabel}
-            </span>
-            <span className={styles.regionPill}>
-              <svg
-                viewBox="0 0 24 24"
-                width="11"
-                height="11"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M12 21s-6-5.3-6-10a6 6 0 1 1 12 0c0 4.7-6 10-6 10Z" />
-                <circle cx="12" cy="11" r="2.2" />
-              </svg>
-              <span>{profileRegionHint}</span>
-            </span>
+            </div>
           </div>
         </div>
 
-        {isOwner && editOpen ? (
-          <form className={styles.editPanel} onSubmit={handleSaveProfile} noValidate>
-            <div className={styles.editHead}>
-              <h2 className={styles.editTitle}>
-                {isEn ? 'Edit Display Name & Photo' : 'Ubah Nama & Foto Profil'}
-              </h2>
-            </div>
-
-            {viewer?.provider === 'dummy' ? (
-              <p className={styles.demoWarning}>
-                {isEn
-                  ? 'Preview demo accounts cannot save permanent profile changes. Sign in with Google or a citizen account first.'
-                  : 'Akun demo pratinjau tidak menyimpan perubahan permanen. Masuk dengan Google atau akun warga terlebih dahulu.'}
-              </p>
-            ) : null}
-
-            <div className={styles.avatarEditRow}>
-              {!clearAvatar && draftAvatarUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={draftAvatarUrl}
-                  alt={draftName || profileDisplayName}
-                  className={styles.avatarPreviewImg}
-                />
-              ) : (
-                <span className={`${styles.avatarPreviewFallback} mono`} aria-hidden="true">
-                  {profileInitials}
-                </span>
-              )}
-
-              <div className={styles.avatarEditControls}>
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp"
-                  className="sr-only"
-                  onChange={handleAvatarFileChange}
-                />
-                <div className={styles.avatarButtons}>
-                  <button
-                    type="button"
-                    className={styles.uploadPhotoBtn}
-                    disabled={uploadingAvatar || savingProfile || viewer?.provider === 'dummy'}
-                    onClick={() => fileInputRef.current?.click()}
-                  >
-                    {uploadingAvatar
-                      ? isEn
-                        ? 'Uploading...'
-                        : 'Mengunggah...'
-                      : isEn
-                        ? 'Choose Photo'
-                        : 'Pilih Foto'}
-                  </button>
-                  {(!clearAvatar && draftAvatarUrl) || profileAvatarUrl ? (
-                    <button
-                      type="button"
-                      className={styles.removePhotoBtn}
-                      disabled={uploadingAvatar || savingProfile || viewer?.provider === 'dummy'}
-                      onClick={() => {
-                        setDraftAvatarUrl(null);
-                        setClearAvatar(true);
-                      }}
-                    >
-                      {isEn ? 'Remove Photo' : 'Hapus Foto'}
-                    </button>
-                  ) : null}
-                </div>
-                <span className={styles.avatarHint}>
-                  {isEn
-                    ? 'JPG, PNG, or WebP (max 5 MB). EXIF metadata is stripped automatically.'
-                    : 'JPG, PNG, atau WebP (maks. 5 MB). Metadata EXIF dihapus otomatis.'}
-                </span>
-              </div>
-            </div>
-
-            <div className={styles.editFieldsGrid}>
-              <label className={styles.fieldLabel}>
-                <span>{isEn ? 'Display Name' : 'Nama Tampilan'}</span>
-                <input
-                  type="text"
-                  className={styles.fieldInput}
-                  minLength={3}
-                  maxLength={60}
-                  required
-                  disabled={savingProfile || viewer?.provider === 'dummy'}
-                  value={draftName}
-                  onChange={(e) => setDraftName(e.target.value)}
-                />
-              </label>
-
-              <label className={styles.fieldLabel}>
-                <span>{isEn ? 'Regency / City' : 'Kabupaten / Kota'}</span>
-                <select
-                  className={styles.fieldSelect}
-                  disabled={savingProfile || viewer?.provider === 'dummy'}
-                  value={draftRegionSlug}
-                  onChange={(e) => setDraftRegionSlug(e.target.value)}
-                >
-                  {WEST_JAVA_REGIONS.map((reg) => (
-                    <option key={reg.slug} value={reg.slug}>
-                      {reg.displayName}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-
-            {editError ? (
-              <p className={styles.editError} role="alert">
-                {editError}
-              </p>
-            ) : null}
-
-            <div className={styles.editFooter}>
-              <button
-                type="button"
-                className={styles.cancelEditBtn}
-                onClick={() => setEditOpen(false)}
-              >
-                {isEn ? 'Cancel' : 'Batal'}
-              </button>
-              <button
-                type="submit"
-                className={styles.saveEditBtn}
-                disabled={savingProfile || uploadingAvatar || viewer?.provider === 'dummy'}
-              >
-                {savingProfile
-                  ? isEn
-                    ? 'Saving...'
-                    : 'Menyimpan...'
-                  : isEn
-                    ? 'Save Changes'
-                    : 'Simpan Perubahan'}
-              </button>
-            </div>
-          </form>
-        ) : null}
-
-        {/* 4-Column Mono Stats Bar */}
+        {/* Docked 4-Column Symmetrical Stats Footer */}
         <div
           className={styles.statsGrid}
           aria-label={isEn ? 'Public contribution summary' : 'Ringkasan kontribusi publik'}
@@ -511,6 +375,144 @@ export function UserProfileView({ profile }: UserProfileViewProps) {
           </div>
         </div>
       </header>
+
+      {isOwner && editOpen ? (
+        <form className={styles.editPanel} onSubmit={handleSaveProfile} noValidate>
+          <div className={styles.editHead}>
+            <h2 className={styles.editTitle}>
+              {isEn ? 'Edit Display Name & Photo' : 'Ubah Nama & Foto Profil'}
+            </h2>
+          </div>
+
+          {viewer?.provider === 'dummy' ? (
+            <p className={styles.demoWarning}>
+              {isEn
+                ? 'Preview demo accounts cannot save permanent profile changes. Sign in with Google or a citizen account first.'
+                : 'Akun demo pratinjau tidak menyimpan perubahan permanen. Masuk dengan Google atau akun warga terlebih dahulu.'}
+            </p>
+          ) : null}
+
+          <div className={styles.avatarEditRow}>
+            {!clearAvatar && draftAvatarUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={draftAvatarUrl}
+                alt={draftName || profileDisplayName}
+                className={styles.avatarPreviewImg}
+              />
+            ) : (
+              <span className={`${styles.avatarPreviewFallback} mono`} aria-hidden="true">
+                {profileInitials}
+              </span>
+            )}
+
+            <div className={styles.avatarEditControls}>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                className="sr-only"
+                onChange={handleAvatarFileChange}
+              />
+              <div className={styles.avatarButtons}>
+                <button
+                  type="button"
+                  className={styles.uploadPhotoBtn}
+                  disabled={uploadingAvatar || savingProfile || viewer?.provider === 'dummy'}
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  {uploadingAvatar
+                    ? isEn
+                      ? 'Uploading...'
+                      : 'Mengunggah...'
+                    : isEn
+                      ? 'Choose Photo'
+                      : 'Pilih Foto'}
+                </button>
+                {(!clearAvatar && draftAvatarUrl) || profileAvatarUrl ? (
+                  <button
+                    type="button"
+                    className={styles.removePhotoBtn}
+                    disabled={uploadingAvatar || savingProfile || viewer?.provider === 'dummy'}
+                    onClick={() => {
+                      setDraftAvatarUrl(null);
+                      setClearAvatar(true);
+                    }}
+                  >
+                    {isEn ? 'Remove Photo' : 'Hapus Foto'}
+                  </button>
+                ) : null}
+              </div>
+              <span className={styles.avatarHint}>
+                {isEn
+                  ? 'JPG, PNG, or WebP (max 5 MB). EXIF metadata is stripped automatically.'
+                  : 'JPG, PNG, atau WebP (maks. 5 MB). Metadata EXIF dihapus otomatis.'}
+              </span>
+            </div>
+          </div>
+
+          <div className={styles.editFieldsGrid}>
+            <label className={styles.fieldLabel}>
+              <span>{isEn ? 'Display Name' : 'Nama Tampilan'}</span>
+              <input
+                type="text"
+                className={styles.fieldInput}
+                minLength={3}
+                maxLength={60}
+                required
+                disabled={savingProfile || viewer?.provider === 'dummy'}
+                value={draftName}
+                onChange={(e) => setDraftName(e.target.value)}
+              />
+            </label>
+
+            <label className={styles.fieldLabel}>
+              <span>{isEn ? 'Regency / City' : 'Kabupaten / Kota'}</span>
+              <select
+                className={styles.fieldSelect}
+                disabled={savingProfile || viewer?.provider === 'dummy'}
+                value={draftRegionSlug}
+                onChange={(e) => setDraftRegionSlug(e.target.value)}
+              >
+                {WEST_JAVA_REGIONS.map((reg) => (
+                  <option key={reg.slug} value={reg.slug}>
+                    {reg.displayName}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+
+          {editError ? (
+            <p className={styles.editError} role="alert">
+              {editError}
+            </p>
+          ) : null}
+
+          <div className={styles.editFooter}>
+            <button
+              type="button"
+              className={styles.cancelEditBtn}
+              onClick={() => setEditOpen(false)}
+            >
+              {isEn ? 'Cancel' : 'Batal'}
+            </button>
+            <button
+              type="submit"
+              className={styles.saveEditBtn}
+              disabled={savingProfile || uploadingAvatar || viewer?.provider === 'dummy'}
+            >
+              {savingProfile
+                ? isEn
+                  ? 'Saving...'
+                  : 'Menyimpan...'
+                : isEn
+                  ? 'Save Changes'
+                  : 'Simpan Perubahan'}
+            </button>
+          </div>
+        </form>
+      ) : null}
 
       {/* Reddit Underline Tab Bar */}
       <div className={styles.tabBar} role="tablist" aria-label={profileDisplayName}>

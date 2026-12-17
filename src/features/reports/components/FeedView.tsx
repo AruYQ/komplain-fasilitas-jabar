@@ -50,14 +50,6 @@ const CATEGORY_DOT_CLASSES: Record<CategorySlug, string | undefined> = {
   lainnya: styles.catLainnya,
 };
 
-const STATUS_CYCLE = ['all', 'active', 'selesai'] as const;
-
-function getNextStatus(current: string): string {
-  const index = STATUS_CYCLE.indexOf(current as (typeof STATUS_CYCLE)[number]);
-  if (index === -1) return 'all';
-  return STATUS_CYCLE[(index + 1) % STATUS_CYCLE.length] ?? 'all';
-}
-
 export function FeedView({
   initialData,
   currentSort,
@@ -70,6 +62,7 @@ export function FeedView({
   const router = useRouter();
   const prefs = usePreferences();
   const { locale, t } = useI18n();
+  const isEn = locale === 'en';
   const [isPending, startTransition] = useTransition();
 
   const feedKey = `${currentSort}|${currentCategory}|${currentRegion}|${currentStatus}|${currentQuery}|${lockedRegionSlug ?? ''}`;
@@ -84,23 +77,22 @@ export function FeedView({
   });
   const [loadingMore, setLoadingMore] = useState(false);
 
-  const [regionMenuOpen, setRegionMenuOpen] = useState(false);
-  const [regionSearch, setRegionSearch] = useState('');
-  const regionMenuRef = useRef<HTMLDivElement>(null);
+  const [filterOpen, setFilterOpen] = useState(false);
+  const filterAnchorRef = useRef<HTMLDivElement>(null);
   const trendingRailRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!regionMenuOpen) return;
+    if (!filterOpen) return;
 
     const handlePointerDown = (event: MouseEvent) => {
-      if (regionMenuRef.current && !regionMenuRef.current.contains(event.target as Node)) {
-        setRegionMenuOpen(false);
+      if (filterAnchorRef.current && !filterAnchorRef.current.contains(event.target as Node)) {
+        setFilterOpen(false);
       }
     };
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
-        setRegionMenuOpen(false);
+        setFilterOpen(false);
       }
     };
 
@@ -110,7 +102,7 @@ export function FeedView({
       document.removeEventListener('mousedown', handlePointerDown);
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [regionMenuOpen]);
+  }, [filterOpen]);
 
   const extraItems = pagination.key === feedKey ? pagination.items : [];
   const hasMore = pagination.key === feedKey ? pagination.hasMore : initialData.hasMore;
@@ -174,18 +166,22 @@ export function FeedView({
   };
 
   const getStatusLabel = (status: string): string => {
-    if (status === 'all') return locale === 'en' ? 'All' : 'Semua';
-    if (status === 'active') return locale === 'en' ? 'Active' : 'Aktif';
+    if (status === 'all') return isEn ? 'All' : 'Semua';
+    if (status === 'active') return isEn ? 'Active' : 'Aktif';
     if (status in t.status) return t.status[status as ReportStatus];
-    return locale === 'en' ? 'All' : 'Semua';
+    return isEn ? 'All' : 'Semua';
   };
 
+  const activeFilterCount =
+    (currentCategory !== 'all' ? 1 : 0) +
+    (currentStatus !== 'all' ? 1 : 0) +
+    (!lockedRegionSlug && currentRegion !== 'all' ? 1 : 0);
+
   const selectedRegionOption = WEST_JAVA_REGIONS.find((region) => region.slug === currentRegion);
-  const filteredRegions = regionSearch.trim()
-    ? WEST_JAVA_REGIONS.filter((region) =>
-        region.displayName.toLowerCase().includes(regionSearch.trim().toLowerCase()),
-      )
-    : WEST_JAVA_REGIONS;
+  const selectedCategoryLabel =
+    currentCategory !== 'all' && currentCategory in SHORT_CATEGORY_LABELS
+      ? SHORT_CATEGORY_LABELS[currentCategory as CategorySlug][locale]
+      : null;
 
   const isCardDensity = prefs.density === 'card';
   const densityToggleLabel = isCardDensity
@@ -195,17 +191,10 @@ export function FeedView({
   const sortOptions: readonly [FeedSortMode, string, string][] = [
     ['trending', t.feed.sortTrending, t.feed.sortTrending],
     ['terbaru', t.feed.sortNewest, t.feed.sortNewest],
-    ['didukung', locale === 'en' ? 'Top' : 'Terbanyak', t.feed.sortSupported],
+    ['didukung', isEn ? 'Top' : 'Terbanyak', t.feed.sortSupported],
   ];
 
-  const statusDotClass =
-    currentStatus === 'selesai'
-      ? styles.statusDotResolved
-      : currentStatus === 'all'
-        ? styles.statusDotAll
-        : styles.statusDotActive;
-
-  const trendingHeadingLabel = locale === 'en' ? 'Trending in West Java' : 'Trending di Jawa Barat';
+  const trendingHeadingLabel = isEn ? 'Trending in West Java' : 'Trending di Jawa Barat';
 
   return (
     <div className={styles.stack} aria-busy={isPending}>
@@ -233,7 +222,7 @@ export function FeedView({
               <button
                 type="button"
                 className={styles.trendingNavBtn}
-                aria-label={locale === 'en' ? 'Scroll left' : 'Geser ke kiri'}
+                aria-label={isEn ? 'Scroll left' : 'Geser ke kiri'}
                 onClick={() =>
                   trendingRailRef.current?.scrollBy({ left: -240, behavior: 'smooth' })
                 }
@@ -243,7 +232,7 @@ export function FeedView({
               <button
                 type="button"
                 className={styles.trendingNavBtn}
-                aria-label={locale === 'en' ? 'Scroll right' : 'Geser ke kanan'}
+                aria-label={isEn ? 'Scroll right' : 'Geser ke kanan'}
                 onClick={() => trendingRailRef.current?.scrollBy({ left: 240, behavior: 'smooth' })}
               >
                 ›
@@ -295,38 +284,7 @@ export function FeedView({
       ) : null}
 
       <div className={styles.chrome}>
-        {/* YouTube-style horizontal scrollable Category Chip Rail */}
-        <div className={styles.chipRail} role="group" aria-label={t.nav.categories}>
-          <button
-            type="button"
-            className={`${styles.chip} ${currentCategory === 'all' ? styles.chipActive : ''}`}
-            aria-pressed={currentCategory === 'all'}
-            onClick={() => pushFilterUrl({ kategori: 'all' })}
-          >
-            {locale === 'en' ? 'All' : 'Semua'}
-          </button>
-          {FACILITY_CATEGORIES.map((cat) => {
-            const active = currentCategory === cat.slug;
-            return (
-              <button
-                key={cat.slug}
-                type="button"
-                className={`${styles.chip} ${active ? styles.chipActive : ''}`}
-                aria-pressed={active}
-                title={t.categories[cat.slug]}
-                onClick={() => pushFilterUrl({ kategori: active ? 'all' : cat.slug })}
-              >
-                <span
-                  className={`${styles.chipDot} ${CATEGORY_DOT_CLASSES[cat.slug] ?? styles.catLainnya}`}
-                  aria-hidden="true"
-                />
-                <span>{SHORT_CATEGORY_LABELS[cat.slug][locale]}</span>
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Clean borderless Shreddit inline sort & quick controls strip */}
+        {/* Single Crisp Control Row: Sort Tabs + Unified Filter Dropdown + View Density */}
         <div className={styles.sortStrip} aria-label="Urutkan dan saring laporan">
           <div className={styles.sortLeft}>
             <div className={styles.sortGroup} role="tablist" aria-label="Urutkan">
@@ -347,107 +305,169 @@ export function FeedView({
 
             <span className={styles.stripDivider} aria-hidden="true" />
 
-            <button
-              type="button"
-              className={`${styles.statusPill} ${currentStatus !== 'all' ? styles.statusPillFiltered : ''}`}
-              onClick={() => pushFilterUrl({ status: getNextStatus(currentStatus) })}
-              aria-label={`Status: ${getStatusLabel(currentStatus)}`}
-              title={
-                locale === 'en'
-                  ? 'Click to cycle status: All / Active / Resolved'
-                  : 'Klik untuk ganti status: Semua / Aktif / Selesai'
-              }
-            >
-              <span className={`${styles.statusDot} ${statusDotClass}`} aria-hidden="true" />
-              <span>{getStatusLabel(currentStatus)}</span>
-            </button>
-          </div>
-
-          <div className={styles.sortRight}>
-            {!lockedRegionSlug ? (
-              <div className={`${styles.regionPicker} ${styles.mobileOnly}`} ref={regionMenuRef}>
-                <button
-                  type="button"
-                  className={`${styles.regionChip} ${currentRegion !== 'all' ? styles.regionChipActive : ''}`}
-                  aria-expanded={regionMenuOpen}
-                  aria-haspopup="listbox"
-                  onClick={() => setRegionMenuOpen((prev) => !prev)}
+            <div className={styles.filterAnchor} ref={filterAnchorRef}>
+              <button
+                type="button"
+                className={`${styles.filterTrigger} ${
+                  activeFilterCount > 0 ? styles.filterTriggerActive : ''
+                }`}
+                aria-expanded={filterOpen}
+                aria-haspopup="dialog"
+                onClick={() => setFilterOpen((prev) => !prev)}
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  width="14"
+                  height="14"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.1"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
                 >
-                  <span className={styles.regionChipText}>
-                    {selectedRegionOption
-                      ? selectedRegionOption.displayName
-                      : locale === 'en'
-                        ? 'Region'
-                        : 'Daerah'}
-                  </span>
-                  <svg
-                    viewBox="0 0 24 24"
-                    width="13"
-                    height="13"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2.2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path d="m6 9 6 6 6-6" />
-                  </svg>
-                </button>
+                  <path d="M3 6h18M7 12h10M10 18h4" />
+                </svg>
+                <span>{isEn ? 'Filter' : 'Filter'}</span>
+                {activeFilterCount > 0 ? (
+                  <span className={`${styles.filterCountBadge} mono`}>{activeFilterCount}</span>
+                ) : null}
+                <svg
+                  viewBox="0 0 24 24"
+                  width="13"
+                  height="13"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  className={`${styles.filterChevron} ${filterOpen ? styles.filterChevronOpen : ''}`}
+                  aria-hidden="true"
+                >
+                  <path d="m6 9 6 6 6-6" />
+                </svg>
+              </button>
 
-                {regionMenuOpen ? (
-                  <div
-                    className={styles.regionPopover}
-                    role="dialog"
-                    aria-label={t.reportForm.fieldRegion}
-                  >
-                    <input
-                      type="search"
-                      value={regionSearch}
-                      onChange={(event) => setRegionSearch(event.target.value)}
-                      placeholder={t.nav.filterRegionsPlaceholder}
-                      className={styles.regionSearchInput}
-                      aria-label={t.nav.filterRegionsPlaceholder}
-                    />
-                    <div className={styles.regionOptionList} role="listbox">
+              {filterOpen ? (
+                <div
+                  className={styles.filterPopover}
+                  role="dialog"
+                  aria-label={isEn ? 'Filter reports' : 'Saring laporan'}
+                >
+                  <div className={styles.filterSection}>
+                    <span className={styles.filterSectionTitle}>Status</span>
+                    <div className={styles.filterSegmented}>
+                      {(['all', 'active', 'selesai'] as const).map((statusOption) => (
+                        <button
+                          key={statusOption}
+                          type="button"
+                          className={`${styles.filterSegBtn} ${
+                            currentStatus === statusOption ? styles.filterSegBtnActive : ''
+                          }`}
+                          onClick={() => {
+                            pushFilterUrl({ status: statusOption });
+                          }}
+                        >
+                          {getStatusLabel(statusOption)}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className={styles.filterSection}>
+                    <span className={styles.filterSectionTitle}>{t.nav.categories}</span>
+                    <div className={styles.filterCatGrid}>
                       <button
                         type="button"
-                        role="option"
-                        aria-selected={currentRegion === 'all'}
-                        className={`${styles.regionOption} ${currentRegion === 'all' ? styles.regionOptionActive : ''}`}
+                        className={`${styles.filterCatBtn} ${
+                          currentCategory === 'all' ? styles.filterCatBtnActive : ''
+                        }`}
                         onClick={() => {
-                          setRegionMenuOpen(false);
-                          setRegionSearch('');
-                          pushFilterUrl({ daerah: 'all' });
+                          pushFilterUrl({ kategori: 'all' });
+                          setFilterOpen(false);
                         }}
                       >
-                        {t.scopeBadge}
+                        {isEn ? 'All' : 'Semua'}
                       </button>
-                      {filteredRegions.map((region) => {
-                        const isSelected = currentRegion === region.slug;
+                      {FACILITY_CATEGORIES.map((cat) => {
+                        const active = currentCategory === cat.slug;
                         return (
                           <button
-                            key={region.slug}
+                            key={cat.slug}
                             type="button"
-                            role="option"
-                            aria-selected={isSelected}
-                            className={`${styles.regionOption} ${isSelected ? styles.regionOptionActive : ''}`}
+                            className={`${styles.filterCatBtn} ${
+                              active ? styles.filterCatBtnActive : ''
+                            }`}
                             onClick={() => {
-                              setRegionMenuOpen(false);
-                              setRegionSearch('');
-                              pushFilterUrl({ daerah: region.slug });
+                              pushFilterUrl({ kategori: active ? 'all' : cat.slug });
+                              setFilterOpen(false);
                             }}
                           >
-                            {region.displayName}
+                            <span
+                              className={`${styles.chipDot} ${CATEGORY_DOT_CLASSES[cat.slug] ?? styles.catLainnya}`}
+                              aria-hidden="true"
+                            />
+                            <span>{SHORT_CATEGORY_LABELS[cat.slug][locale]}</span>
                           </button>
                         );
                       })}
                     </div>
                   </div>
-                ) : null}
-              </div>
-            ) : null}
 
+                  {!lockedRegionSlug ? (
+                    <div className={styles.filterSection}>
+                      <label htmlFor="feed-filter-region" className={styles.filterSectionTitle}>
+                        {t.reportForm.fieldRegion}
+                      </label>
+                      <select
+                        id="feed-filter-region"
+                        className={styles.filterSelect}
+                        value={currentRegion}
+                        onChange={(event) => {
+                          pushFilterUrl({ daerah: event.target.value });
+                          setFilterOpen(false);
+                        }}
+                      >
+                        <option value="all">{t.scopeBadge}</option>
+                        {WEST_JAVA_REGIONS.map((reg) => (
+                          <option key={reg.slug} value={reg.slug}>
+                            {reg.displayName}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  ) : null}
+
+                  <div className={styles.filterFooter}>
+                    <button
+                      type="button"
+                      className={styles.filterResetBtn}
+                      disabled={activeFilterCount === 0}
+                      onClick={() => {
+                        pushFilterUrl({
+                          kategori: 'all',
+                          status: 'all',
+                          ...(lockedRegionSlug ? {} : { daerah: 'all' }),
+                        });
+                        setFilterOpen(false);
+                      }}
+                    >
+                      {t.feed.resetFilters}
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.filterDoneBtn}
+                      onClick={() => setFilterOpen(false)}
+                    >
+                      {isEn ? 'Done' : 'Selesai'}
+                    </button>
+                  </div>
+                </div>
+              ) : null}
+            </div>
+          </div>
+
+          <div className={styles.sortRight}>
             <button
               type="button"
               className={styles.densityBtn}
@@ -494,19 +514,60 @@ export function FeedView({
           </div>
         </div>
 
-        {currentQuery ? (
+        {currentQuery || activeFilterCount > 0 ? (
           <div className={styles.queryChipRow}>
-            <span className={styles.queryChip}>
-              <span>&ldquo;{currentQuery}&rdquo;</span>
-              <button
-                type="button"
-                className={styles.clearQuery}
-                onClick={() => pushFilterUrl({ q: '' })}
-                aria-label={t.feed.resetFilters}
-              >
-                ✕
-              </button>
-            </span>
+            {selectedCategoryLabel ? (
+              <span className={styles.queryChip}>
+                <span>{selectedCategoryLabel}</span>
+                <button
+                  type="button"
+                  className={styles.clearQuery}
+                  onClick={() => pushFilterUrl({ kategori: 'all' })}
+                  aria-label={t.feed.resetFilters}
+                >
+                  ✕
+                </button>
+              </span>
+            ) : null}
+            {currentStatus !== 'all' ? (
+              <span className={styles.queryChip}>
+                <span>{getStatusLabel(currentStatus)}</span>
+                <button
+                  type="button"
+                  className={styles.clearQuery}
+                  onClick={() => pushFilterUrl({ status: 'all' })}
+                  aria-label={t.feed.resetFilters}
+                >
+                  ✕
+                </button>
+              </span>
+            ) : null}
+            {!lockedRegionSlug && selectedRegionOption ? (
+              <span className={styles.queryChip}>
+                <span>{selectedRegionOption.displayName}</span>
+                <button
+                  type="button"
+                  className={styles.clearQuery}
+                  onClick={() => pushFilterUrl({ daerah: 'all' })}
+                  aria-label={t.feed.resetFilters}
+                >
+                  ✕
+                </button>
+              </span>
+            ) : null}
+            {currentQuery ? (
+              <span className={styles.queryChip}>
+                <span>&ldquo;{currentQuery}&rdquo;</span>
+                <button
+                  type="button"
+                  className={styles.clearQuery}
+                  onClick={() => pushFilterUrl({ q: '' })}
+                  aria-label={t.feed.resetFilters}
+                >
+                  ✕
+                </button>
+              </span>
+            ) : null}
           </div>
         ) : null}
       </div>
@@ -517,12 +578,17 @@ export function FeedView({
         <>
           <div className={styles.list}>
             {combinedItems.map((report) => (
-              <ReportPostCard key={report.id} report={report} density={prefs.density} />
+              <ReportPostCard
+                key={report.id}
+                report={report}
+                density={prefs.density}
+                hideRegionContext={Boolean(lockedRegionSlug)}
+              />
             ))}
             {loadingMore ? (
               <div
                 role="status"
-                aria-label={locale === 'en' ? 'Loading more reports' : 'Memuat laporan lainnya'}
+                aria-label={isEn ? 'Loading more reports' : 'Memuat laporan lainnya'}
               >
                 <FeedCardSkeleton />
                 <FeedCardSkeleton />
@@ -533,7 +599,7 @@ export function FeedView({
           {hasMore ? (
             <div className={styles.loadMoreRow}>
               <Button variant="secondary" onClick={handleLoadMore} disabled={loadingMore}>
-                {loadingMore ? (locale === 'en' ? 'Loading...' : 'Memuat...') : t.feed.loadMore}
+                {loadingMore ? (isEn ? 'Loading...' : 'Memuat...') : t.feed.loadMore}
               </Button>
             </div>
           ) : null}
@@ -550,7 +616,7 @@ export function FeedView({
                   pushFilterUrl({
                     sort: 'trending',
                     kategori: 'all',
-                    daerah: 'all',
+                    daerah: lockedRegionSlug ?? 'all',
                     status: 'all',
                     q: '',
                   })
@@ -558,11 +624,8 @@ export function FeedView({
               >
                 {t.feed.resetFilters}
               </Button>
-              <Link
-                href={lockedRegionSlug ? `/lapor?daerah=${lockedRegionSlug}` : '/lapor'}
-                className={styles.ctaLink}
-              >
-                + {t.nav.createReportCta}
+              <Link href="/lapor" className={styles.ctaLink}>
+                {t.nav.createReportCta}
               </Link>
             </div>
           }

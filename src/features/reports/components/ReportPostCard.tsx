@@ -4,7 +4,6 @@ import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { SeedBadge, StatusBadge } from '@/components/ui/Primitives';
 import type { ReportFeedItem } from '@/features/reports/types';
-import type { CategorySlug } from '@/lib/constants';
 import { useDummyUser } from '@/lib/dummy-auth';
 import { formatRelativeTime } from '@/lib/format';
 import type { Locale } from '@/lib/i18n';
@@ -23,6 +22,7 @@ import styles from './ReportPostCard.module.css';
 interface ReportPostCardProps {
   report: ReportFeedItem;
   density: FeedDensity;
+  hideRegionContext?: boolean;
 }
 
 function getRegionMonogram(displayName: string): string {
@@ -71,19 +71,11 @@ const AVATAR_TONES = [
   styles.avatarTone3,
 ] as const;
 
-const CATEGORY_DOT_CLASSES: Record<CategorySlug, string | undefined> = {
-  'jalan-trotoar': styles.catJalan,
-  'lampu-jalan': styles.catLampu,
-  'drainase-banjir': styles.catDrainase,
-  sampah: styles.catSampah,
-  'air-bersih': styles.catAir,
-  transportasi: styles.catTransportasi,
-  'ruang-publik': styles.catRuangPublik,
-  'layanan-publik': styles.catLayanan,
-  lainnya: styles.catLainnya,
-};
-
-export function ReportPostCard({ report, density }: ReportPostCardProps) {
+export function ReportPostCard({
+  report,
+  density,
+  hideRegionContext = false,
+}: ReportPostCardProps) {
   const user = useDummyUser();
   const { locale, t } = useI18n();
   const prefs = usePreferences();
@@ -93,10 +85,6 @@ export function ReportPostCard({ report, density }: ReportPostCardProps) {
   const fullTime = formatRelativeTime(report.createdAt, locale);
   const monogram = getRegionMonogram(report.regionDisplayName);
   const toneClass = AVATAR_TONES[getAvatarToneIndex(report.regionSlug)];
-  const categoryDotClass = CATEGORY_DOT_CLASSES[report.categorySlug] ?? styles.catLainnya;
-  const locationContext = report.districtName
-    ? `Kec. ${report.districtName}`
-    : report.locationLabel;
 
   const imgSrc = report.primaryPhoto
     ? isCompact
@@ -145,18 +133,31 @@ export function ReportPostCard({ report, density }: ReportPostCardProps) {
   };
 
   const isResolved = report.status === 'selesai';
-  const isViralSpotlight = !isResolved && report.voteCount >= 25;
-  const isRisingTrend = !isResolved && !isViralSpotlight && report.voteCount >= 12;
+  const detailCtaLabel = locale === 'en' ? 'View details' : 'Lihat detail';
 
   return (
     <article className={styles.row} aria-labelledby={`post-title-${report.id}`}>
       <div className={`${styles.card} ${isCompact ? styles.cardCompact : ''}`}>
         <header className={styles.metaRow}>
-          <Link href={`/daerah/${report.regionSlug}`} className={styles.regionLink}>
-            <span className={`${styles.avatar} ${toneClass}`} aria-hidden="true">
-              {monogram}
-            </span>
-            <span className={styles.regionName}>{report.regionDisplayName}</span>
+          {!hideRegionContext ? (
+            <>
+              <Link href={`/daerah/${report.regionSlug}`} className={styles.regionLink}>
+                <span className={`${styles.avatar} ${toneClass}`} aria-hidden="true">
+                  {monogram}
+                </span>
+                <span className={styles.regionName}>{report.regionDisplayName}</span>
+              </Link>
+              <span className={styles.dot} aria-hidden="true">
+                ·
+              </span>
+            </>
+          ) : null}
+
+          <Link
+            href={`/u/${encodeURIComponent(report.authorUsername)}`}
+            className={styles.authorLink}
+          >
+            u/{report.authorUsername}
           </Link>
           <span className={styles.dot} aria-hidden="true">
             ·
@@ -164,43 +165,28 @@ export function ReportPostCard({ report, density }: ReportPostCardProps) {
           <time className={styles.time} dateTime={report.createdAt} title={fullTime}>
             {shortTime}
           </time>
-          <span className={styles.dot} aria-hidden="true">
-            ·
-          </span>
-          <Link
-            href={`/u/${encodeURIComponent(report.authorUsername)}`}
-            className={styles.authorLink}
-          >
-            u/{report.authorUsername}
-          </Link>
+
           <StatusBadge
             status={report.status}
             label={t.status[report.status]}
             className={styles.statusBadge}
           />
-          {isViralSpotlight ? (
-            <span className={styles.viralBadge}>
-              <span className={styles.viralDot} aria-hidden="true" />
-              <span>{locale === 'en' ? 'Public Spotlight' : 'Sorotan Publik'}</span>
-            </span>
-          ) : isRisingTrend ? (
-            <span className={styles.risingBadge}>
-              <span>{locale === 'en' ? 'Rising' : 'Naik Tren'}</span>
-            </span>
-          ) : null}
+
           {report.isSeed ? (
             <SeedBadge label={t.feed.seedBadge} className={styles.seedBadge} />
           ) : null}
 
-          <button
-            type="button"
-            className={`${styles.joinBtn} ${isJoined ? styles.joinBtnJoined : ''}`}
-            onClick={handleToggleJoin}
-            aria-pressed={isJoined}
-            aria-label={`${isJoined ? t.feed.joinedRegion : t.feed.joinRegion} ${report.regionDisplayName}`}
-          >
-            {isJoined ? t.feed.joinedRegion : t.feed.joinRegion}
-          </button>
+          {!hideRegionContext ? (
+            <button
+              type="button"
+              className={`${styles.joinBtn} ${isJoined ? styles.joinBtnJoined : ''}`}
+              onClick={handleToggleJoin}
+              aria-pressed={isJoined}
+              aria-label={`${isJoined ? t.feed.joinedRegion : t.feed.joinRegion} ${report.regionDisplayName}`}
+            >
+              {isJoined ? t.feed.joinedRegion : t.feed.joinRegion}
+            </button>
+          ) : null}
         </header>
 
         <div className={isCompact ? styles.compactBody : styles.cardBody}>
@@ -216,23 +202,16 @@ export function ReportPostCard({ report, density }: ReportPostCardProps) {
             </Link>
 
             <div className={styles.contextLine}>
-              <span className={styles.categoryPill}>
-                <span className={`${styles.categoryDot} ${categoryDotClass}`} aria-hidden="true" />
-                <span>{t.categories[report.categorySlug]}</span>
-              </span>
-              {locationContext ? (
+              <span className={styles.categoryPlain}>{t.categories[report.categorySlug]}</span>
+              {report.districtName ? (
                 <>
                   <span className={styles.dot} aria-hidden="true">
                     ·
                   </span>
-                  <span className={styles.locationSegment}>{locationContext}</span>
+                  <span className={styles.locationSegment}>Kec. {report.districtName}</span>
                 </>
               ) : null}
             </div>
-
-            {!isCompact && !report.primaryPhoto ? (
-              <p className={styles.excerpt}>{report.body}</p>
-            ) : null}
           </div>
 
           {report.primaryPhoto && imgSrc ? (
@@ -315,6 +294,15 @@ export function ReportPostCard({ report, density }: ReportPostCardProps) {
             voteCount={report.voteCount}
             compact={isCompact}
           />
+
+          <Link
+            href={`/laporan/${report.id}`}
+            className={styles.viewDetailsLink}
+            onClick={handleRecordRecent}
+          >
+            <span>{detailCtaLabel}</span>
+            <span aria-hidden="true">→</span>
+          </Link>
         </div>
       </div>
     </article>
