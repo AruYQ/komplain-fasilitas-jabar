@@ -6,7 +6,15 @@ import {
   signSessionToken,
 } from '@/lib/security/auth-crypto';
 import { deliverOtpChallenge } from '@/lib/security/otp-mailer';
-import { assertSameOriginRequest, checkDistributedRateLimit } from '@/lib/security/request-guard';
+import {
+  booleanField,
+  checkSubjectAndIpRateLimit,
+  readJsonBodyLimited,
+  rejectUnknownFields,
+  stringField,
+} from '@/lib/security/payload-validation';
+import { assertSameOriginRequest } from '@/lib/security/request-guard';
+import { genericErrorResponse, logSafeError, safeErrorResponse } from '@/lib/security/safe-errors';
 import { isSupabaseConfigured } from '@/lib/supabase/config';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 
@@ -16,41 +24,53 @@ export async function POST(request: Request) {
   const csrfError = assertSameOriginRequest(request);
   if (csrfError) return csrfError;
 
-  const rateError = await checkDistributedRateLimit(request, 'auth-login', 15, 15 * 60 * 1000);
+  let email: string;
+  let password: string;
+  let requireOtp2fa: boolean;
+  try {
+    const body = await readJsonBodyLimited(request, { maxBytes: 8 * 1024 });
+    rejectUnknownFields(body, ['email', 'password', 'requireOtp2fa']);
+    email = stringField(body, 'email', { required: true, maxLength: 254, label: 'email' })!;
+    password = stringField(body, 'password', {
+      required: true,
+      maxLength: 256,
+      trim: false,
+      label: 'kata sandi',
+    })!;
+    requireOtp2fa = booleanField(body, 'requireOtp2fa', { label: 'requireOtp2fa' }) ?? false;
+  } catch (error) {
+    return safeErrorResponse(error, { route: 'auth/login' });
+  }
+
+  const rateError = await checkSubjectAndIpRateLimit(request, {
+    bucket: 'auth-login',
+    ipLimit: 15,
+    subjectLimit: 15,
+    windowMs: 15 * 60 * 1000,
+    subject: email,
+    failClosedWhenDistributedUnavailable: true,
+  });
   if (rateError) return rateError;
 
-  let body: Record<string, unknown>;
   try {
-    body = (await request.json()) as Record<string, unknown>;
-  } catch {
-    return NextResponse.json({ error: 'Payload login tidak valid.' }, { status: 400 });
-  }
-
-  const email = String(body.email ?? '');
-  const password = String(body.password ?? '');
-  const requireOtp2fa = body.requireOtp2fa === true;
-
-  if (isSupabaseConfigured() && process.env.NEXT_PUBLIC_USE_SUPABASE_EMAIL_AUTH === 'true') {
-    const supabase = await createSupabaseServerClient();
-    if (supabase) {
-      const { data, error } = await supabase.auth.signInWithPassword({
-        email: email.trim().toLowerCase(),
-        password,
-      });
-      if (error || !data.user) {
+    if (isSupabaseConfigured() && process.env.NEXT_PUBLIC_USE_SUPABASE_EMAIL_AUTH === 'true') {
+      const supabase = await createSupabaseServerClient();
+      if (supabase) {
+        const { data, error } = await supabase.auth.signInWithPassword({
+          email: email.trim().toLowerCase(),
+          password,
+        });
+        if (error || !data.user) {
+          if (error) logSafeError('auth/login:supabase', error, 401);
+          return genericErrorResponse('Email atau kata sandi salah.', 401, 'invalid_credentials');
+        }
         return NextResponse.json(
-          { error: error?.message ?? 'Email atau kata sandi salah.' },
-          { status: 401 },
+          { mode: 'supabase', status: 'authenticated' },
+          { headers: { 'Cache-Control': 'no-store' } },
         );
       }
-      return NextResponse.json({
-        mode: 'supabase',
-        status: 'authenticated',
-      });
     }
-  }
 
-  try {
     const result = await loginWithWebsiteCredentials({ email, password, requireOtp2fa });
     if (result.status === 'otp_required') {
       const delivered = await deliverOtpChallenge({
@@ -58,15 +78,18 @@ export async function POST(request: Request) {
         code: result.devOtpCode,
         purpose: 'login',
       });
-      return NextResponse.json({
-        mode: 'local',
-        status: 'otp_required',
-        email: result.email,
-        otpExpiresInSec: result.otpExpiresInSec,
-        otpDelivery: delivered.delivery,
-        ...(delivered.sandboxReason ? { sandboxReason: delivered.sandboxReason } : {}),
-        ...(delivered.devOtpCode ? { devOtpCode: delivered.devOtpCode } : {}),
-      });
+      return NextResponse.json(
+        {
+          mode: 'local',
+          status: 'otp_required',
+          email: result.email,
+          otpExpiresInSec: result.otpExpiresInSec,
+          otpDelivery: delivered.delivery,
+          ...(delivered.sandboxReason ? { sandboxReason: delivered.sandboxReason } : {}),
+          ...(delivered.devOtpCode ? { devOtpCode: delivered.devOtpCode } : {}),
+        },
+        { headers: { 'Cache-Control': 'no-store' } },
+      );
     }
 
     const token = await signSessionToken({
@@ -77,17 +100,19 @@ export async function POST(request: Request) {
       provider: result.user.provider === 'google' ? 'google' : 'website',
     });
 
-    const response = NextResponse.json({
-      mode: 'local',
-      status: 'authenticated',
-      user: result.user,
-    });
+    const response = NextResponse.json(
+      { mode: 'local', status: 'authenticated', user: result.user },
+      { headers: { 'Cache-Control': 'no-store' } },
+    );
     response.cookies.set(AUTH_SESSION_COOKIE_NAME, token, buildSessionCookieOptions());
     return response;
   } catch (error) {
     if (error instanceof AuthStoreError) {
-      return NextResponse.json({ error: error.message }, { status: error.statusCode });
+      return safeErrorResponse(error, { route: 'auth/login' });
     }
-    return NextResponse.json({ error: 'Gagal memproses login.' }, { status: 500 });
+    return safeErrorResponse(error, {
+      route: 'auth/login',
+      fallbackMessage: 'Gagal memproses login. Coba lagi sebentar lagi.',
+    });
   }
 }

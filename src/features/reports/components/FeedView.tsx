@@ -24,6 +24,10 @@ interface FeedViewProps {
   currentStatus: string;
   currentQuery: string;
   lockedRegionSlug?: string;
+  /** Server-side seed inclusion for this render (before limit). Default true. */
+  includeSeed?: boolean;
+  /** True when the URL already carries contoh/seed/includeSeed. */
+  seedParamPresent?: boolean;
 }
 
 const SHORT_CATEGORY_LABELS: Record<CategorySlug, { id: string; en: string }> = {
@@ -58,6 +62,8 @@ export function FeedView({
   currentStatus,
   currentQuery,
   lockedRegionSlug,
+  includeSeed = true,
+  seedParamPresent = false,
 }: FeedViewProps) {
   const router = useRouter();
   const prefs = usePreferences();
@@ -65,7 +71,7 @@ export function FeedView({
   const isEn = locale === 'en';
   const [isPending, startTransition] = useTransition();
 
-  const feedKey = `${currentSort}|${currentCategory}|${currentRegion}|${currentStatus}|${currentQuery}|${lockedRegionSlug ?? ''}`;
+  const feedKey = `${currentSort}|${currentCategory}|${currentRegion}|${currentStatus}|${currentQuery}|${lockedRegionSlug ?? ''}|${includeSeed ? 'seed' : 'real'}`;
   const [pagination, setPagination] = useState<{
     key: string;
     items: ReportFeedItem[];
@@ -76,6 +82,22 @@ export function FeedView({
     hasMore: initialData.hasMore,
   });
   const [loadingMore, setLoadingMore] = useState(false);
+  const [loadMoreError, setLoadMoreError] = useState(false);
+  const loadingMoreRef = useRef(false);
+
+  // Hide-seed preference must reach the server BEFORE limit: mirror it into
+  // the URL (`contoh=0`), then the server re-queries without seed. Runs only
+  // on mismatch, so it cannot loop (after navigation both sides agree).
+  // seedParamPresent is accepted for callers/diagnostics; preference wins.
+  void seedParamPresent;
+  useEffect(() => {
+    if (prefs.showSeedInFeed === includeSeed) return;
+    const params = new URLSearchParams(window.location.search);
+    params.set('contoh', prefs.showSeedInFeed ? '1' : '0');
+    startTransition(() => {
+      router.replace(`${window.location.pathname}?${params.toString()}`, { scroll: false });
+    });
+  }, [includeSeed, prefs.showSeedInFeed, router]);
 
   const [filterOpen, setFilterOpen] = useState(false);
   const filterAnchorRef = useRef<HTMLDivElement>(null);
@@ -107,6 +129,8 @@ export function FeedView({
   const extraItems = pagination.key === feedKey ? pagination.items : [];
   const hasMore = pagination.key === feedKey ? pagination.hasMore : initialData.hasMore;
 
+  // Server already excluded seed before limit when includeSeed=false; this
+  // filter is only a transition guard until the contoh=0 navigation lands.
   const combinedItems = [...initialData.items, ...extraItems].filter(
     (item) => prefs.showSeedInFeed || !item.isSeed,
   );
@@ -129,6 +153,8 @@ export function FeedView({
     if (nextReg && nextReg !== 'all') params.set('daerah', nextReg);
     if (nextStatus && nextStatus !== 'all') params.set('status', nextStatus);
     if (nextQuery) params.set('q', nextQuery);
+    // Preserve server-side seed exclusion across every filter change.
+    if (!includeSeed) params.set('contoh', '0');
 
     const basePath = lockedRegionSlug ? `/daerah/${lockedRegionSlug}` : '/';
     const qs = params.toString();
@@ -139,28 +165,40 @@ export function FeedView({
   };
 
   const handleLoadMore = async () => {
-    if (loadingMore || !hasMore) return;
+    if (loadingMoreRef.current || !hasMore) return;
+    loadingMoreRef.current = true;
     setLoadingMore(true);
+    setLoadMoreError(false);
     try {
+      // Offset counts raw server items (seed already excluded server-side),
+      // never the client-filtered list, so pages cannot skip or repeat.
+      const offset = Math.max(0, initialData.items.length + extraItems.length);
       const params = new URLSearchParams({
         sort: currentSort,
         kategori: currentCategory,
         daerah: lockedRegionSlug ?? currentRegion,
         status: currentStatus,
         q: currentQuery,
-        offset: String(initialData.items.length + extraItems.length),
+        offset: String(offset),
         limit: '15',
+        // /api/reports honours contoh/seed/includeSeed aliases; send all three consistently.
+        seed: includeSeed ? '1' : '0',
+        includeSeed: includeSeed ? 'true' : 'false',
+        contoh: includeSeed ? '1' : '0',
       });
       const res = await fetch(`/api/reports?${params.toString()}`);
-      if (res.ok) {
-        const next = (await res.json()) as FeedQueryResult;
-        setPagination((prev) => ({
-          key: feedKey,
-          items: prev.key === feedKey ? [...prev.items, ...next.items] : next.items,
-          hasMore: next.hasMore,
-        }));
-      }
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const next = (await res.json()) as FeedQueryResult;
+      setPagination((prev) => {
+        const base = prev.key === feedKey ? prev.items : [];
+        const seen = new Set([...initialData.items, ...base].map((item) => item.id));
+        const fresh = next.items.filter((item) => !seen.has(item.id));
+        return { key: feedKey, items: [...base, ...fresh], hasMore: next.hasMore };
+      });
+    } catch {
+      setLoadMoreError(true);
     } finally {
+      loadingMoreRef.current = false;
       setLoadingMore(false);
     }
   };
@@ -596,6 +634,15 @@ export function FeedView({
             ) : null}
           </div>
 
+          {loadMoreError ? (
+            <div className={styles.loadMoreError} role="alert">
+              <span>{t.feed.loadMoreError}</span>
+              <Button variant="secondary" onClick={handleLoadMore} disabled={loadingMore}>
+                {t.errors.retry}
+              </Button>
+            </div>
+          ) : null}
+
           {hasMore ? (
             <div className={styles.loadMoreRow}>
               <Button variant="secondary" onClick={handleLoadMore} disabled={loadingMore}>
@@ -607,7 +654,11 @@ export function FeedView({
       ) : (
         <EmptyState
           title={t.feed.emptyTitle}
-          description={t.feed.emptyDescription}
+          description={
+            currentQuery || activeFilterCount > 0
+              ? t.feed.emptyComboDescription
+              : t.feed.emptyDescription
+          }
           action={
             <div className={styles.emptyActions}>
               <Button

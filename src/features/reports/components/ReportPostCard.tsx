@@ -4,11 +4,16 @@ import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { SeedBadge, StatusBadge } from '@/components/ui/Primitives';
 import type { ReportFeedItem } from '@/features/reports/types';
-import { useDummyUser } from '@/lib/dummy-auth';
+import { getCurrentAuthUserId, useDummyUser } from '@/lib/dummy-auth';
 import { formatRelativeTime } from '@/lib/format';
 import type { Locale } from '@/lib/i18n';
+import { toggleFollowedRegion, useFollowedRegions } from '@/lib/followed-regions-store';
 import {
-  togglePinnedRegion,
+  editedAtOf,
+  hasEditedMarker,
+  initialsForName,
+  isReportInteractionLocked,
+  updatePreferences,
   useI18n,
   usePreferences,
   type FeedDensity,
@@ -79,7 +84,8 @@ export function ReportPostCard({
   const user = useDummyUser();
   const { locale, t } = useI18n();
   const prefs = usePreferences();
-  const isJoined = prefs.pinnedRegions.includes(report.regionSlug);
+  const followed = useFollowedRegions(user?.id);
+  const isJoined = followed.isFollowing(report.regionSlug);
   const isCompact = density === 'compact';
   const shortTime = formatShortRelativeTime(report.createdAt, locale);
   const fullTime = formatRelativeTime(report.createdAt, locale);
@@ -94,6 +100,7 @@ export function ReportPostCard({
   const regionLinkRef = useRef<HTMLAnchorElement>(null);
   const imgRef = useRef<HTMLImageElement | null>(null);
   const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
+  const [brokenAuthorAvatar, setBrokenAuthorAvatar] = useState<string | null>(null);
   const imgLoaded = imgSrc !== null && loadedSrc === imgSrc;
 
   useEffect(() => {
@@ -118,8 +125,33 @@ export function ReportPostCard({
       window.dispatchEvent(new Event('kfj-open-auth'));
       return;
     }
-    togglePinnedRegion(report.regionSlug);
     if (document.activeElement === event.currentTarget) regionLinkRef.current?.focus();
+    const ownerAtClick = user.id;
+    void toggleFollowedRegion(user.id, report.regionSlug)
+      .then((added) => {
+        if (getCurrentAuthUserId() !== ownerAtClick) return;
+        if (added && !prefs.pinnedRegions.includes(report.regionSlug)) {
+          updatePreferences({ pinnedRegions: [...prefs.pinnedRegions, report.regionSlug] });
+        }
+        pushToast(
+          added
+            ? locale === 'en'
+              ? `Following ${report.regionDisplayName}. New reports there will notify you.`
+              : `Mengikuti ${report.regionDisplayName}. Laporan baru di sana akan memberi notifikasi.`
+            : locale === 'en'
+              ? `Stopped following ${report.regionDisplayName}.`
+              : `Berhenti mengikuti ${report.regionDisplayName}.`,
+        );
+      })
+      .catch(() => {
+        if (getCurrentAuthUserId() !== ownerAtClick) return;
+        pushToast(
+          locale === 'en'
+            ? 'Could not save your follow. Please try again.'
+            : 'Gagal menyimpan ikuti wilayah. Coba lagi.',
+          'accent',
+        );
+      });
   };
 
   const handleRecordRecent = () => {
@@ -131,10 +163,14 @@ export function ReportPostCard({
       voteCount: report.voteCount,
       commentCount: report.commentCount,
       thumbPath: report.primaryPhoto?.thumbPath ?? null,
+      isSeed: report.isSeed,
     });
   };
 
   const isResolved = report.status === 'selesai';
+  const lockKind = isReportInteractionLocked({ status: report.status, isSeed: report.isSeed });
+  const edited = hasEditedMarker(report);
+  const editedAt = editedAtOf(report);
 
   return (
     <article className={styles.row} aria-labelledby={`post-title-${report.id}`}>
@@ -161,17 +197,35 @@ export function ReportPostCard({
           <Link
             href={`/u/${encodeURIComponent(report.authorUsername)}`}
             className={styles.authorLink}
+            data-author-id={report.authorId}
           >
-            {report.authorAvatarUrl ? (
+            {report.authorAvatarUrl && brokenAuthorAvatar !== report.authorAvatarUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img
                 src={report.authorAvatarUrl}
                 alt=""
                 aria-hidden="true"
                 className={styles.authorAvatarImg}
+                onError={() => setBrokenAuthorAvatar(report.authorAvatarUrl ?? null)}
               />
-            ) : null}
-            <span className={styles.authorLinkText}>u/{report.authorUsername}</span>
+            ) : (
+              <span
+                className={`${styles.authorAvatarImg} mono`}
+                aria-hidden="true"
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  fontSize: '0.55rem',
+                  fontWeight: 700,
+                }}
+              >
+                {initialsForName(report.authorDisplayName)}
+              </span>
+            )}
+            <span className={styles.authorLinkText} style={{ overflowWrap: 'anywhere' }}>
+              u/{report.authorUsername}
+            </span>
           </Link>
           <span className={styles.dot} aria-hidden="true">
             ·
@@ -186,11 +240,20 @@ export function ReportPostCard({
             className={styles.statusBadge}
           />
 
-          {report.isSeed ? (
-            <SeedBadge label={t.feed.seedBadge} className={styles.seedBadge} />
+          {edited ? (
+            <span
+              className={styles.time}
+              title={editedAt ? formatRelativeTime(editedAt, locale) : undefined}
+            >
+              · {t.feed.edited}
+            </span>
           ) : null}
 
-          {!hideRegionContext && !isJoined ? (
+          {report.isSeed ? (
+            <SeedBadge label={t.feed.seedExample} className={styles.seedBadge} />
+          ) : null}
+
+          {!hideRegionContext && !isJoined && followed.status === 'ready' ? (
             <button
               type="button"
               className={styles.joinBtn}
@@ -209,7 +272,11 @@ export function ReportPostCard({
               className={styles.titleLink}
               onClick={handleRecordRecent}
             >
-              <h2 id={`post-title-${report.id}`} className={styles.title}>
+              <h2
+                id={`post-title-${report.id}`}
+                className={styles.title}
+                style={{ overflowWrap: 'anywhere' }}
+              >
                 {report.title}
               </h2>
             </Link>
@@ -274,6 +341,8 @@ export function ReportPostCard({
             initialCount={report.voteCount}
             initialVote={report.viewerVote}
             compact={isCompact}
+            locked={lockKind !== null}
+            lockedReason={lockKind === 'seed' ? t.feed.lockedSeed : t.feed.lockedResolved}
           />
 
           <Link

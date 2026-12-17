@@ -1,7 +1,12 @@
 import { NextResponse } from 'next/server';
 import { RepositoryError, toggleVote } from '@/features/reports/repository';
 import { getServerSession } from '@/lib/auth-session';
-import { assertSameOriginRequest, checkDistributedRateLimit } from '@/lib/security/request-guard';
+import {
+  BodyTooLargeError,
+  assertSameOriginRequest,
+  checkDistributedRateLimit,
+  readBodyWithCap,
+} from '@/lib/security/request-guard';
 
 export const runtime = 'nodejs';
 
@@ -22,9 +27,12 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
 
   let direction: 1 | -1 = 1;
   try {
-    const rawBody = await request.text();
+    const rawBody = new TextDecoder().decode(await readBodyWithCap(request, 4096));
     if (rawBody.trim().length > 0) {
       const parsed = JSON.parse(rawBody) as { direction?: unknown };
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        return NextResponse.json({ error: 'Payload suara tidak valid.' }, { status: 400 });
+      }
       if (parsed && parsed.direction !== undefined) {
         if (parsed.direction !== 1 && parsed.direction !== -1) {
           return NextResponse.json(
@@ -35,9 +43,13 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
         direction = parsed.direction;
       }
     }
-  } catch {
-    // Empty or non-JSON body safely defaults to upvote (1)
-    direction = 1;
+  } catch (error) {
+    if (error instanceof BodyTooLargeError) {
+      return NextResponse.json({ error: 'Ukuran payload melebihi batas aman.' }, { status: 413 });
+    }
+    // A non-empty body that is not valid JSON must not silently become an
+    // upvote toggle.
+    return NextResponse.json({ error: 'Payload suara tidak valid.' }, { status: 400 });
   }
 
   const { id } = await context.params;

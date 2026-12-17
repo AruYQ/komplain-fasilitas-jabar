@@ -11,6 +11,16 @@ export function getSupabasePublicConfig(): SupabasePublicConfig | null {
     return null;
   }
 
+  try {
+    const parsed = new URL(url);
+    const isLocal = parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1';
+    if (parsed.protocol !== 'https:' && !(isLocal && parsed.protocol === 'http:')) {
+      return null;
+    }
+  } catch {
+    return null;
+  }
+
   return { url, anonKey };
 }
 

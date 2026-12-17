@@ -1,41 +1,90 @@
+import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
 import { getServerSession } from '@/lib/auth-session';
 import { getWebsiteUserById } from '@/lib/auth-users-store';
+import { AUTH_SESSION_COOKIE_NAME, buildSessionCookieOptions } from '@/lib/security/auth-crypto';
+import { sanitizeDisplayName } from '@/lib/security/payload-validation';
+import { safeErrorResponse } from '@/lib/security/safe-errors';
 
 export const runtime = 'nodejs';
 
+const NO_STORE = { 'Cache-Control': 'no-store' } as const;
+
 function buildInitials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length >= 2) {
-    return `${parts[0]?.charAt(0) ?? ''}${parts[1]?.charAt(0) ?? ''}`.toUpperCase();
-  }
-  return (parts[0] ?? 'WJ').slice(0, 2).toUpperCase();
+  const parts = sanitizeDisplayName(name).split(/\s+/).filter(Boolean);
+  const first = [...(parts[0] ?? 'W')][0] ?? 'W';
+  const second =
+    parts.length >= 2 ? ([...(parts[1] ?? '')][0] ?? '') : ([...(parts[0] ?? '')][1] ?? 'J');
+  return `${first}${second}`.toUpperCase();
 }
 
 export async function GET() {
-  const session = await getServerSession();
-  if (!session) {
-    return NextResponse.json({ user: null });
-  }
-
-  if (session.mode === 'website' || session.mode === 'google') {
-    const profile = await getWebsiteUserById(session.userId);
-    if (profile) {
-      return NextResponse.json({ user: profile });
+  try {
+    const session = await getServerSession();
+    if (!session) {
+      // Distinguish "never signed in" (200, user: null) from a present but
+      // expired/invalid session cookie (401) so clients can say so clearly.
+      const cookieStore = await cookies();
+      const hasAuthCookie = Boolean(cookieStore.get(AUTH_SESSION_COOKIE_NAME)?.value);
+      const hasSupabaseCookie = cookieStore
+        .getAll()
+        .some((cookie) => cookie.name.startsWith('sb-') && cookie.name.endsWith('-auth-token'));
+      if (hasAuthCookie || hasSupabaseCookie) {
+        const response = NextResponse.json(
+          {
+            user: null,
+            error: 'Sesi Anda sudah berakhir. Masuk kembali untuk melanjutkan.',
+            code: 'session_expired',
+          },
+          { status: 401, headers: NO_STORE },
+        );
+        if (hasAuthCookie) {
+          response.cookies.set(AUTH_SESSION_COOKIE_NAME, '', buildSessionCookieOptions(0));
+        }
+        return response;
+      }
+      return NextResponse.json({ user: null }, { headers: NO_STORE });
     }
-  }
 
-  return NextResponse.json({
-    user: {
-      id: session.userId,
-      username: session.username,
-      displayName: session.displayName,
-      initials: buildInitials(session.displayName),
-      avatarUrl: session.avatarUrl ?? null,
-      bannerUrl: session.bannerUrl ?? null,
-      role: session.role,
-      regionHint: session.regionHint ?? 'Jawa Barat',
-      provider: session.mode,
-    },
-  });
+    if (session.mode === 'website' || session.mode === 'google') {
+      const profile = await getWebsiteUserById(session.userId);
+      if (!profile) {
+        // Account no longer exists: do not resurrect it from token claims.
+        const response = NextResponse.json(
+          {
+            user: null,
+            error: 'Sesi Anda sudah berakhir. Masuk kembali untuk melanjutkan.',
+            code: 'session_expired',
+          },
+          { status: 401, headers: NO_STORE },
+        );
+        response.cookies.set(AUTH_SESSION_COOKIE_NAME, '', buildSessionCookieOptions(0));
+        return response;
+      }
+      return NextResponse.json({ user: profile }, { headers: NO_STORE });
+    }
+
+    const displayName = sanitizeDisplayName(session.displayName) || 'Warga Jabar';
+    return NextResponse.json(
+      {
+        user: {
+          id: session.userId,
+          username: session.username,
+          displayName,
+          initials: buildInitials(displayName),
+          avatarUrl: session.avatarUrl ?? null,
+          bannerUrl: session.bannerUrl ?? null,
+          role: session.role,
+          regionHint: session.regionHint ?? 'Jawa Barat',
+          provider: session.mode,
+        },
+      },
+      { headers: NO_STORE },
+    );
+  } catch (error) {
+    return safeErrorResponse(error, {
+      route: 'auth/me',
+      fallbackMessage: 'Gagal memuat sesi. Coba lagi sebentar lagi.',
+    });
+  }
 }

@@ -1,19 +1,15 @@
 import { MapPageView } from '@/features/map3d/MapPageView';
-import { getStatistics } from '@/features/reports/repository';
+import { getStatisticsCached } from '@/features/reports/repository';
 
 export const dynamic = 'force-dynamic';
 
-export default async function PetaPage() {
-  const [realStats, seedStats] = await Promise.all([
-    getStatistics({ includeSeed: false }),
-    getStatistics({ includeSeed: true }),
-  ]);
+// Query count: ONE real-only statistics query for the initial render,
+// shared with the layout via getStatisticsCached. Seed regions load lazily
+// via /api/stats?includeSeed=true only when the explicit "+ Contoh" toggle
+// is used, and are labelled as examples in MapPageView.
 
-  return (
-    <MapPageView
-      realRegions={realStats.regions}
-      withSeedRegions={seedStats.regions}
-      realTotal={realStats.summary.totalReports}
-    />
-  );
+export default async function PetaPage() {
+  const realStats = await getStatisticsCached(false);
+
+  return <MapPageView realRegions={realStats.regions} realTotal={realStats.summary.totalReports} />;
 }

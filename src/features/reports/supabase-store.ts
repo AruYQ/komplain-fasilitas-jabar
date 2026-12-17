@@ -5,8 +5,10 @@ import { type CategorySlug, type ReportStatus } from '@/lib/constants';
 import { DUMMY_PERSONAS, isModeratorRole } from '@/lib/dummy-personas-utils';
 import { getCategoryBySlug, getRegionBySlug } from '@/lib/format';
 import {
+  graphemeLength,
   isAllowedReportMediaUrl,
   sanitizeBlurDataUrl,
+  sanitizeIdentityText,
   sanitizePlainText,
 } from '@/lib/security/input-sanitizer';
 import { getSupabaseReadClient, getSupabaseWriteContext } from '@/lib/supabase/bridge';
@@ -20,15 +22,23 @@ import { isUuid, toSupabaseReportUuid, toSupabaseUserUuid } from '@/lib/supabase
 import {
   AUTO_VERIFY_PHOTO_VOTES,
   AUTO_VERIFY_TEXT_VOTES,
+  COMMENT_MAX,
+  COMMENT_MIN,
+  MAX_COMMENT_DEPTH,
   MAX_COMMENTS_PER_HOUR,
+  MAX_IDENTICAL_COMMENTS_PER_HOUR,
   MAX_REPORTS_PER_HOUR,
   RepositoryError,
+  assertGraphemeLength,
+  assertStatusTransition,
   buildRegionRatingSummaryFromList,
   buildSearchPayload,
   buildStatisticsPayload,
   detectSensitiveOrSpamReason,
+  normalizeSearchPagination,
+  searchTokens,
   validateReportContentEdit,
-  sortFeedItems,
+  validateReportText,
   type SearchProfileCandidate,
 } from './shared';
 import type {
@@ -72,6 +82,8 @@ interface SummaryRow {
   is_seed: boolean;
   created_at: string;
   updated_at: string;
+  edited_at?: string | null;
+  edit_count?: number | null;
   resolved_at: string | null;
   vote_count: number;
   comment_count: number;
@@ -149,6 +161,41 @@ function getWriteCtx() {
   return ctx;
 }
 
+interface SupabaseErrorLike {
+  code?: string;
+  message?: string;
+}
+
+/**
+ * Maps PostgREST/RPC errors to safe RepositoryErrors. Raw database messages
+ * never reach clients; logs are structured with operation + code only.
+ */
+function mapSupabaseError(
+  operation: string,
+  error: SupabaseErrorLike | null | undefined,
+  fallbackMessage: string,
+): RepositoryError {
+  const code = error?.code ?? 'unknown';
+  console.error(JSON.stringify({ event: 'supabase_error', operation, code }));
+  const message = error?.message ?? '';
+  if (code === 'P0002' || /tidak ditemukan|not found/i.test(message)) {
+    return new RepositoryError('Data tidak ditemukan.', 404);
+  }
+  if (code === '23505')
+    return new RepositoryError('Data sudah ada atau sedang dalam antrean.', 409);
+  if (code === '40001' || code === '40P01') {
+    return new RepositoryError('Data telah berubah. Muat ulang lalu coba lagi.', 409);
+  }
+  if (code === '42501') return new RepositoryError('Akses ditolak.', 403);
+  if (code === '22023' || code === '22P02' || code === '23514') {
+    return new RepositoryError('Data yang dikirim tidak valid.', 400);
+  }
+  if (/sudah|terkunci|tidak diizinkan|tidak dapat/i.test(message)) {
+    return new RepositoryError('Operasi tidak dapat dilakukan pada keadaan data saat ini.', 409);
+  }
+  return new RepositoryError(fallbackMessage, 503);
+}
+
 function normalizeReportId(rawId: string): string | null {
   const trimmed = rawId.trim();
   if (!trimmed) return null;
@@ -171,15 +218,15 @@ async function ensureSessionProfile(actor: ActiveSession): Promise<string> {
   const { error } = await client.rpc('kfj_ensure_profile', {
     p_secret: secret,
     p_id: userUuid,
-    p_username: actor.username,
-    p_display_name: actor.displayName,
+    p_username: sanitizeIdentityText(actor.username, 40),
+    p_display_name: sanitizeIdentityText(actor.displayName, 80),
     p_role: actor.role,
     p_region_hint: 'Jawa Barat',
     p_initials: buildInitials(actor.displayName),
     p_provider: actor.mode,
   });
   if (error) {
-    throw new RepositoryError(`Gagal menyinkronkan profil Supabase: ${error.message}`, 500);
+    throw mapSupabaseError('ensure_profile', error, 'Gagal menyinkronkan profil.');
   }
   return userUuid;
 }
@@ -216,7 +263,7 @@ async function ensureUserUuidProfile(rawUserId: string): Promise<string> {
     p_provider: 'website',
   });
   if (error) {
-    throw new RepositoryError(`Gagal memastikan profil pemilih: ${error.message}`, 500);
+    throw mapSupabaseError('ensure_voter_profile', error, 'Gagal memastikan profil pemilih.');
   }
   return userUuid;
 }
@@ -229,7 +276,11 @@ async function fetchLookupMaps(client: SupabaseClient) {
     ],
   );
   if (regErr || catErr) {
-    throw new RepositoryError('Gagal memuat referensi wilayah/kategori dari database.', 500);
+    throw mapSupabaseError(
+      'fetch_lookups',
+      regErr ?? catErr,
+      'Gagal memuat referensi wilayah/kategori.',
+    );
   }
 
   const regionById = new Map<number, RefRow>();
@@ -294,6 +345,10 @@ async function hydrateFeedItems(
       : Promise.resolve({ data: [] as Array<{ report_id: string; value: number }>, error: null }),
   ]);
 
+  const hydrateError = profilesRes.error ?? photosRes.error ?? viewerVotesRes.error;
+  if (hydrateError) {
+    throw mapSupabaseError('hydrate_feed', hydrateError, 'Gagal memuat data laporan.');
+  }
   const profileMap = new Map<string, ProfileRow>();
   for (const p of (profilesRes.data ?? []) as ProfileRow[]) {
     profileMap.set(p.id, p);
@@ -337,8 +392,10 @@ async function hydrateFeedItems(
       isSeed: r.is_seed,
       createdAt: r.created_at,
       updatedAt: r.updated_at,
+      editedAt: r.edited_at ?? null,
+      editCount: r.edit_count ?? 0,
       resolvedAt: r.resolved_at,
-      voteCount: r.vote_count,
+      voteCount: Math.max(0, r.vote_count),
       commentCount: r.comment_count,
       hasPhoto: r.has_photo || photos.length > 0,
       primaryPhoto,
@@ -347,6 +404,22 @@ async function hydrateFeedItems(
       viewerVote,
     };
   });
+}
+
+function escapeIlikeValue(value: string): string {
+  return value.replace(/[\\%_,()]/g, (char) => `\\${char}`);
+}
+
+/** Adds token-AND text matching at DB level: each token must hit some field. */
+function applyTokenFilter<T extends { or: (filter: string) => T }>(query: T, tokens: string[]): T {
+  let current = query;
+  for (const token of tokens) {
+    const pattern = `%${escapeIlikeValue(token)}%`;
+    current = current.or(
+      `title.ilike.${pattern},body.ilike.${pattern},district_name.ilike.${pattern},location_label.ilike.${pattern}`,
+    );
+  }
+  return current;
 }
 
 export async function queryFeedReports(params: FeedQueryParams = {}): Promise<FeedQueryResult> {
@@ -363,16 +436,18 @@ export async function queryFeedReports(params: FeedQueryParams = {}): Promise<Fe
     limit = 20,
     offset = 0,
   } = params;
+  const safeLimit = Math.max(1, Math.min(100, Math.floor(limit) || 20));
+  const safeOffset = Math.max(0, Math.floor(offset) || 0);
 
   const lookups = await fetchLookupMaps(client);
-  let dbQuery = client.from('report_summaries').select('*').neq('status', 'disembunyikan');
+  // Hidden/seed filtering happens in SQL BEFORE ordering/limiting.
+  let dbQuery = client
+    .from('report_summaries')
+    .select('*', { count: 'exact' })
+    .neq('status', 'disembunyikan');
 
-  if (!includeSeed) {
-    dbQuery = dbQuery.eq('is_seed', false);
-  }
-  if (authorId) {
-    dbQuery = dbQuery.eq('author_id', toSupabaseUserUuid(authorId));
-  }
+  if (!includeSeed) dbQuery = dbQuery.eq('is_seed', false);
+  if (authorId) dbQuery = dbQuery.eq('author_id', toSupabaseUserUuid(authorId));
   if (regionSlug && regionSlug !== 'all') {
     const regionId = lookups.regionIdBySlug.get(regionSlug);
     if (!regionId) return { items: [], total: 0, hasMore: false };
@@ -383,49 +458,30 @@ export async function queryFeedReports(params: FeedQueryParams = {}): Promise<Fe
     if (!catId) return { items: [], total: 0, hasMore: false };
     dbQuery = dbQuery.eq('category_id', catId);
   }
-  if (status === 'active') {
-    dbQuery = dbQuery.neq('status', 'selesai');
-  } else if (status !== 'all') {
-    dbQuery = dbQuery.eq('status', status);
+  if (status === 'active') dbQuery = dbQuery.neq('status', 'selesai');
+  else if (status !== 'all') dbQuery = dbQuery.eq('status', status);
+
+  const tokens = searchTokens(query ?? '');
+  if (tokens.length > 0) dbQuery = applyTokenFilter(dbQuery, tokens);
+
+  if (sort === 'terbaru') {
+    dbQuery = dbQuery.order('created_at', { ascending: false });
+  } else if (sort === 'didukung') {
+    dbQuery = dbQuery
+      .order('vote_count', { ascending: false })
+      .order('created_at', { ascending: false });
+  } else {
+    dbQuery = dbQuery
+      .order('urgency_score', { ascending: false })
+      .order('created_at', { ascending: false });
   }
 
-  const { data, error } = await dbQuery;
-  if (error) {
-    throw new RepositoryError(`Gagal membaca feed laporan: ${error.message}`, 500);
-  }
+  const { data, error, count } = await dbQuery.range(safeOffset, safeOffset + safeLimit - 1);
+  if (error) throw mapSupabaseError('query_feed', error, 'Gagal membaca feed laporan.');
 
-  const hydrated = await hydrateFeedItems(
-    client,
-    (data ?? []) as SummaryRow[],
-    lookups,
-    viewerUserId,
-  );
-
-  const normalizedQuery = query?.trim().toLowerCase() ?? '';
-  const filtered = normalizedQuery
-    ? hydrated.filter((item) => {
-        const haystack = [
-          item.title,
-          item.body,
-          item.districtName ?? '',
-          item.locationLabel ?? '',
-          item.regionDisplayName,
-          item.categoryName,
-        ]
-          .join(' ')
-          .toLowerCase();
-        return haystack.includes(normalizedQuery);
-      })
-    : hydrated;
-
-  const sorted = sortFeedItems(filtered, sort);
-  const sliced = sorted.slice(offset, offset + limit);
-
-  return {
-    items: sliced,
-    total: sorted.length,
-    hasMore: offset + sliced.length < sorted.length,
-  };
+  const items = await hydrateFeedItems(client, (data ?? []) as SummaryRow[], lookups, viewerUserId);
+  const total = count ?? items.length;
+  return { items, total, hasMore: safeOffset + items.length < total };
 }
 
 export async function findDuplicateCandidates(params: {
@@ -439,20 +495,23 @@ export async function findDuplicateCandidates(params: {
   const catId = lookups.categoryIdBySlug.get(params.categorySlug);
   if (!regionId || !catId) return [];
 
+  // Resolved reports are included: a fixed problem recurring is a duplicate
+  // signal too, and the payload carries its status.
   const { data, error } = await client
     .from('report_summaries')
     .select('*')
     .eq('region_id', regionId)
     .eq('category_id', catId)
     .neq('status', 'disembunyikan')
-    .neq('status', 'selesai');
-  if (error) return [];
+    .order('created_at', { ascending: false })
+    .limit(200);
+  if (error) throw mapSupabaseError('find_duplicates', error, 'Gagal memeriksa laporan serupa.');
 
   const items = await hydrateFeedItems(client, (data ?? []) as SummaryRow[], lookups, null);
   const keywords = (params.title ?? '')
     .toLowerCase()
     .split(/\s+/)
-    .filter((w) => w.length >= 4);
+    .filter((w) => graphemeLength(w) >= 4);
 
   return items
     .map((item) => {
@@ -460,6 +519,7 @@ export async function findDuplicateCandidates(params: {
       const overlap = keywords.reduce((sum, kw) => sum + (text.includes(kw) ? 1 : 0), 0);
       return { item, overlap };
     })
+    .filter((entry) => entry.overlap >= Math.max(1, Math.min(2, keywords.length)))
     .sort((a, b) => b.overlap - a.overlap || b.item.voteCount - a.item.voteCount)
     .slice(0, 3)
     .map((entry) => entry.item);
@@ -477,12 +537,13 @@ export async function getReportDetail(
   const lookups = await fetchLookupMaps(client);
 
   let summaryRow: SummaryRow | null = null;
-  const { data: pubData } = await client
+  const { data: pubData, error: pubError } = await client
     .from('report_summaries')
     .select('*')
     .eq('id', reportUuid)
     .maybeSingle();
 
+  if (pubError) throw mapSupabaseError('get_report_detail', pubError, 'Gagal memuat laporan.');
   if (pubData) {
     summaryRow = pubData as SummaryRow;
   } else if (includeHiddenForMod) {
@@ -513,6 +574,8 @@ export async function getReportDetail(
           comment_count: 0,
           has_photo: false,
           urgency_score: 0,
+          edited_at: (hiddenRows.edited_at as string | null) ?? null,
+          edit_count: Number(hiddenRows.edit_count ?? 0),
         };
       }
     }
@@ -555,10 +618,34 @@ export async function getReportDetail(
       .order('created_at', { ascending: true }),
   ]);
 
+  const detailError = photosRes.error ?? commentsRes.error ?? histRes.error;
+  if (detailError)
+    throw mapSupabaseError('get_report_detail_parts', detailError, 'Gagal memuat detail laporan.');
   const base = hydratedList[0];
   if (!base) return null;
 
-  const commentRows = (commentsRes.data ?? []) as CommentRow[];
+  let commentRows = (commentsRes.data ?? []) as CommentRow[];
+  if (!includeHiddenForMod && commentRows.length > 0) {
+    const { data: hiddenRows, error: hiddenError } = await client
+      .from('comments')
+      .select('id')
+      .eq('report_id', reportUuid)
+      .eq('is_hidden', true);
+    if (hiddenError)
+      throw mapSupabaseError('get_hidden_comments', hiddenError, 'Gagal memuat komentar.');
+    const hiddenIds = new Set(((hiddenRows ?? []) as Array<{ id: string }>).map((r) => r.id));
+    const byId = new Map(commentRows.map((c) => [c.id, c]));
+    commentRows = commentRows.filter((c) => {
+      let parentId = c.parent_id;
+      const seen = new Set<string>();
+      while (parentId && !seen.has(parentId)) {
+        if (hiddenIds.has(parentId)) return false;
+        seen.add(parentId);
+        parentId = byId.get(parentId)?.parent_id ?? null;
+      }
+      return true;
+    });
+  }
   const commentAuthorIds = Array.from(new Set(commentRows.map((c) => c.author_id)));
   const commentProfilesMap = new Map<string, ProfileRow>();
   if (commentAuthorIds.length > 0) {
@@ -626,12 +713,17 @@ export async function updateReportContent(input: UpdateReportContentInput): Prom
     p_body: body,
   });
 
-  if (error?.code === 'P0002') throw new RepositoryError('Laporan tidak ditemukan.', 404);
-  if (error?.code === '40001') {
-    throw new RepositoryError('Laporan telah berubah atau tidak dapat diedit.', 409);
+  if (error || !data) {
+    throw mapSupabaseError('edit_report', error, 'Gagal menyimpan perubahan laporan.');
   }
-  if (error || !data) throw new RepositoryError('Gagal menyimpan perubahan laporan.', 503);
-  return data as ReportContent;
+  const row = data as Partial<ReportContent>;
+  return {
+    title: String(row.title ?? title),
+    body: String(row.body ?? body),
+    updatedAt: String(row.updatedAt ?? input.expectedUpdatedAt),
+    editedAt: row.editedAt ?? null,
+    editCount: Number(row.editCount ?? 0),
+  };
 }
 
 export async function createReport(input: {
@@ -649,20 +741,24 @@ export async function createReport(input: {
     kind?: PhotoKind;
   }>;
 }): Promise<ReportDetailItem> {
-  const title = sanitizePlainText(input.title, 160);
-  const body = sanitizePlainText(input.body, 4000);
-  const districtName = input.districtName
-    ? sanitizePlainText(input.districtName, 80) || null
-    : null;
-  const locationLabel = input.locationLabel
-    ? sanitizePlainText(input.locationLabel, 140) || null
-    : null;
-
-  if (title.length < 8 || title.length > 160) {
-    throw new RepositoryError('Judul laporan harus antara 8 hingga 160 karakter.', 400);
+  const { title, body } = validateReportText(input);
+  const districtName = input.districtName ? sanitizePlainText(input.districtName) || null : null;
+  const locationLabel = input.locationLabel ? sanitizePlainText(input.locationLabel) || null : null;
+  if (districtName) {
+    assertGraphemeLength(
+      districtName,
+      1,
+      80,
+      'Nama kecamatan terlalu panjang (maks. 80 karakter).',
+    );
   }
-  if (body.length < 15 || body.length > 4000) {
-    throw new RepositoryError('Deskripsi laporan harus antara 15 hingga 4000 karakter.', 400);
+  if (locationLabel) {
+    assertGraphemeLength(
+      locationLabel,
+      1,
+      140,
+      'Label lokasi kasar terlalu panjang (maks. 140 karakter).',
+    );
   }
   if (!getRegionBySlug(input.regionSlug)) {
     throw new RepositoryError('Wilayah kabupaten/kota Jawa Barat tidak valid.', 400);
@@ -670,11 +766,33 @@ export async function createReport(input: {
   if (!getCategoryBySlug(input.categorySlug)) {
     throw new RepositoryError('Kategori fasilitas tidak valid.', 400);
   }
+  const sensitiveReason = detectSensitiveOrSpamReason(
+    title,
+    [body, districtName ?? '', locationLabel ?? ''].join('\n'),
+  );
+  if (sensitiveReason) {
+    throw new RepositoryError(sensitiveReason, 422);
+  }
   if (input.photos && input.photos.length > 3) {
     throw new RepositoryError('Maksimal 3 foto awal per laporan.', 400);
   }
 
+  const seenPhotoPaths = new Set<string>();
   const sanitizedPhotos = (input.photos ?? []).map((photo) => {
+    if (
+      !photo ||
+      typeof photo.storagePath !== 'string' ||
+      typeof photo.thumbPath !== 'string' ||
+      photo.storagePath.startsWith('/examples/') ||
+      photo.thumbPath.startsWith('/examples/') ||
+      seenPhotoPaths.has(photo.storagePath)
+    ) {
+      throw new RepositoryError(
+        'Foto contoh atau foto duplikat tidak dapat dipakai sebagai bukti laporan.',
+        400,
+      );
+    }
+    seenPhotoPaths.add(photo.storagePath);
     if (!isAllowedReportMediaUrl(photo.storagePath) || !isAllowedReportMediaUrl(photo.thumbPath)) {
       throw new RepositoryError(
         'Tautan foto tidak valid atau tidak melalui jalur unggah resmi.',
@@ -693,12 +811,14 @@ export async function createReport(input: {
   const authorUuid = await ensureSessionProfile(input.author);
 
   const oneHourAgoIso = new Date(Date.now() - 3600 * 1000).toISOString();
-  const { count: recentCount } = await client
+  const { count: recentCount, error: recentError } = await client
     .from('reports')
     .select('id', { count: 'exact', head: true })
     .eq('author_id', authorUuid)
     .eq('is_seed', false)
     .gte('created_at', oneHourAgoIso);
+  if (recentError)
+    throw mapSupabaseError('create_rate_check', recentError, 'Gagal memeriksa batas laporan.');
 
   if ((recentCount ?? 0) >= MAX_REPORTS_PER_HOUR) {
     throw new RepositoryError(
@@ -723,7 +843,7 @@ export async function createReport(input: {
   });
 
   if (error || !reportId) {
-    throw new RepositoryError(error?.message ?? 'Gagal menyimpan laporan ke database.', 500);
+    throw mapSupabaseError('create_report', error, 'Gagal menyimpan laporan ke database.');
   }
 
   const created = await getReportDetail(String(reportId), input.author.userId, true);
@@ -735,7 +855,7 @@ export async function createReport(input: {
   // (including a not-yet-applied migration) must never fail the report itself.
   try {
     const region = getRegionBySlug(input.regionSlug);
-    await client.rpc('kfj_notify_region_followers', {
+    const { error: notifyError } = await client.rpc('kfj_notify_region_followers', {
       p_secret: secret,
       p_report_id: String(reportId),
       p_actor_id: authorUuid,
@@ -747,8 +867,14 @@ export async function createReport(input: {
       p_max_per_hour: NOTIFICATION_MAX_PER_HOUR,
       p_max_per_user: NOTIFICATION_MAX_PER_USER,
     });
+    if (notifyError) {
+      console.error(
+        JSON.stringify({ event: 'region_notify_failed', code: notifyError.code ?? 'unknown' }),
+      );
+    }
   } catch {
-    // Non-blocking notification delivery
+    // Non-blocking for the report itself, but never silent.
+    console.error(JSON.stringify({ event: 'region_notify_failed', code: 'threw' }));
   }
 
   return created;
@@ -759,16 +885,32 @@ async function evaluateAutoVerifyInSupabase(reportUuid: string): Promise<{
   flagged: boolean;
 }> {
   const { client, secret } = getWriteCtx();
-  const { data: report } = await client
+  const { data: report, error: reportError } = await client
     .from('report_summaries')
-    .select('id, title, body, status, vote_count, has_photo')
+    .select('id, author_id, title, body, status, vote_count, has_photo, is_seed')
     .eq('id', reportUuid)
     .maybeSingle();
+  if (reportError)
+    throw mapSupabaseError('autoverify_read', reportError, 'Gagal memeriksa verifikasi otomatis.');
 
-  if (!report || report.status !== 'baru') return { autoVerified: false, flagged: false };
-  if (String(report.title).trim().length < 12 || String(report.body).trim().length < 25) {
+  if (!report || report.status !== 'baru' || report.is_seed) {
     return { autoVerified: false, flagged: false };
   }
+  if (
+    graphemeLength(String(report.title).trim()) < 8 ||
+    graphemeLength(String(report.body).trim()) < 15
+  ) {
+    return { autoVerified: false, flagged: false };
+  }
+  const { count: openFlags, error: flagError } = await client
+    .from('content_reports')
+    .select('id', { count: 'exact', head: true })
+    .eq('target_type', 'report')
+    .eq('target_id', reportUuid)
+    .eq('state', 'open');
+  if (flagError)
+    throw mapSupabaseError('autoverify_flags', flagError, 'Gagal memeriksa aduan terbuka.');
+  if ((openFlags ?? 0) > 0) return { autoVerified: false, flagged: false };
 
   const piiReason = detectSensitiveOrSpamReason(String(report.title), String(report.body));
   if (piiReason) {
@@ -783,8 +925,19 @@ async function evaluateAutoVerifyInSupabase(reportUuid: string): Promise<{
     return { autoVerified: false, flagged: true };
   }
 
+  const { data: voteRows, error: voteError } = await client
+    .from('votes')
+    .select('user_id, value')
+    .eq('report_id', reportUuid)
+    .neq('user_id', String(report.author_id));
+  if (voteError)
+    throw mapSupabaseError('autoverify_votes', voteError, 'Gagal memeriksa dukungan warga.');
+  const nonAuthorNet = ((voteRows ?? []) as Array<{ value: number }>).reduce(
+    (sum, v) => sum + (v.value === -1 ? -1 : 1),
+    0,
+  );
   const threshold = report.has_photo ? AUTO_VERIFY_PHOTO_VOTES : AUTO_VERIFY_TEXT_VOTES;
-  if (Number(report.vote_count) < threshold) {
+  if (nonAuthorNet < threshold) {
     return { autoVerified: false, flagged: false };
   }
 
@@ -857,6 +1010,24 @@ export async function toggleVote(
 
   const { client, secret } = getWriteCtx();
   const userUuid = await ensureUserUuidProfile(userId);
+  const { data: voteTarget, error: voteTargetError } = await client
+    .from('reports')
+    .select('author_id, status, is_seed')
+    .eq('id', reportUuid)
+    .maybeSingle();
+  if (voteTargetError)
+    throw mapSupabaseError('vote_target', voteTargetError, 'Gagal memuat laporan.');
+  if (!voteTarget || voteTarget.status === 'disembunyikan') {
+    throw new RepositoryError('Laporan tidak ditemukan.', 404);
+  }
+  if (voteTarget.is_seed)
+    throw new RepositoryError('Laporan contoh tidak dapat diberi suara.', 409);
+  if (voteTarget.status === 'selesai') {
+    throw new RepositoryError('Laporan selesai terkunci untuk suara baru.', 409);
+  }
+  if (direction === -1 && String(voteTarget.author_id) === userUuid) {
+    throw new RepositoryError('Penulis tidak dapat menurunkan suara laporannya sendiri.', 403);
+  }
 
   const { data, error } = await client.rpc('kfj_toggle_vote', {
     p_secret: secret,
@@ -866,14 +1037,13 @@ export async function toggleVote(
   });
 
   if (error || !data) {
-    const status = error?.message?.includes('tidak ditemukan') ? 404 : 400;
-    throw new RepositoryError(error?.message ?? 'Gagal memproses dukungan laporan.', status);
+    throw mapSupabaseError('toggle_vote', error, 'Gagal memproses dukungan laporan.');
   }
 
   const viewerVote = (
     Number(data.viewerVote) === -1 ? -1 : Number(data.viewerVote) === 1 ? 1 : 0
   ) as VoteValue;
-  const voteCount = Number(data.voteCount ?? 0);
+  const voteCount = Math.max(0, Number(data.voteCount ?? 0));
   const evalResult = await evaluateAutoVerifyInSupabase(reportUuid);
 
   if (direction === 1 && viewerVote === 1) {
@@ -926,7 +1096,16 @@ export async function runAutoVerificationSweep(actor: ActiveSession): Promise<{
     throw new RepositoryError('Akses ditolak: khusus moderator/admin.', 403);
   }
   const client = getReadClient();
-  const { data } = await client.from('reports').select('id').eq('status', 'baru');
+  const { data, error: sweepError } = await client
+    .from('reports')
+    .select('id')
+    .eq('status', 'baru');
+  if (sweepError)
+    throw mapSupabaseError(
+      'autoverify_sweep',
+      sweepError,
+      'Gagal menjalankan verifikasi otomatis.',
+    );
   const pendingIds = ((data ?? []) as Array<{ id: string }>).map((r) => r.id);
   const verifiedIds: string[] = [];
   let flaggedCount = 0;
@@ -954,22 +1133,35 @@ export async function addComment(input: {
   if (!reportUuid) {
     throw new RepositoryError('Laporan tidak ditemukan.', 404);
   }
-  const body = sanitizePlainText(input.body, 1500);
-  if (body.length < 2 || body.length > 1500) {
-    throw new RepositoryError('Komentar harus antara 2 hingga 1500 karakter.', 400);
+  const body = sanitizePlainText(input.body);
+  assertGraphemeLength(
+    body,
+    COMMENT_MIN,
+    COMMENT_MAX,
+    'Komentar harus antara 2 hingga 1500 karakter.',
+  );
+  const commentSensitiveReason = detectSensitiveOrSpamReason('', body);
+  if (commentSensitiveReason) {
+    throw new RepositoryError(commentSensitiveReason, 422);
   }
 
   const { client, secret } = getWriteCtx();
   const authorUuid = await ensureSessionProfile(input.author);
 
-  const { data: reportExists } = await client
+  const { data: reportExists, error: reportError } = await client
     .from('reports')
-    .select('id, author_id, title')
+    .select('id, author_id, title, status, is_seed')
     .eq('id', reportUuid)
     .neq('status', 'disembunyikan')
     .maybeSingle();
+  if (reportError) throw mapSupabaseError('comment_target', reportError, 'Gagal memuat laporan.');
   if (!reportExists) {
     throw new RepositoryError('Laporan tidak ditemukan.', 404);
+  }
+  if (reportExists.is_seed)
+    throw new RepositoryError('Laporan contoh tidak dapat dikomentari.', 409);
+  if (reportExists.status === 'selesai') {
+    throw new RepositoryError('Laporan selesai terkunci untuk komentar baru.', 409);
   }
 
   let parentAuthorId: string | null = null;
@@ -977,25 +1169,71 @@ export async function addComment(input: {
     if (!isUuid(input.parentId)) {
       throw new RepositoryError('Komentar induk yang dibalas tidak ditemukan.', 404);
     }
-    const { data: parent } = await client
+    const { data: parent, error: parentError } = await client
       .from('comments')
-      .select('id, author_id')
+      .select('id, author_id, parent_id')
       .eq('id', input.parentId)
       .eq('report_id', reportUuid)
       .eq('is_hidden', false)
       .maybeSingle();
+    if (parentError)
+      throw mapSupabaseError('comment_parent', parentError, 'Gagal memuat komentar induk.');
     if (!parent) {
       throw new RepositoryError('Komentar induk yang dibalas tidak ditemukan.', 404);
     }
     parentAuthorId = String(parent.author_id);
+    let depth = 1;
+    let ancestorId = (parent.parent_id as string | null) ?? null;
+    const seenAncestors = new Set<string>();
+    while (ancestorId && !seenAncestors.has(ancestorId)) {
+      seenAncestors.add(ancestorId);
+      depth += 1;
+      const { data: ancestor, error: ancestorError } = await client
+        .from('comments')
+        .select('parent_id, is_hidden')
+        .eq('id', ancestorId)
+        .maybeSingle();
+      if (ancestorError)
+        throw mapSupabaseError('comment_ancestors', ancestorError, 'Gagal memuat utas komentar.');
+      if (!ancestor || ancestor.is_hidden) {
+        throw new RepositoryError('Komentar induk yang dibalas tidak ditemukan.', 404);
+      }
+      ancestorId = (ancestor.parent_id as string | null) ?? null;
+    }
+    if (depth >= MAX_COMMENT_DEPTH) {
+      throw new RepositoryError('Balasan komentar sudah mencapai kedalaman maksimum.', 400);
+    }
   }
 
   const oneHourAgoIso = new Date(Date.now() - 3600 * 1000).toISOString();
-  const { count: recentComments } = await client
+  const { count: recentComments, error: recentCommentError } = await client
     .from('comments')
     .select('id', { count: 'exact', head: true })
     .eq('author_id', authorUuid)
     .gte('created_at', oneHourAgoIso);
+  if (recentCommentError) {
+    throw mapSupabaseError(
+      'comment_rate_check',
+      recentCommentError,
+      'Gagal memeriksa batas komentar.',
+    );
+  }
+  const { data: identicalRows, error: identicalError } = await client
+    .from('comments')
+    .select('body')
+    .eq('report_id', reportUuid)
+    .eq('author_id', authorUuid)
+    .eq('is_hidden', false)
+    .gte('created_at', oneHourAgoIso);
+  if (identicalError)
+    throw mapSupabaseError('comment_identical', identicalError, 'Gagal memeriksa komentar.');
+  const normalizedBody = body.toLowerCase().replace(/\s+/g, ' ');
+  const identicalCount = ((identicalRows ?? []) as Array<{ body: string }>).filter(
+    (row) => row.body.toLowerCase().replace(/\s+/g, ' ') === normalizedBody,
+  ).length;
+  if (identicalCount >= MAX_IDENTICAL_COMMENTS_PER_HOUR) {
+    throw new RepositoryError('Komentar yang sama berulang terlalu sering.', 429);
+  }
 
   if ((recentComments ?? 0) >= MAX_COMMENTS_PER_HOUR) {
     throw new RepositoryError(
@@ -1013,7 +1251,7 @@ export async function addComment(input: {
   });
 
   if (error || !commentId) {
-    throw new RepositoryError(error?.message ?? 'Gagal menyimpan komentar.', 500);
+    throw mapSupabaseError('add_comment', error, 'Gagal menyimpan komentar.');
   }
 
   const createdCommentId = String(commentId);
@@ -1053,8 +1291,8 @@ export async function addComment(input: {
     reportId: reportUuid,
     parentId: input.parentId ?? null,
     authorId: authorUuid,
-    authorUsername: input.author.username,
-    authorDisplayName: input.author.displayName,
+    authorUsername: sanitizeIdentityText(input.author.username, 40),
+    authorDisplayName: sanitizeIdentityText(input.author.displayName, 80),
     authorAvatarUrl: input.author.avatarUrl ?? null,
     authorRole: input.author.role,
     body,
@@ -1084,8 +1322,15 @@ export async function updateReportStatus(input: {
     throw new RepositoryError('Laporan tidak ditemukan.', 404);
   }
 
-  const note = input.note ? sanitizePlainText(input.note, 500) || null : null;
-  if (input.toStatus === 'disembunyikan' && (!note || note.length < 5)) {
+  const note = input.note ? sanitizePlainText(input.note) || null : null;
+  if (note) assertGraphemeLength(note, 1, 500, 'Catatan status maksimal 500 karakter.');
+  if (input.proofPhoto && input.toStatus !== 'selesai') {
+    throw new RepositoryError(
+      'Foto bukti selesai hanya boleh disertakan pada transisi ke status selesai.',
+      400,
+    );
+  }
+  if (input.toStatus === 'disembunyikan' && (!note || graphemeLength(note) < 5)) {
     throw new RepositoryError(
       'Alasan penyembunyian wajib diisi (min. 5 karakter) untuk jejak audit moderasi.',
       400,
@@ -1099,6 +1344,10 @@ export async function updateReportStatus(input: {
   } | null = null;
   if (input.proofPhoto) {
     if (
+      typeof input.proofPhoto.storagePath !== 'string' ||
+      typeof input.proofPhoto.thumbPath !== 'string' ||
+      input.proofPhoto.storagePath.startsWith('/examples/') ||
+      input.proofPhoto.thumbPath.startsWith('/examples/') ||
       !isAllowedReportMediaUrl(input.proofPhoto.storagePath) ||
       !isAllowedReportMediaUrl(input.proofPhoto.thumbPath)
     ) {
@@ -1112,15 +1361,29 @@ export async function updateReportStatus(input: {
   }
 
   const { client, secret } = getWriteCtx();
+  const { data: current, error: currentError } = await client
+    .from('reports')
+    .select('status')
+    .eq('id', reportUuid)
+    .maybeSingle();
+  if (currentError) throw mapSupabaseError('status_current', currentError, 'Gagal memuat laporan.');
+  if (!current) throw new RepositoryError('Laporan tidak ditemukan.', 404);
+  assertStatusTransition(current.status as ReportStatus, input.toStatus);
+  if (current.status === 'disembunyikan' && (!note || graphemeLength(note) < 5)) {
+    throw new RepositoryError('Alasan menampilkan kembali wajib diisi (min. 5 karakter).', 400);
+  }
+  if (
+    current.status === 'selesai' &&
+    input.toStatus === 'ditangani' &&
+    (!note || graphemeLength(note) < 5)
+  ) {
+    throw new RepositoryError('Alasan membuka kembali wajib diisi (min. 5 karakter).', 400);
+  }
   if (input.toStatus === 'selesai' && !validatedProof) {
-    const { count } = await client
-      .from('report_photos')
-      .select('id', { count: 'exact', head: true })
-      .eq('report_id', reportUuid)
-      .eq('kind', 'bukti_selesai');
-    if ((count ?? 0) === 0) {
-      throw new RepositoryError('Status Selesai wajib disertai unggahan foto bukti sesudah.', 400);
-    }
+    throw new RepositoryError(
+      'Status Selesai wajib disertai unggahan foto bukti baru pada transisi ini.',
+      400,
+    );
   }
 
   const actorUuid = await ensureSessionProfile(input.actor);
@@ -1134,8 +1397,7 @@ export async function updateReportStatus(input: {
     p_proof_photo: validatedProof,
   });
   if (error) {
-    const status = error.message.includes('tidak ditemukan') ? 404 : 400;
-    throw new RepositoryError(error.message, status);
+    throw mapSupabaseError('update_status', error, 'Gagal memperbarui status laporan.');
   }
 
   const updated = await getReportDetail(reportUuid, input.actor.userId, true);
@@ -1149,6 +1411,7 @@ export async function hideComment(input: {
   commentId: string;
   actor: ActiveSession;
   reason: string;
+  action?: 'hide' | 'unhide';
 }): Promise<ReportCommentItem> {
   if (!isModeratorRole(input.actor.role)) {
     throw new RepositoryError(
@@ -1156,8 +1419,8 @@ export async function hideComment(input: {
       403,
     );
   }
-  const reason = input.reason.trim();
-  if (reason.length < 5) {
+  const reason = sanitizePlainText(input.reason);
+  if (graphemeLength(reason) < 5) {
     throw new RepositoryError('Alasan penyembunyian komentar minimal 5 karakter.', 400);
   }
   if (!isUuid(input.commentId)) {
@@ -1171,9 +1434,10 @@ export async function hideComment(input: {
     p_comment_id: input.commentId,
     p_actor_id: actorUuid,
     p_reason: reason,
+    p_action: input.action ?? 'hide',
   });
   if (error || !data) {
-    throw new RepositoryError(error?.message ?? 'Komentar tidak ditemukan.', 404);
+    throw mapSupabaseError('hide_comment', error, 'Gagal memperbarui komentar.');
   }
 
   const row = data as CommentRow;
@@ -1206,10 +1470,8 @@ export async function createContentFlag(input: {
   targetId: string;
   reason: string;
 }): Promise<ContentFlagItem> {
-  const reason = input.reason.trim();
-  if (reason.length < 5 || reason.length > 500) {
-    throw new RepositoryError('Alasan aduan konten harus antara 5 hingga 500 karakter.', 400);
-  }
+  const reason = sanitizePlainText(input.reason);
+  assertGraphemeLength(reason, 5, 500, 'Alasan aduan konten harus antara 5 hingga 500 karakter.');
   const targetUuid =
     input.targetType === 'report' ? normalizeReportId(input.targetId) : input.targetId;
   if (!targetUuid || !isUuid(targetUuid)) {
@@ -1218,6 +1480,18 @@ export async function createContentFlag(input: {
 
   const { client, secret } = getWriteCtx();
   const reporterUuid = await ensureSessionProfile(input.reporter);
+  const targetTable = input.targetType === 'report' ? 'reports' : 'comments';
+  const { data: flagTarget, error: flagTargetError } = await client
+    .from(targetTable)
+    .select('author_id')
+    .eq('id', targetUuid)
+    .maybeSingle();
+  if (flagTargetError)
+    throw mapSupabaseError('flag_target', flagTargetError, 'Gagal memuat konten.');
+  if (!flagTarget) throw new RepositoryError('Konten yang dilaporkan tidak ditemukan.', 404);
+  if (String(flagTarget.author_id) === reporterUuid) {
+    throw new RepositoryError('Anda tidak dapat melaporkan konten sendiri.', 403);
+  }
 
   const { data, error } = await client.rpc('kfj_create_content_flag', {
     p_secret: secret,
@@ -1228,16 +1502,13 @@ export async function createContentFlag(input: {
   });
 
   if (error || !data) {
-    if (error?.message?.includes('duplicate key') || error?.code === '23505') {
-      throw new RepositoryError('Anda sudah melaporkan konten ini dan sedang dalam antrean.', 409);
-    }
-    throw new RepositoryError(error?.message ?? 'Gagal menyimpan aduan konten.', 500);
+    throw mapSupabaseError('create_flag', error, 'Gagal menyimpan aduan konten.');
   }
 
   return {
     id: String(data.id),
     reporterId: String(data.reporter_id),
-    reporterName: input.reporter.displayName,
+    reporterName: sanitizeIdentityText(input.reporter.displayName, 80),
     targetType: data.target_type as ContentReportTarget,
     targetId: String(data.target_id),
     targetPreview: String(data.target_id),
@@ -1269,6 +1540,10 @@ export async function listModerationData(actor: ActiveSession): Promise<{
     client.rpc('kfj_list_moderation_data', { p_secret: secret }),
   ]);
 
+  const moderationError = visibleRes.error ?? modRes.error;
+  if (moderationError) {
+    throw mapSupabaseError('list_moderation', moderationError, 'Gagal memuat antrean moderasi.');
+  }
   const visibleReports = await hydrateFeedItems(
     client,
     (visibleRes.data ?? []) as SummaryRow[],
@@ -1295,6 +1570,8 @@ export async function listModerationData(actor: ActiveSession): Promise<{
     comment_count: 0,
     has_photo: false,
     urgency_score: 0,
+    edited_at: (r.edited_at as string | null) ?? null,
+    edit_count: Number(r.edit_count ?? 0),
   }));
   const hiddenReports = await hydrateFeedItems(client, hiddenSummaryRows, lookups, actor.userId);
 
@@ -1330,6 +1607,7 @@ export async function reviewContentFlag(input: {
   flagId: string;
   actor: ActiveSession;
   state: Exclude<ContentReportState, 'open'>;
+  reason?: string | null;
 }): Promise<ContentFlagItem> {
   if (!isModeratorRole(input.actor.role)) {
     throw new RepositoryError('Hanya moderator atau admin yang dapat meninjau aduan.', 403);
@@ -1345,10 +1623,11 @@ export async function reviewContentFlag(input: {
     p_flag_id: input.flagId,
     p_actor_id: actorUuid,
     p_state: input.state,
+    p_reason: input.reason ? sanitizePlainText(input.reason, 500) : null,
   });
 
   if (error || !data) {
-    throw new RepositoryError(error?.message ?? 'Data aduan tidak ditemukan.', 404);
+    throw mapSupabaseError('review_flag', error, 'Gagal meninjau aduan.');
   }
 
   return {
@@ -1381,10 +1660,12 @@ export async function getRegionRating(
     return buildRegionRatingSummaryFromList([], regionSlug, null, includeSeed);
   }
 
-  const { data } = await client
+  const { data, error: ratingError } = await client
     .from('region_ratings')
     .select('user_id, score, is_seed')
     .eq('region_id', regionId);
+  if (ratingError)
+    throw mapSupabaseError('get_rating', ratingError, 'Gagal memuat rating wilayah.');
 
   const list = ((data ?? []) as Array<{ user_id: string; score: number; is_seed: boolean }>).map(
     (r) => ({
@@ -1411,7 +1692,8 @@ export async function submitRegionRating(
   if (!Number.isInteger(score) || score < 1 || score > 5) {
     throw new RepositoryError('Nilai rating harus berupa bilangan bulat antara 1 hingga 5.', 400);
   }
-  const cleanNote = note?.trim() ? note.trim().slice(0, 300) : null;
+  const cleanNote = note ? sanitizePlainText(note) || null : null;
+  if (cleanNote) assertGraphemeLength(cleanNote, 1, 300, 'Catatan rating maksimal 300 karakter.');
 
   const { client, secret } = getWriteCtx();
   const userUuid = await ensureUserUuidProfile(userId);
@@ -1423,7 +1705,7 @@ export async function submitRegionRating(
     p_note: cleanNote,
   });
   if (error) {
-    throw new RepositoryError(error.message, 500);
+    throw mapSupabaseError('submit_rating', error, 'Gagal menyimpan rating wilayah.');
   }
 
   return getRegionRating(regionSlug, userId, true);
@@ -1435,108 +1717,210 @@ function escapeIlikePattern(value: string): string {
 
 async function fetchSupabaseProfileCandidates(
   query: string,
-  items: ReportFeedItem[],
+  includeSeed: boolean,
 ): Promise<SearchProfileCandidate[]> {
-  const reportCountByUsername = new Map<string, number>();
-  const authoredRegionsByUsername = new Map<string, Set<string>>();
-  for (const item of items) {
-    const key = item.authorUsername.toLowerCase();
-    reportCountByUsername.set(key, (reportCountByUsername.get(key) ?? 0) + 1);
-    const regions = authoredRegionsByUsername.get(key) ?? new Set<string>();
-    regions.add(item.regionSlug);
-    authoredRegionsByUsername.set(key, regions);
+  const tokens = searchTokens(query);
+  if (tokens.length === 0) return [];
+  const client = getReadClient();
+  let profileQuery = client
+    .from('profiles')
+    .select('id, username, display_name, role, region_hint, initials, avatar_url, provider');
+  for (const token of tokens) {
+    const pattern = `%${escapeIlikeValue(token)}%`;
+    profileQuery = profileQuery.or(`username.ilike.${pattern},display_name.ilike.${pattern}`);
   }
-  const evidence = (username: string) => ({
-    reportCount: reportCountByUsername.get(username.toLowerCase()) ?? 0,
-    authoredRegionSlugs: [...(authoredRegionsByUsername.get(username.toLowerCase()) ?? [])],
-  });
+  const { data, error } = await profileQuery;
+  if (error) throw mapSupabaseError('search_profiles', error, 'Gagal mencari profil.');
 
-  // Personas and report authors keep seed/community profiles findable even if
-  // they have no row in `profiles` yet; real profile rows below take priority.
-  const fallbackCandidates: SearchProfileCandidate[] = [
-    ...DUMMY_PERSONAS.map((persona) => ({
-      username: persona.username,
-      displayName: persona.displayName,
-      role: persona.role,
-      regionHint: persona.regionHint,
-      initials: persona.initials,
-      avatarUrl: null,
-      ...evidence(persona.username),
-    })),
-    ...items.map((item) => ({
-      username: item.authorUsername,
-      displayName: item.authorDisplayName,
-      role: 'user' as const,
-      regionHint: item.regionDisplayName,
-      initials: buildInitials(item.authorDisplayName),
-      avatarUrl: item.authorAvatarUrl ?? null,
-      ...evidence(item.authorUsername),
-    })),
-  ];
+  const rows = ((data ?? []) as Array<Record<string, unknown>>).filter(
+    (row) => includeSeed || row.provider !== 'dummy',
+  );
+  const authorIds = rows.map((row) => String(row.id));
+  const reportCountByAuthor = new Map<string, number>();
+  const regionsByAuthor = new Map<string, Set<string>>();
+  if (authorIds.length > 0) {
+    const lookups = await fetchLookupMaps(client);
+    let reportsQuery = client
+      .from('reports')
+      .select('author_id, region_id')
+      .in('author_id', authorIds)
+      .neq('status', 'disembunyikan');
+    if (!includeSeed) reportsQuery = reportsQuery.eq('is_seed', false);
+    const { data: reportRows, error: reportError } = await reportsQuery;
+    if (reportError)
+      throw mapSupabaseError('search_profile_evidence', reportError, 'Gagal mencari profil.');
+    for (const row of (reportRows ?? []) as Array<{ author_id: string; region_id: number }>) {
+      reportCountByAuthor.set(row.author_id, (reportCountByAuthor.get(row.author_id) ?? 0) + 1);
+      const slug = lookups.regionById.get(row.region_id)?.slug;
+      if (slug) {
+        const set = regionsByAuthor.get(row.author_id) ?? new Set<string>();
+        set.add(slug);
+        regionsByAuthor.set(row.author_id, set);
+      }
+    }
+  }
 
-  const trimmed = query.trim();
-  if (!trimmed) return fallbackCandidates;
+  const candidates: SearchProfileCandidate[] = rows
+    .filter((row) => typeof row.username === 'string' && row.username.length > 0)
+    .map((row) => {
+      const username = String(row.username);
+      const displayName = String(row.display_name ?? username);
+      return {
+        authorId: String(row.id),
+        username,
+        displayName,
+        role: (row.role as UserRole) ?? 'user',
+        regionHint: String(row.region_hint ?? 'Jawa Barat'),
+        initials: String(row.initials ?? buildInitials(displayName)),
+        avatarUrl: (row.avatar_url as string | null) ?? null,
+        reportCount: reportCountByAuthor.get(String(row.id)) ?? 0,
+        authoredRegionSlugs: [...(regionsByAuthor.get(String(row.id)) ?? [])],
+      };
+    });
 
-  try {
-    const client = getReadClient();
-    const pattern = `%${escapeIlikePattern(trimmed)}%`;
-    const columns = 'username, display_name, role, region_hint, initials, avatar_url';
-    const [byUsername, byDisplayName] = await Promise.all([
-      client.from('profiles').select(columns).ilike('username', pattern).limit(24),
-      client.from('profiles').select(columns).ilike('display_name', pattern).limit(24),
-    ]);
-    const error = byUsername.error ?? byDisplayName.error;
-    if (error) throw new Error(error.message);
-
-    const rows = [
-      ...((byUsername.data ?? []) as Array<Record<string, unknown>>),
-      ...((byDisplayName.data ?? []) as Array<Record<string, unknown>>),
-    ];
-    const profileCandidates = rows
-      .filter((row) => typeof row.username === 'string' && row.username.length > 0)
-      .map((row) => {
-        const username = String(row.username);
-        const displayName = String(row.display_name ?? username);
-        return {
-          username,
-          displayName,
-          role: (row.role as UserRole) ?? 'user',
-          regionHint: String(row.region_hint ?? 'Jawa Barat'),
-          initials: String(row.initials ?? buildInitials(displayName)),
-          avatarUrl: (row.avatar_url as string | null) ?? null,
-          ...evidence(username),
-        };
+  if (includeSeed) {
+    for (const persona of DUMMY_PERSONAS) {
+      candidates.push({
+        authorId: toSupabaseUserUuid(persona.id),
+        username: persona.username,
+        displayName: persona.displayName,
+        role: persona.role,
+        regionHint: persona.regionHint,
+        initials: persona.initials,
+        avatarUrl: null,
+        reportCount: 0,
+        authoredRegionSlugs: [],
       });
-    return [...profileCandidates, ...fallbackCandidates];
-  } catch (error) {
-    // Degrade honestly: report/region search must not fail because the
-    // profile lookup did. Log server-side (no secrets) and fall back to
-    // personas/authors already derived from fetched reports.
-    console.error(
-      '[search] Supabase profile lookup failed; continuing with personas/authors',
-      error instanceof Error ? error.message : 'unknown error',
-    );
-    return fallbackCandidates;
+    }
   }
+  return candidates;
 }
 
 export async function searchPlatform(
   query: string,
   regionSlug?: string | null,
   scope: SearchScope = 'all',
-  limit = 6,
+  limitOrOptions: number | { page?: number; pageSize?: number; includeSeed?: boolean } = 6,
 ): Promise<SearchResultsPayload> {
-  const { items } = await queryFeedReports({
-    includeSeed: true,
-    limit: 500,
-    sort: 'didukung',
-  });
-  // Never query profiles when the user only asked for reports or regions.
+  const includeSeed =
+    typeof limitOrOptions === 'object' ? limitOrOptions.includeSeed !== false : true;
+  const pagination = normalizeSearchPagination(limitOrOptions);
+  const tokens = searchTokens(query);
+  const invalidRegion = Boolean(regionSlug && regionSlug !== 'all' && !getRegionBySlug(regionSlug));
+  if (invalidRegion || tokens.length === 0) {
+    return buildSearchPayload([], query, regionSlug, scope, [], limitOrOptions);
+  }
+
+  const client = getReadClient();
+  const lookups = await fetchLookupMaps(client);
+  const scopedRegionId =
+    regionSlug && regionSlug !== 'all' ? lookups.regionIdBySlug.get(regionSlug) : undefined;
+
+  // Reports: token-AND + seed/region filters in SQL, exact total, DB paging.
+  let reportsQuery = client
+    .from('report_summaries')
+    .select('*', { count: 'exact' })
+    .neq('status', 'disembunyikan');
+  if (!includeSeed) reportsQuery = reportsQuery.eq('is_seed', false);
+  if (scopedRegionId) reportsQuery = reportsQuery.eq('region_id', scopedRegionId);
+  reportsQuery = applyTokenFilter(reportsQuery, tokens)
+    .order('vote_count', { ascending: false })
+    .order('created_at', { ascending: false });
+  const offset = (pagination.page - 1) * pagination.pageSize;
+  const reportsRes =
+    scope === 'all' || scope === 'reports'
+      ? await reportsQuery.range(offset, offset + pagination.pageSize - 1)
+      : { data: [], error: null, count: 0 };
+  if (reportsRes.error)
+    throw mapSupabaseError('search_reports', reportsRes.error, 'Gagal mencari laporan.');
+  const reportItems = await hydrateFeedItems(
+    client,
+    (reportsRes.data ?? []) as SummaryRow[],
+    lookups,
+    null,
+  );
+
+  // Region/category totals + counts via exact-count queries (no row caps).
   const profileCandidates =
     scope === 'all' || scope === 'profiles'
-      ? await fetchSupabaseProfileCandidates(query, items)
+      ? await fetchSupabaseProfileCandidates(query, includeSeed)
       : [];
-  return buildSearchPayload(items, query, regionSlug, scope, profileCandidates, limit);
+
+  // Compose through the shared builder for ranking/totals/pagination of
+  // profiles/regions/categories, then override reports with the DB page.
+  const payload = buildSearchPayload(reportItems, query, regionSlug, scope, profileCandidates, {
+    ...pagination,
+    includeSeed,
+  });
+  payload.totals.reports = reportsRes.count ?? reportItems.length;
+  payload.reports = reportItems.map((entry) => ({
+    id: entry.id,
+    title: entry.title,
+    regionSlug: entry.regionSlug,
+    regionDisplayName: entry.regionDisplayName,
+    categorySlug: entry.categorySlug,
+    status: entry.status,
+    voteCount: entry.voteCount,
+    thumbPath: entry.primaryPhoto?.thumbPath ?? null,
+    isSeed: entry.isSeed,
+    editedAt: entry.editedAt ?? null,
+  }));
+
+  // Exact active counts for matched regions and matched category counts.
+  if (payload.regions.length > 0 || payload.totals.regions > 0) {
+    const allMatched = buildSearchPayload([], query, null, 'regions', [], {
+      page: 1,
+      pageSize: 50,
+      includeSeed,
+    }).regions;
+    const counts = await Promise.all(
+      allMatched.map(async (region) => {
+        const regionId = lookups.regionIdBySlug.get(region.slug);
+        let countQuery = client
+          .from('reports')
+          .select('id', { count: 'exact', head: true })
+          .eq('region_id', regionId as number)
+          .neq('status', 'disembunyikan')
+          .neq('status', 'selesai');
+        if (!includeSeed) countQuery = countQuery.eq('is_seed', false);
+        const { count, error } = await countQuery;
+        if (error) throw mapSupabaseError('search_region_counts', error, 'Gagal mencari wilayah.');
+        return { ...region, activeReports: count ?? 0 };
+      }),
+    );
+    counts.sort(
+      (a, b) => b.activeReports - a.activeReports || a.displayName.localeCompare(b.displayName),
+    );
+    payload.totals.regions = counts.length;
+    payload.regions = counts.slice(offset, offset + pagination.pageSize);
+  }
+  if (scope === 'all' && payload.totals.categories > 0) {
+    const allMatched = buildSearchPayload([], query, regionSlug, 'all', [], {
+      page: 1,
+      pageSize: 50,
+      includeSeed,
+    }).categories;
+    const counts = await Promise.all(
+      allMatched.map(async (category) => {
+        const categoryId = lookups.categoryIdBySlug.get(category.slug);
+        let countQuery = client
+          .from('reports')
+          .select('id', { count: 'exact', head: true })
+          .eq('category_id', categoryId as number)
+          .neq('status', 'disembunyikan');
+        if (!includeSeed) countQuery = countQuery.eq('is_seed', false);
+        if (scopedRegionId) countQuery = countQuery.eq('region_id', scopedRegionId);
+        const { count, error } = await countQuery;
+        if (error)
+          throw mapSupabaseError('search_category_counts', error, 'Gagal mencari kategori.');
+        return { ...category, count: count ?? 0 };
+      }),
+    );
+    counts.sort((a, b) => b.count - a.count);
+    payload.totals.categories = counts.length;
+    payload.categories = counts.slice(offset, offset + pagination.pageSize);
+  }
+  return payload;
 }
 
 export async function getStatistics(
@@ -1547,9 +1931,16 @@ export async function getStatistics(
   const lookups = await fetchLookupMaps(client);
 
   const [reportsRes, ratingsRes] = await Promise.all([
-    client.from('report_summaries').select('*').neq('status', 'disembunyikan'),
+    client
+      .from('report_summaries')
+      .select(
+        'id, author_id, region_id, category_id, title, body, status, district_name, location_label, is_seed, created_at, updated_at, resolved_at, vote_count, comment_count, has_photo, urgency_score',
+      )
+      .neq('status', 'disembunyikan'),
     client.from('region_ratings').select('region_id, user_id, score, is_seed'),
   ]);
+  const statsError = reportsRes.error ?? ratingsRes.error;
+  if (statsError) throw mapSupabaseError('get_statistics', statsError, 'Gagal memuat statistik.');
 
   const allRows = (reportsRes.data ?? []) as SummaryRow[];
   const seedReportsCount = allRows.filter((r) => r.is_seed).length;
@@ -1594,11 +1985,14 @@ export async function getPublicUserProfile(
       .select(
         'id, username, display_name, role, region_hint, initials, provider, avatar_url, banner_url',
       )
-      .ilike('username', normalized)
+      .ilike('username', escapeIlikePattern(normalized))
       .maybeSingle(),
     getWebsiteUserByUsername(normalized),
   ]);
 
+  if (profileRes.error) {
+    throw mapSupabaseError('get_profile', profileRes.error, 'Gagal memuat profil.');
+  }
   const profileRow = profileRes.data as ProfileRow | null;
   const dummyPersona = DUMMY_PERSONAS.find((p) => p.username.toLowerCase() === normalized);
 
@@ -1606,20 +2000,20 @@ export async function getPublicUserProfile(
     return null;
   }
 
-  const targetUuid =
-    profileRow?.id ??
-    (registeredUser
-      ? toSupabaseUserUuid(registeredUser.id)
-      : dummyPersona
-        ? toSupabaseUserUuid(dummyPersona.id)
-        : null);
+  // Content links by author_id. A registered account's stable id wins
+  // over any stale profile row still carrying the same username, so a
+  // reused username never inherits the previous owner's reports/comments.
+  const targetUuid = registeredUser
+    ? toSupabaseUserUuid(registeredUser.id)
+    : (profileRow?.id ?? (dummyPersona ? toSupabaseUserUuid(dummyPersona.id) : null));
 
   let reports: ReportFeedItem[] = [];
   const comments: PublicProfileCommentItem[] = [];
+  let totalComments = 0;
 
   if (targetUuid) {
     const lookups = await fetchLookupMaps(client);
-    const [reportsRes, commentsRes] = await Promise.all([
+    const [reportsRes, commentsRes, commentCountRes] = await Promise.all([
       client
         .from('report_summaries')
         .select('*')
@@ -1633,7 +2027,16 @@ export async function getPublicUserProfile(
         .eq('is_hidden', false)
         .order('created_at', { ascending: false })
         .limit(30),
+      client
+        .from('comments')
+        .select('id, report_id, parent_id, is_hidden', { count: 'exact' })
+        .eq('author_id', targetUuid)
+        .eq('is_hidden', false),
     ]);
+    const profileDataError = reportsRes.error ?? commentsRes.error ?? commentCountRes.error;
+    if (profileDataError) {
+      throw mapSupabaseError('get_profile_data', profileDataError, 'Gagal memuat profil.');
+    }
 
     reports = await hydrateFeedItems(
       client,
@@ -1650,12 +2053,43 @@ export async function getPublicUserProfile(
     }>;
     const parentReportIds = Array.from(new Set(commentRows.map((c) => c.report_id)));
     if (parentReportIds.length > 0) {
-      const { data: parentReports } = await client
+      const { data: parentReports, error: parentReportsError } = await client
         .from('reports')
         .select('id, title, region_id, status')
         .in('id', parentReportIds)
         .neq('status', 'disembunyikan');
+      if (parentReportsError) {
+        throw mapSupabaseError(
+          'get_profile_comment_parents',
+          parentReportsError,
+          'Gagal memuat profil.',
+        );
+      }
       const parentMap = new Map<string, { id: string; title: string; region_id: number }>();
+      // Actual total: visible comments on visible reports (not the 30-row page).
+      const allCommentRows = (commentCountRes.data ?? []) as Array<{
+        report_id: string;
+        parent_id: string | null;
+      }>;
+      const visibleParentIds = Array.from(new Set(allCommentRows.map((c) => c.report_id)));
+      if (visibleParentIds.length > 0) {
+        const { data: visibleParents, error: visibleParentsError } = await client
+          .from('reports')
+          .select('id')
+          .in('id', visibleParentIds)
+          .neq('status', 'disembunyikan');
+        if (visibleParentsError) {
+          throw mapSupabaseError(
+            'get_profile_comment_total',
+            visibleParentsError,
+            'Gagal memuat profil.',
+          );
+        }
+        const visibleSet = new Set(
+          ((visibleParents ?? []) as Array<{ id: string }>).map((r) => r.id),
+        );
+        totalComments = allCommentRows.filter((c) => visibleSet.has(c.report_id)).length;
+      }
       for (const pr of (parentReports ?? []) as Array<{
         id: string;
         title: string;
@@ -1707,8 +2141,8 @@ export async function getPublicUserProfile(
       dummyPersona?.initials ??
       profileRow?.initials ??
       buildInitials(displayName),
-    avatarUrl: profileRow?.avatar_url ?? registeredUser?.avatarUrl ?? null,
-    bannerUrl: profileRow?.banner_url ?? registeredUser?.bannerUrl ?? null,
+    avatarUrl: registeredUser?.avatarUrl ?? profileRow?.avatar_url ?? null,
+    bannerUrl: registeredUser?.bannerUrl ?? profileRow?.banner_url ?? null,
     role,
     regionHint,
     provider:
@@ -1725,7 +2159,7 @@ export async function getPublicUserProfile(
       activeReports,
       resolvedReports,
       totalVotesReceived,
-      totalComments: comments.length,
+      totalComments,
     },
     reports,
     comments,
@@ -1747,13 +2181,18 @@ export async function listUserNotifications(
   if (error || !data) {
     // Surface the failure so the UI error/retry state can appear instead of
     // silently showing an empty inbox.
-    throw new RepositoryError(error?.message ?? 'Gagal memuat notifikasi.', 503);
+    throw mapSupabaseError('list_notifications', error, 'Gagal memuat notifikasi.');
   }
 
   const payload = data as { unreadCount?: number; items?: NotificationItem[] };
   return {
     unreadCount: Number(payload.unreadCount ?? 0),
-    items: Array.isArray(payload.items) ? payload.items : [],
+    items: (Array.isArray(payload.items) ? payload.items : []).map((item) => ({
+      ...item,
+      // Recipient is always the inbox owner; older RPC payloads omitted it.
+      userId: item.userId ?? recipientUuid,
+      actorAvatarUrl: item.actorAvatarUrl ?? null,
+    })),
   };
 }
 
@@ -1777,7 +2216,7 @@ export async function markUserNotificationsRead(
   });
 
   if (error || !data) {
-    throw new RepositoryError(error?.message ?? 'Gagal memperbarui status notifikasi.', 500);
+    throw mapSupabaseError('mark_notifications', error, 'Gagal memperbarui status notifikasi.');
   }
 
   const payload = data as { updatedCount?: number; unreadCount?: number };
@@ -1788,17 +2227,15 @@ export async function markUserNotificationsRead(
 }
 
 export async function getFollowedRegions(userId: string): Promise<string[]> {
-  try {
-    const { client, secret } = getWriteCtx();
-    const { data, error } = await client.rpc('kfj_get_region_follows', {
-      p_secret: secret,
-      p_user_id: toSupabaseUserUuid(userId),
-    });
-    if (error || !Array.isArray(data)) return [];
-    return data.filter((slug): slug is string => typeof slug === 'string');
-  } catch {
-    return [];
+  const { client, secret } = getWriteCtx();
+  const { data, error } = await client.rpc('kfj_get_region_follows', {
+    p_secret: secret,
+    p_user_id: toSupabaseUserUuid(userId),
+  });
+  if (error || !Array.isArray(data)) {
+    throw mapSupabaseError('get_region_follows', error, 'Gagal memuat wilayah yang diikuti.');
   }
+  return data.filter((slug): slug is string => typeof slug === 'string');
 }
 
 export async function setFollowedRegions(userId: string, regionSlugs: string[]): Promise<string[]> {
@@ -1819,4 +2256,127 @@ export async function setFollowedRegions(userId: string, regionSlugs: string[]):
   return Array.isArray(data)
     ? data.filter((slug): slug is string => typeof slug === 'string')
     : valid;
+}
+
+export async function registerUpload(input: {
+  ownerId: string;
+  storagePath: string;
+  thumbPath: string;
+  purpose: string;
+}): Promise<{ storagePath: string }> {
+  const { client, secret } = getWriteCtx();
+  const { error } = await client.rpc('kfj_register_upload', {
+    p_secret: secret,
+    p_owner_id: toSupabaseUserUuid(input.ownerId),
+    p_storage_path: input.storagePath,
+    p_thumb_path: input.thumbPath,
+    p_purpose: input.purpose,
+  });
+  if (error) throw mapSupabaseError('register_upload', error, 'Gagal mencatat unggahan foto.');
+  return { storagePath: input.storagePath };
+}
+
+export async function cleanupExpiredUploads(): Promise<number> {
+  const { client, secret } = getWriteCtx();
+  const { data, error } = await client.rpc('kfj_gc_expired_uploads', { p_secret: secret });
+  if (error)
+    throw mapSupabaseError('gc_uploads', error, 'Gagal membersihkan unggahan kedaluwarsa.');
+  return Number(data ?? 0);
+}
+
+/**
+ * Claims a registered avatar/banner upload for its owner's profile via
+ * kfj_claim_profile_upload (migration 0011): owner + purpose must match,
+ * expired-unused or other people's uploads are rejected, and claiming
+ * your own already-claimed image is idempotent. Preset / shipped-example
+ * values need no claim.
+ */
+export async function claimProfileUpload(
+  ownerId: string,
+  mediaUrl: string,
+  purpose: 'avatar' | 'banner',
+): Promise<{ claimed: boolean }> {
+  const value = mediaUrl.trim();
+  if (value.startsWith('preset:') || value.startsWith('/examples/')) {
+    return { claimed: false };
+  }
+  let registryPath = value;
+  const supabaseMatch =
+    /^https:\/\/[a-z0-9-]+\.supabase\.co\/storage\/v1\/object\/public\/report-photos\/(.+\.webp)$/i.exec(
+      value,
+    );
+  if (supabaseMatch) registryPath = `/api/media/${supabaseMatch[1]}`;
+  const { client, secret } = getWriteCtx();
+  const { error } = await client.rpc('kfj_claim_profile_upload', {
+    p_secret: secret,
+    p_owner_id: toSupabaseUserUuid(ownerId),
+    p_storage_path: registryPath,
+    p_purpose: purpose,
+  });
+  if (error) {
+    throw mapSupabaseError(
+      'claim_profile_upload',
+      error,
+      purpose === 'avatar'
+        ? 'Foto profil harus berasal dari unggahan akun Anda sendiri yang belum kedaluwarsa.'
+        : 'Banner profil harus berasal dari unggahan akun Anda sendiri yang belum kedaluwarsa.',
+    );
+  }
+  return { claimed: true };
+}
+
+export type MediaVisibility =
+  { allowed: true; isSeed: boolean; isPublic: boolean } | { allowed: false };
+
+export async function getMediaVisibility(
+  mediaPath: string,
+  viewer: { userId: string; isModerator: boolean } | null,
+): Promise<MediaVisibility> {
+  const client = getReadClient();
+  const { data: photo, error: photoError } = await client
+    .from('report_photos')
+    .select('report_id, storage_path, thumb_path')
+    .or(`storage_path.eq.${mediaPath},thumb_path.eq.${mediaPath}`)
+    .maybeSingle();
+  if (photoError)
+    throw mapSupabaseError('media_visibility_photo', photoError, 'Gagal memeriksa foto.');
+  if (photo) {
+    const { data: report, error: reportError } = await client
+      .from('reports')
+      .select('author_id, status, is_seed')
+      .eq('id', String(photo.report_id))
+      .maybeSingle();
+    if (reportError)
+      throw mapSupabaseError('media_visibility_report', reportError, 'Gagal memeriksa foto.');
+    if (!report) return { allowed: false };
+    if (report.is_seed) return { allowed: true, isSeed: true, isPublic: true };
+    if (report.status === 'disembunyikan') {
+      const viewerUuid = viewer ? toSupabaseUserUuid(viewer.userId) : null;
+      const allowed = Boolean(
+        viewer && (viewer.isModerator || viewerUuid === String(report.author_id)),
+      );
+      return allowed ? { allowed: true, isSeed: false, isPublic: false } : { allowed: false };
+    }
+    return { allowed: true, isSeed: false, isPublic: true };
+  }
+  const { data: upload, error: uploadError } = await client
+    .from('upload_registry')
+    .select('owner_id, purpose, used_at')
+    .or(`storage_path.eq.${mediaPath},thumb_path.eq.${mediaPath}`)
+    .maybeSingle();
+  if (uploadError) {
+    // Registry table arrives with migration 0011; before that, unknown media
+    // is denied rather than served blindly.
+    console.error(
+      JSON.stringify({ event: 'media_registry_unavailable', code: uploadError.code ?? 'unknown' }),
+    );
+    return { allowed: false };
+  }
+  if (!upload) return { allowed: false };
+  if (upload.purpose === 'avatar' || upload.purpose === 'banner') {
+    return { allowed: true, isSeed: false, isPublic: true };
+  }
+  const viewerUuid = viewer ? toSupabaseUserUuid(viewer.userId) : null;
+  const allowed = Boolean(viewer && (viewer.isModerator || viewerUuid === String(upload.owner_id)));
+  return allowed ? { allowed: true, isSeed: false, isPublic: false } : { allowed: false };
 }

@@ -16,7 +16,10 @@ export function DummyAuthModal({ open, onClose }: DummyAuthModalProps) {
   const activeUser = useDummyUser();
   const { locale, t } = useI18n();
   const isEn = locale === 'en';
-  const showDemoPersonas = process.env.NEXT_PUBLIC_DISABLE_DEMO_PERSONAS !== 'true';
+  const showDemoPersonas =
+    process.env.NEXT_PUBLIC_DISABLE_DEMO_PERSONAS !== 'true' &&
+    (process.env.NODE_ENV !== 'production' ||
+      process.env.NEXT_PUBLIC_ENABLE_DEMO_PERSONAS === 'true');
 
   useEffect(() => {
     if (!open) return;
@@ -30,9 +33,30 @@ export function DummyAuthModal({ open, onClose }: DummyAuthModalProps) {
   if (!open) return null;
 
   const selectPersona = (id: string | null, label: string) => {
-    setDummyUser(id);
-    pushToast(label);
-    onClose();
+    // Last click wins inside setDummyUser; toast/close only after this
+    // selection actually applied, never for a superseded or failed switch.
+    void setDummyUser(id).then((applied) => {
+      if (applied) {
+        pushToast(label);
+        onClose();
+      }
+    });
+  };
+
+  const handleSignOut = () => {
+    void signOutEverywhere().then((ok) => {
+      pushToast(
+        ok
+          ? isEn
+            ? 'Signed out.'
+            : 'Berhasil keluar.'
+          : isEn
+            ? 'Signed out on this device; server session could not be confirmed.'
+            : 'Keluar di perangkat ini; sesi server belum terkonfirmasi.',
+        ok ? 'neutral' : 'accent',
+      );
+      onClose();
+    });
   };
 
   const formatRole = (role: string) => {
@@ -162,15 +186,7 @@ export function DummyAuthModal({ open, onClose }: DummyAuthModalProps) {
         ) : null}
 
         {activeUser ? (
-          <button
-            type="button"
-            className={styles.signOutBtn}
-            onClick={() => {
-              void signOutEverywhere();
-              pushToast(isEn ? 'Signed out.' : 'Berhasil keluar.');
-              onClose();
-            }}
-          >
+          <button type="button" className={styles.signOutBtn} onClick={handleSignOut}>
             {t.auth.signOut}
           </button>
         ) : null}

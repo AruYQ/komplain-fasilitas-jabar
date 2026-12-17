@@ -7,14 +7,26 @@ import {
 import { getServerSession } from '@/lib/auth-session';
 import { isModeratorRole } from '@/lib/dummy-personas-utils';
 
-import { assertSameOriginRequest, checkDistributedRateLimit } from '@/lib/security/request-guard';
+import {
+  assertSameOriginRequest,
+  checkDistributedRateLimit,
+  readJsonObjectBody,
+} from '@/lib/security/request-guard';
 
 export const runtime = 'nodejs';
 
 export async function GET(_request: Request, context: { params: Promise<{ id: string }> }) {
   const { id } = await context.params;
   const session = await getServerSession();
-  const detail = await getReportDetail(id, session?.userId ?? null, isModeratorRole(session?.role));
+  let detail;
+  try {
+    detail = await getReportDetail(id, session?.userId ?? null, isModeratorRole(session?.role));
+  } catch (error) {
+    if (error instanceof RepositoryError) {
+      return NextResponse.json({ error: error.message }, { status: error.statusCode });
+    }
+    return NextResponse.json({ error: 'Gagal memuat laporan.' }, { status: 500 });
+  }
 
   if (!detail) {
     return NextResponse.json({ error: 'Laporan tidak ditemukan.' }, { status: 404 });
@@ -39,8 +51,9 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
   );
   if (limited) return limited;
 
-  const payload = (await request.json().catch(() => null)) as Record<string, unknown> | null;
-  const { title, body, expectedUpdatedAt } = payload ?? {};
+  const parsed = await readJsonObjectBody(request, 64 * 1024);
+  if (!parsed.ok) return parsed.response;
+  const { title, body, expectedUpdatedAt } = parsed.body;
   if (
     typeof title !== 'string' ||
     typeof body !== 'string' ||

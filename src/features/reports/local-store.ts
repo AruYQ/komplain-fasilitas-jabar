@@ -3,39 +3,48 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { ActiveSession } from '@/lib/auth-session';
 import {
+  getPublicWebsiteUserByAuthorId,
   getWebsiteUserByUsername,
   getWebsiteUsersAvatarMap,
+  listWebsiteUserProfileMedia,
   listWebsiteUsersForSearch,
 } from '@/lib/auth-users-store';
 import { getLocalDataDir } from '@/lib/storage-dir';
-import {
-  FACILITY_CATEGORIES,
-  WEST_JAVA_REGIONS,
-  calculateUrgencyScore,
-  type CategorySlug,
-  type ReportStatus,
-} from '@/lib/constants';
+import { calculateUrgencyScore, type CategorySlug, type ReportStatus } from '@/lib/constants';
 import { DUMMY_PERSONAS, isModeratorRole } from '@/lib/dummy-personas-utils';
 import { getCategoryBySlug, getRegionBySlug } from '@/lib/format';
 import {
+  graphemeLength,
   isAllowedReportMediaUrl,
   sanitizeBlurDataUrl,
+  sanitizeIdentityText,
   sanitizePlainText,
 } from '@/lib/security/input-sanitizer';
 import type { ContentReportState, ContentReportTarget, PhotoKind } from '@/lib/supabase/types';
+import { toSupabaseUserUuid } from '@/lib/supabase/uuid';
 import {
   AUTO_VERIFY_PHOTO_VOTES,
   AUTO_VERIFY_TEXT_VOTES,
+  COMMENT_MAX,
+  COMMENT_MIN,
+  FLAG_AUTO_HIDE_THRESHOLD,
+  MAX_COMMENT_DEPTH,
   MAX_COMMENTS_PER_HOUR,
+  MAX_IDENTICAL_COMMENTS_PER_HOUR,
   MAX_REPORTS_PER_HOUR,
   RepositoryError,
+  assertGraphemeLength,
+  assertStatusTransition,
   buildSearchPayload,
+  buildStatisticsPayload,
   detectSensitiveOrSpamReason,
-  type SearchProfileCandidate,
+  matchesAllTokens,
+  searchTokens,
   validateReportContentEdit,
+  validateReportText,
+  type SearchProfileCandidate,
 } from './shared';
 import type {
-  CategoryStatsItem,
   ContentFlagItem,
   FeedQueryParams,
   FeedQueryResult,
@@ -45,7 +54,6 @@ import type {
   PublicProfileCommentItem,
   PublicUserProfile,
   RegionRatingSummary,
-  RegionStatsItem,
   ReportCommentItem,
   ReportContent,
   ReportDetailItem,
@@ -54,9 +62,7 @@ import type {
   SearchResultsPayload,
   SearchScope,
   StatisticsPayload,
-  StatusBreakdown,
   StatusHistoryItem,
-  TrendPoint,
   UpdateReportContentInput,
   VoteValue,
 } from './types';
@@ -66,7 +72,8 @@ const NOTIFICATION_COMMENT_COOLDOWN_MS = 45 * 1000;
 const NOTIFICATION_MAX_PER_HOUR = 25;
 const NOTIFICATION_MAX_PER_USER = 50;
 
-const STORE_VERSION = 4;
+const STORE_VERSION = 5;
+export const UPLOAD_TTL_MS = 24 * 3600 * 1000;
 
 export { MAX_COMMENTS_PER_HOUR, MAX_REPORTS_PER_HOUR, RepositoryError };
 
@@ -85,7 +92,47 @@ interface StoredReport {
   isSeed: boolean;
   createdAt: string;
   updatedAt: string;
+  editedAt?: string | null;
+  editCount?: number;
   resolvedAt: string | null;
+  /** Status to restore when unhidden; set while disembunyikan. */
+  statusBeforeHide?: ReportStatus | null;
+  /** True when hidden by flag threshold rather than a moderator. */
+  autoHidden?: boolean;
+}
+
+interface StoredEditHistory {
+  id: string;
+  reportId: string;
+  editorId: string;
+  previousTitle: string;
+  previousBody: string;
+  newTitle: string;
+  newBody: string;
+  substantive: boolean;
+  resetVoteCount: number;
+  createdAt: string;
+}
+
+export interface StoredUpload {
+  storagePath: string;
+  thumbPath: string;
+  ownerId: string;
+  purpose: string;
+  usedAt: string | null;
+  usedByReportId: string | null;
+  expiresAt: string;
+  createdAt: string;
+}
+
+interface StoredAudit {
+  id: string;
+  actorId: string;
+  action: string;
+  targetType: string;
+  targetId: string;
+  reason: string | null;
+  createdAt: string;
 }
 
 interface StoredVote {
@@ -108,6 +155,8 @@ export interface RegionRatingRecord {
 
 interface StoredPhoto extends ReportPhotoItem {
   reportId: string;
+  /** Status-history entry this proof photo is bound to (bukti_selesai). */
+  statusHistoryId?: string | null;
 }
 
 interface StoredFlag {
@@ -144,6 +193,9 @@ interface LocalDbSchema {
   regionRatings: RegionRatingRecord[];
   notifications?: StoredNotification[];
   regionFollows?: StoredRegionFollow[];
+  editHistory?: StoredEditHistory[];
+  uploads?: StoredUpload[];
+  auditLog?: StoredAudit[];
 }
 
 function getStorePath(): string {
@@ -1377,126 +1429,450 @@ function computeNetVoteScore(votes: StoredVote[]): number {
   return votes.reduce((sum, v) => sum + getVoteValue(v), 0);
 }
 
-let writeQueue: Promise<unknown> = Promise.resolve();
+/** Public vote score never goes below zero. */
+function publicVoteScore(votes: StoredVote[]): number {
+  return Math.max(0, computeNetVoteScore(votes));
+}
+
+/**
+ * Local JSON store concurrency model: mutations are serialized per store
+ * path inside this process (promise queue) AND across processes on the same
+ * host via an O_EXCL lockfile with stale-lock stealing. It is still a
+ * single-host dev/demo store: no cross-host locking, whole-file rewrites,
+ * so production must use Supabase. Reads are lock-free snapshots; a torn
+ * read is impossible because writes are atomic renames.
+ */
+const writeQueues = new Map<string, Promise<unknown>>();
+
+function normalizeDbShape(parsed: LocalDbSchema): LocalDbSchema {
+  parsed.photos = Array.isArray(parsed.photos) ? parsed.photos : [];
+  parsed.votes = Array.isArray(parsed.votes) ? parsed.votes : [];
+  parsed.comments = Array.isArray(parsed.comments) ? parsed.comments : [];
+  parsed.statusHistory = Array.isArray(parsed.statusHistory) ? parsed.statusHistory : [];
+  parsed.flags = Array.isArray(parsed.flags) ? parsed.flags : [];
+  parsed.regionRatings = Array.isArray(parsed.regionRatings) ? parsed.regionRatings : [];
+  parsed.notifications = Array.isArray(parsed.notifications) ? parsed.notifications : [];
+  parsed.regionFollows = Array.isArray(parsed.regionFollows) ? parsed.regionFollows : [];
+  parsed.editHistory = Array.isArray(parsed.editHistory) ? parsed.editHistory : [];
+  parsed.uploads = Array.isArray(parsed.uploads) ? parsed.uploads : [];
+  parsed.auditLog = Array.isArray(parsed.auditLog) ? parsed.auditLog : [];
+  parsed.votes = parsed.votes.map((v) => ({ ...v, value: v.value === -1 ? -1 : 1 }));
+  return parsed;
+}
+
+function isValidDbShape(value: unknown): value is LocalDbSchema {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const db = value as Record<string, unknown>;
+  if (!Array.isArray(db.reports)) return false;
+  return db.reports.every(
+    (r) =>
+      r !== null &&
+      typeof r === 'object' &&
+      typeof (r as Record<string, unknown>).id === 'string' &&
+      typeof (r as Record<string, unknown>).title === 'string' &&
+      typeof (r as Record<string, unknown>).status === 'string',
+  );
+}
+
+async function quarantineCorruptStore(filePath: string): Promise<string> {
+  const quarantinePath = `${filePath}.corrupt-${new Date().toISOString().replace(/[:.]/g, '-')}`;
+  try {
+    await fs.rename(/*turbopackIgnore: true*/ filePath, quarantinePath);
+  } catch {
+    // Another process may have quarantined it first; still surface the error.
+  }
+  console.error(JSON.stringify({ event: 'local_store_corrupt_quarantined', quarantinePath }));
+  return quarantinePath;
+}
 
 async function readDb(): Promise<LocalDbSchema> {
   const filePath = getStorePath();
+  let raw: string;
   try {
-    const raw = await fs.readFile(/*turbopackIgnore: true*/ filePath, 'utf8');
-    const parsed = JSON.parse(raw) as LocalDbSchema;
-    if (Array.isArray(parsed.reports)) {
-      const currentVersion = parsed.version ?? 1;
-      if (currentVersion < STORE_VERSION) {
-        const seedTemplate = buildInitialSeedDb();
-        parsed.photos = Array.isArray(parsed.photos) ? parsed.photos : [];
-        parsed.votes = Array.isArray(parsed.votes) ? parsed.votes : [];
-        parsed.comments = Array.isArray(parsed.comments) ? parsed.comments : [];
-        parsed.statusHistory = Array.isArray(parsed.statusHistory) ? parsed.statusHistory : [];
-        parsed.flags = Array.isArray(parsed.flags) ? parsed.flags : [];
-        parsed.regionRatings = Array.isArray(parsed.regionRatings) ? parsed.regionRatings : [];
-
-        if (currentVersion < 3) {
-          const existingReportIds = new Set(parsed.reports.map((r) => r.id));
-          for (const sr of seedTemplate.reports) {
-            if (!existingReportIds.has(sr.id)) {
-              parsed.reports.push(sr);
-              existingReportIds.add(sr.id);
-            }
-          }
-
-          const existingPhotoIds = new Set(parsed.photos.map((p) => p.id));
-          for (const sp of seedTemplate.photos) {
-            if (!existingPhotoIds.has(sp.id)) {
-              parsed.photos.push(sp);
-              existingPhotoIds.add(sp.id);
-            }
-          }
-
-          const existingVoteKeys = new Set(parsed.votes.map((v) => `${v.reportId}::${v.userId}`));
-          for (const sv of seedTemplate.votes) {
-            const key = `${sv.reportId}::${sv.userId}`;
-            if (!existingVoteKeys.has(key)) {
-              parsed.votes.push(sv);
-              existingVoteKeys.add(key);
-            }
-          }
-
-          const existingCommentIds = new Set(parsed.comments.map((c) => c.id));
-          for (const sc of seedTemplate.comments) {
-            if (!existingCommentIds.has(sc.id)) {
-              parsed.comments.push(sc);
-              existingCommentIds.add(sc.id);
-            }
-          }
-
-          const existingHistoryIds = new Set(parsed.statusHistory.map((h) => h.id));
-          for (const sh of seedTemplate.statusHistory) {
-            if (!existingHistoryIds.has(sh.id)) {
-              parsed.statusHistory.push(sh);
-              existingHistoryIds.add(sh.id);
-            }
-          }
-        }
-
-        // v3 -> v4: ensure every vote has explicit value (1 | -1) and seed regionRatings exist
-        parsed.votes = parsed.votes.map((v) => ({
-          ...v,
-          value: v.value === -1 ? -1 : 1,
-        }));
-
-        const existingRatingKeys = new Set(
-          parsed.regionRatings.map((r) => `${r.regionSlug}::${r.userId}`),
-        );
-        for (const sr of seedTemplate.regionRatings) {
-          const key = `${sr.regionSlug}::${sr.userId}`;
-          if (!existingRatingKeys.has(key)) {
-            parsed.regionRatings.push(sr);
-            existingRatingKeys.add(key);
-          }
-        }
-
-        parsed.version = STORE_VERSION;
-        parsed.notifications = Array.isArray(parsed.notifications) ? parsed.notifications : [];
-        parsed.regionFollows = Array.isArray(parsed.regionFollows) ? parsed.regionFollows : [];
-        await fs.writeFile(
-          /*turbopackIgnore: true*/ filePath,
-          JSON.stringify(parsed, null, 2),
-          'utf8',
-        );
-      } else {
-        parsed.regionRatings = Array.isArray(parsed.regionRatings) ? parsed.regionRatings : [];
-        parsed.notifications = Array.isArray(parsed.notifications) ? parsed.notifications : [];
-        parsed.regionFollows = Array.isArray(parsed.regionFollows) ? parsed.regionFollows : [];
-      }
-      return parsed;
+    raw = await fs.readFile(/*turbopackIgnore: true*/ filePath, 'utf8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      const initial = buildInitialSeedDb();
+      await writeFileAtomically(filePath, JSON.stringify(initial, null, 2));
+      return initial;
     }
-  } catch {
-    // Initialize fresh seed DB on first run
+    throw new RepositoryError('Penyimpanan lokal tidak dapat dibaca.', 503);
   }
-  const initial = buildInitialSeedDb();
-  await fs.mkdir(/*turbopackIgnore: true*/ path.dirname(filePath), { recursive: true });
-  await fs.writeFile(/*turbopackIgnore: true*/ filePath, JSON.stringify(initial, null, 2), 'utf8');
-  return initial;
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    await quarantineCorruptStore(filePath);
+    throw new RepositoryError(
+      'Penyimpanan lokal rusak dan telah dikarantina. Hubungi pengelola untuk pemulihan.',
+      503,
+    );
+  }
+  if (!isValidDbShape(parsed)) {
+    await quarantineCorruptStore(filePath);
+    throw new RepositoryError(
+      'Penyimpanan lokal rusak dan telah dikarantina. Hubungi pengelola untuk pemulihan.',
+      503,
+    );
+  }
+
+  const db = normalizeDbShape(parsed);
+  const currentVersion = db.version ?? 1;
+  if (currentVersion < STORE_VERSION) {
+    if (currentVersion < 3) {
+      const seedTemplate = buildInitialSeedDb();
+      const mergeBy = <T>(existing: T[], seed: T[], key: (item: T) => string): T[] => {
+        const seen = new Set(existing.map(key));
+        return [...existing, ...seed.filter((item) => !seen.has(key(item)))];
+      };
+      db.reports = mergeBy(db.reports, seedTemplate.reports, (r) => r.id);
+      db.photos = mergeBy(db.photos, seedTemplate.photos, (ph) => ph.id);
+      db.votes = mergeBy(db.votes, seedTemplate.votes, (v) => `${v.reportId}::${v.userId}`);
+      db.comments = mergeBy(db.comments, seedTemplate.comments, (c) => c.id);
+      db.statusHistory = mergeBy(db.statusHistory, seedTemplate.statusHistory, (h) => h.id);
+    }
+    if (currentVersion < 4) {
+      const seedTemplate = buildInitialSeedDb();
+      const seen = new Set(db.regionRatings.map((r) => `${r.regionSlug}::${r.userId}`));
+      for (const sr of seedTemplate.regionRatings) {
+        if (!seen.has(`${sr.regionSlug}::${sr.userId}`)) db.regionRatings.push(sr);
+      }
+    }
+    db.version = STORE_VERSION;
+    await writeFileAtomically(filePath, JSON.stringify(db, null, 2));
+  }
+  return db;
 }
 
 async function writeFileAtomically(filePath: string, payload: string): Promise<void> {
   const dir = path.dirname(filePath);
   await fs.mkdir(/*turbopackIgnore: true*/ dir, { recursive: true });
   const tempPath = `${filePath}.${randomUUID()}.tmp`;
-  await fs.writeFile(/*turbopackIgnore: true*/ tempPath, payload, 'utf8');
+  const handle = await fs.open(/*turbopackIgnore: true*/ tempPath, 'w');
+  try {
+    await handle.writeFile(payload, 'utf8');
+    await handle.sync();
+  } finally {
+    await handle.close();
+  }
   await fs.rename(/*turbopackIgnore: true*/ tempPath, filePath);
+  // Best-effort directory fsync so the rename itself is durable.
+  try {
+    const dirHandle = await fs.open(/*turbopackIgnore: true*/ dir, 'r');
+    try {
+      await dirHandle.sync();
+    } finally {
+      await dirHandle.close();
+    }
+  } catch {
+    // Some platforms/filesystems do not support directory fsync.
+  }
+}
+
+async function acquireFileLock(filePath: string): Promise<() => Promise<void>> {
+  const lockPath = `${filePath}.lock`;
+  const deadline = Date.now() + 10_000;
+  for (;;) {
+    try {
+      const handle = await fs.open(/*turbopackIgnore: true*/ lockPath, 'wx');
+      await handle.writeFile(String(process.pid), 'utf8');
+      await handle.close();
+      return async () => {
+        await fs.unlink(/*turbopackIgnore: true*/ lockPath).catch(() => undefined);
+      };
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+      // Steal locks abandoned by a crashed process (>15s old).
+      try {
+        const stat = await fs.stat(/*turbopackIgnore: true*/ lockPath);
+        if (Date.now() - stat.mtimeMs > 15_000) {
+          await fs.unlink(/*turbopackIgnore: true*/ lockPath).catch(() => undefined);
+          continue;
+        }
+      } catch {
+        continue;
+      }
+      if (Date.now() > deadline) {
+        throw new RepositoryError('Penyimpanan lokal sedang sibuk. Coba lagi sebentar lagi.', 503);
+      }
+      await new Promise((resolve) => setTimeout(resolve, 15));
+    }
+  }
 }
 
 async function mutateDb<T>(mutator: (db: LocalDbSchema) => T | Promise<T>): Promise<T> {
-  const run = writeQueue.then(async () => {
-    const db = await readDb();
-    const result = await mutator(db);
-    const filePath = getStorePath();
-    await writeFileAtomically(filePath, JSON.stringify(db, null, 2));
-    return result;
+  const filePath = getStorePath();
+  const previous = writeQueues.get(filePath) ?? Promise.resolve();
+  const run = previous.then(async () => {
+    await fs.mkdir(/*turbopackIgnore: true*/ path.dirname(filePath), { recursive: true });
+    const release = await acquireFileLock(filePath);
+    try {
+      const db = await readDb();
+      const result = await mutator(db);
+      await writeFileAtomically(filePath, JSON.stringify(db, null, 2));
+      return result;
+    } finally {
+      await release();
+    }
   });
-  writeQueue = run.catch(() => {});
+  writeQueues.set(
+    filePath,
+    run.catch(() => undefined),
+  );
   return run;
+}
+
+/** Append-only moderation audit (local mirror of moderation_audit table). */
+function appendAudit(db: LocalDbSchema, entry: Omit<StoredAudit, 'id' | 'createdAt'>): void {
+  db.auditLog = Array.isArray(db.auditLog) ? db.auditLog : [];
+  db.auditLog.push({ ...entry, id: randomUUID(), createdAt: new Date().toISOString() });
+}
+
+/**
+ * Removes expired, unused uploads from the registry; returns their paths.
+ * Avatar/banner orphans expire too, but only when includeProfileMedia is
+ * set by cleanupExpiredUploads after legacy referenced media is claimed;
+ * incidental GC on other paths never deletes profile media blindly.
+ */
+function gcExpiredUploads(
+  db: LocalDbSchema,
+  now = Date.now(),
+  includeProfileMedia = false,
+): StoredUpload[] {
+  db.uploads = Array.isArray(db.uploads) ? db.uploads : [];
+  const expired = db.uploads.filter(
+    (u) =>
+      !u.usedAt &&
+      (includeProfileMedia || (u.purpose !== 'avatar' && u.purpose !== 'banner')) &&
+      Date.parse(u.expiresAt) <= now,
+  );
+  if (expired.length > 0) {
+    const expiredPaths = new Set(expired.map((u) => u.storagePath));
+    db.uploads = db.uploads.filter((u) => !expiredPaths.has(u.storagePath));
+  }
+  return expired;
+}
+
+async function deleteUploadFiles(uploads: StoredUpload[]): Promise<void> {
+  const uploadsRoot = path.join(getLocalDataDir(), 'uploads');
+  for (const upload of uploads) {
+    for (const candidate of [upload.storagePath, upload.thumbPath]) {
+      const match =
+        /^\/api\/media\/([a-zA-Z0-9_-]{1,64})\/([a-zA-Z0-9-]{3,64}(?:_thumb)?\.webp)$/.exec(
+          candidate,
+        );
+      if (!match) continue;
+      const resolved = path.resolve(uploadsRoot, match[1] as string, match[2] as string);
+      if (resolved.startsWith(uploadsRoot + path.sep)) {
+        await fs.unlink(/*turbopackIgnore: true*/ resolved).catch(() => undefined);
+      }
+    }
+  }
+}
+
+export async function registerUpload(input: {
+  ownerId: string;
+  storagePath: string;
+  thumbPath: string;
+  purpose: string;
+}): Promise<StoredUpload> {
+  return mutateDb(async (db) => {
+    const expired = gcExpiredUploads(db);
+    if (expired.length > 0) await deleteUploadFiles(expired);
+    db.uploads = (db.uploads ?? []).filter((u) => u.storagePath !== input.storagePath);
+    const now = Date.now();
+    const record: StoredUpload = {
+      storagePath: input.storagePath,
+      thumbPath: input.thumbPath,
+      ownerId: input.ownerId,
+      purpose: input.purpose,
+      usedAt: null,
+      usedByReportId: null,
+      expiresAt: new Date(now + UPLOAD_TTL_MS).toISOString(),
+      createdAt: new Date(now).toISOString(),
+    };
+    db.uploads.push(record);
+    return record;
+  });
+}
+
+export async function cleanupExpiredUploads(): Promise<number> {
+  // Legacy safety: avatar/banner saved before registry claiming existed is
+  // still referenced by its owner's account. Claim those (owner must match)
+  // before expiring true orphans, so GC never deletes a live profile image.
+  const referenced = await listWebsiteUserProfileMedia().catch(() => []);
+  return mutateDb(async (db) => {
+    const nowIso = new Date().toISOString();
+    for (const upload of db.uploads ?? []) {
+      if (upload.usedAt) continue;
+      if (upload.purpose !== 'avatar' && upload.purpose !== 'banner') continue;
+      const owner = referenced.find(
+        (entry) =>
+          entry.userId === upload.ownerId ||
+          toSupabaseUserUuid(entry.userId) === upload.ownerId ||
+          entry.userId === toSupabaseUserUuid(upload.ownerId),
+      );
+      if (!owner) continue;
+      const referencedUrl = upload.purpose === 'avatar' ? owner.avatarUrl : owner.bannerUrl;
+      if (referencedUrl === upload.storagePath || referencedUrl === upload.thumbPath) {
+        upload.usedAt = nowIso;
+      }
+    }
+    const expired = gcExpiredUploads(db, Date.now(), true);
+    if (expired.length > 0) await deleteUploadFiles(expired);
+    return expired.length;
+  });
+}
+
+/**
+ * Normalizes a profile media value to its registry path. Returns null for
+ * values that need no claim (banner presets, shipped examples).
+ */
+function profileMediaRegistryPath(mediaUrl: string): string | null {
+  const value = mediaUrl.trim();
+  if (value.startsWith('preset:') || value.startsWith('/examples/')) return null;
+  if (value.startsWith('/api/media/')) return value;
+  const supabaseMatch =
+    /^https:\/\/[a-z0-9-]+\.supabase\.co\/storage\/v1\/object\/public\/report-photos\/(.+\.webp)$/i.exec(
+      value,
+    );
+  if (supabaseMatch) return `/api/media/${supabaseMatch[1]}`;
+  return value;
+}
+
+/**
+ * Claims a registered avatar/banner upload for its owner's profile.
+ * The URL may be the storage or thumb path (the avatar UI saves the
+ * thumb). Other people's, unknown, expired-unused, or wrong-purpose
+ * uploads are rejected; re-claiming your own already-claimed image is
+ * idempotent so re-saving a profile never breaks.
+ */
+export async function claimProfileUpload(
+  ownerId: string,
+  mediaUrl: string,
+  purpose: 'avatar' | 'banner',
+): Promise<{ claimed: boolean }> {
+  const registryPath = profileMediaRegistryPath(mediaUrl);
+  if (registryPath === null) return { claimed: false };
+  return mutateDb((db) => {
+    gcExpiredUploads(db);
+    const record = (db.uploads ?? []).find(
+      (u) => u.storagePath === registryPath || u.thumbPath === registryPath,
+    );
+    const ownerMatches =
+      record !== undefined &&
+      (record.ownerId === ownerId ||
+        toSupabaseUserUuid(record.ownerId) === ownerId ||
+        record.ownerId === toSupabaseUserUuid(ownerId));
+    if (
+      !record ||
+      !ownerMatches ||
+      record.purpose !== purpose ||
+      (!record.usedAt && Date.parse(record.expiresAt) <= Date.now())
+    ) {
+      throw new RepositoryError(
+        purpose === 'avatar'
+          ? 'Foto profil harus berasal dari unggahan akun Anda sendiri yang belum kedaluwarsa.'
+          : 'Banner profil harus berasal dari unggahan akun Anda sendiri yang belum kedaluwarsa.',
+        400,
+      );
+    }
+    if (!record.usedAt) {
+      record.usedAt = new Date().toISOString();
+    }
+    return { claimed: true };
+  });
+}
+
+/**
+ * Claims registry uploads for a report/proof: every photo must be an
+ * unexpired, unused upload owned by the actor with the expected purpose.
+ * Ghost URLs and other people's uploads are rejected.
+ */
+function claimUploads(
+  db: LocalDbSchema,
+  actorId: string,
+  photos: Array<{ storagePath: string; thumbPath: string }>,
+  purpose: string,
+  reportId: string,
+): void {
+  gcExpiredUploads(db);
+  const uploads = db.uploads ?? [];
+  for (const photo of photos) {
+    const record = uploads.find((u) => u.storagePath === photo.storagePath);
+    if (
+      !record ||
+      record.thumbPath !== photo.thumbPath ||
+      record.ownerId !== actorId ||
+      record.purpose !== purpose ||
+      record.usedAt !== null
+    ) {
+      throw new RepositoryError(
+        'Foto harus berasal dari unggahan akun Anda sendiri yang belum dipakai.',
+        400,
+      );
+    }
+  }
+  const nowIso = new Date().toISOString();
+  for (const photo of photos) {
+    const record = uploads.find((u) => u.storagePath === photo.storagePath) as StoredUpload;
+    record.usedAt = nowIso;
+    record.usedByReportId = reportId;
+  }
+}
+
+export type MediaVisibility =
+  { allowed: true; isSeed: boolean; isPublic: boolean } | { allowed: false };
+
+/** Decides whether a media path may be served to this viewer. */
+export async function getMediaVisibility(
+  mediaPath: string,
+  viewer: { userId: string; isModerator: boolean } | null,
+): Promise<MediaVisibility> {
+  const db = await readDb();
+  const photo = db.photos.find((p) => p.storagePath === mediaPath || p.thumbPath === mediaPath);
+  if (photo) {
+    const report = db.reports.find((r) => r.id === photo.reportId);
+    if (!report) return { allowed: false };
+    if (report.isSeed) return { allowed: true, isSeed: true, isPublic: true };
+    if (report.status === 'disembunyikan') {
+      const allowed = Boolean(viewer && (viewer.isModerator || viewer.userId === report.authorId));
+      return allowed ? { allowed: true, isSeed: false, isPublic: false } : { allowed: false };
+    }
+    return { allowed: true, isSeed: false, isPublic: true };
+  }
+  const upload = (db.uploads ?? []).find(
+    (u) => u.storagePath === mediaPath || u.thumbPath === mediaPath,
+  );
+  if (upload) {
+    if (upload.purpose === 'avatar' || upload.purpose === 'banner') {
+      return { allowed: true, isSeed: false, isPublic: true };
+    }
+    const allowed = Boolean(viewer && (viewer.isModerator || viewer.userId === upload.ownerId));
+    return allowed ? { allowed: true, isSeed: false, isPublic: false } : { allowed: false };
+  }
+  return { allowed: false };
+}
+
+/**
+ * Visible comments with hidden subtrees pruned: children of a hidden
+ * comment never dangle in public views.
+ */
+function visibleCommentTree(db: LocalDbSchema, reportId: string): ReportCommentItem[] {
+  const all = db.comments.filter((c) => c.reportId === reportId);
+  const hiddenIds = new Set(all.filter((c) => c.isHidden).map((c) => c.id));
+  const hasHiddenAncestor = (comment: ReportCommentItem): boolean => {
+    let parentId = comment.parentId;
+    const seen = new Set<string>();
+    while (parentId && !seen.has(parentId)) {
+      if (hiddenIds.has(parentId)) return true;
+      seen.add(parentId);
+      parentId = all.find((c) => c.id === parentId)?.parentId ?? null;
+    }
+    return false;
+  };
+  return all.filter((c) => !c.isHidden && !hasHiddenAncestor(c));
 }
 
 function toFeedItem(
@@ -1508,13 +1884,13 @@ function toFeedItem(
   const region = getRegionBySlug(report.regionSlug);
   const category = getCategoryBySlug(report.categorySlug);
   const reportVotes = db.votes.filter((v) => v.reportId === report.id);
-  const voteCount = computeNetVoteScore(reportVotes);
+  const voteCount = publicVoteScore(reportVotes);
   const viewerVoteRecord = viewerUserId
     ? reportVotes.find((v) => v.userId === viewerUserId)
     : undefined;
   const viewerVote: VoteValue = viewerVoteRecord ? getVoteValue(viewerVoteRecord) : 0;
 
-  const visibleComments = db.comments.filter((c) => c.reportId === report.id && !c.isHidden);
+  const visibleComments = visibleCommentTree(db, report.id);
   const reportPhotos = db.photos.filter((p) => p.reportId === report.id);
   const primaryPhoto = reportPhotos.find((p) => p.kind === 'awal') ?? reportPhotos[0] ?? null;
 
@@ -1547,6 +1923,8 @@ function toFeedItem(
     isSeed: report.isSeed,
     createdAt: report.createdAt,
     updatedAt: report.updatedAt,
+    editedAt: report.editedAt ?? null,
+    editCount: report.editCount ?? 0,
     resolvedAt: report.resolvedAt,
     voteCount,
     commentCount: visibleComments.length,
@@ -1573,7 +1951,7 @@ export async function queryFeedReports(params: FeedQueryParams = {}): Promise<Fe
     offset = 0,
   } = params;
 
-  const normalizedQuery = query?.trim().toLowerCase() ?? '';
+  const tokens = searchTokens(query ?? '');
 
   const filtered = db.reports
     .filter((report) => {
@@ -1591,7 +1969,7 @@ export async function queryFeedReports(params: FeedQueryParams = {}): Promise<Fe
       } else if (status !== 'all' && report.status !== status) {
         return false;
       }
-      if (normalizedQuery) {
+      if (tokens.length > 0) {
         const region = getRegionBySlug(report.regionSlug);
         const category = getCategoryBySlug(report.categorySlug);
         const haystack = [
@@ -1601,10 +1979,8 @@ export async function queryFeedReports(params: FeedQueryParams = {}): Promise<Fe
           report.locationLabel ?? '',
           region?.displayName ?? '',
           category?.name ?? '',
-        ]
-          .join(' ')
-          .toLowerCase();
-        if (!haystack.includes(normalizedQuery)) return false;
+        ].join(' ');
+        if (!matchesAllTokens(haystack, tokens)) return false;
       }
       return true;
     })
@@ -1643,13 +2019,12 @@ export async function findDuplicateCandidates(params: {
   const keywords = (params.title ?? '')
     .toLowerCase()
     .split(/\s+/)
-    .filter((w) => w.length >= 4);
+    .filter((w) => graphemeLength(w) >= 4);
 
   const candidates = db.reports
     .filter(
       (r) =>
         r.status !== 'disembunyikan' &&
-        r.status !== 'selesai' &&
         r.regionSlug === params.regionSlug &&
         r.categorySlug === params.categorySlug,
     )
@@ -1659,6 +2034,7 @@ export async function findDuplicateCandidates(params: {
       const overlap = keywords.reduce((sum, kw) => sum + (text.includes(kw) ? 1 : 0), 0);
       return { item, overlap };
     })
+    .filter((entry) => entry.overlap >= Math.max(1, Math.min(2, keywords.length)))
     .sort((a, b) => b.overlap - a.overlap || b.item.voteCount - a.item.voteCount)
     .slice(0, 3)
     .map((entry) => entry.item);
@@ -1686,8 +2062,9 @@ export async function getReportDetail(
   const photos = db.photos
     .filter((p) => p.reportId === id)
     .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
-  const comments = db.comments
-    .filter((c) => c.reportId === id && (includeHiddenForMod || !c.isHidden))
+  const comments = (
+    includeHiddenForMod ? db.comments.filter((c) => c.reportId === id) : visibleCommentTree(db, id)
+  )
     .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))
     .map((c) => ({
       ...c,
@@ -1709,6 +2086,13 @@ export async function getReportDetail(
   };
 }
 
+function normalizeForEditCompare(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+}
+
 export async function updateReportContent(input: UpdateReportContentInput): Promise<ReportContent> {
   const content = validateReportContentEdit(input);
   return mutateDb((db) => {
@@ -1718,16 +2102,71 @@ export async function updateReportContent(input: UpdateReportContentInput): Prom
     if (!report || report.status === 'disembunyikan') {
       throw new RepositoryError('Laporan tidak ditemukan.', 404);
     }
-    if (report.isSeed || report.status !== 'baru' || report.updatedAt !== input.expectedUpdatedAt) {
+    if (
+      report.isSeed ||
+      (report.status !== 'baru' && report.status !== 'terverifikasi') ||
+      report.updatedAt !== input.expectedUpdatedAt
+    ) {
       throw new RepositoryError('Laporan telah berubah atau tidak dapat diedit.', 409);
     }
 
-    // Use a distinct revision even when a report is edited within the same millisecond.
+    const substantive =
+      normalizeForEditCompare(report.title) !== normalizeForEditCompare(content.title) ||
+      normalizeForEditCompare(report.body) !== normalizeForEditCompare(content.body);
+    const nonAuthorVotes = db.votes.filter(
+      (v) => v.reportId === report.id && v.userId !== report.authorId,
+    );
+    const hasComments = db.comments.some((c) => c.reportId === report.id && !c.isHidden);
+    // A substantive edit after other citizens supported/commented must not
+    // inherit their endorsement: reset non-author votes, keep comments,
+    // and send the report back through verification.
+    const resetVotes = substantive && (nonAuthorVotes.length > 0 || hasComments);
+
     const updatedAt = new Date(
       Math.max(Date.now(), Date.parse(report.updatedAt) + 1),
     ).toISOString();
-    Object.assign(report, content, { updatedAt });
-    return { ...content, updatedAt };
+    db.editHistory = Array.isArray(db.editHistory) ? db.editHistory : [];
+    db.editHistory.push({
+      id: randomUUID(),
+      reportId: report.id,
+      editorId: input.actorId,
+      previousTitle: report.title,
+      previousBody: report.body,
+      newTitle: content.title,
+      newBody: content.body,
+      substantive,
+      resetVoteCount: resetVotes ? nonAuthorVotes.length : 0,
+      createdAt: updatedAt,
+    });
+    if (resetVotes) {
+      db.votes = db.votes.filter(
+        (v) => !(v.reportId === report.id && v.userId !== report.authorId),
+      );
+      if (report.status === 'terverifikasi') {
+        report.status = 'baru';
+        db.statusHistory.push({
+          id: randomUUID(),
+          reportId: report.id,
+          fromStatus: 'terverifikasi',
+          toStatus: 'baru',
+          actorId: input.actorId,
+          actorName: report.authorDisplayName,
+          note: 'Suntingan substantif penulis: dukungan warga direset dan laporan menunggu verifikasi ulang.',
+          createdAt: updatedAt,
+        });
+      }
+    }
+    report.title = content.title;
+    report.body = content.body;
+    report.updatedAt = updatedAt;
+    report.editedAt = updatedAt;
+    report.editCount = (report.editCount ?? 0) + 1;
+    return {
+      ...content,
+      updatedAt,
+      editedAt: report.editedAt,
+      editCount: report.editCount,
+    };
   });
 }
 
@@ -1746,20 +2185,24 @@ export async function createReport(input: {
     kind?: PhotoKind;
   }>;
 }): Promise<ReportDetailItem> {
-  const title = sanitizePlainText(input.title, 160);
-  const body = sanitizePlainText(input.body, 4000);
-  const districtName = input.districtName
-    ? sanitizePlainText(input.districtName, 80) || null
-    : null;
-  const locationLabel = input.locationLabel
-    ? sanitizePlainText(input.locationLabel, 140) || null
-    : null;
-
-  if (title.length < 8 || title.length > 160) {
-    throw new RepositoryError('Judul laporan harus antara 8 hingga 160 karakter.', 400);
+  const { title, body } = validateReportText(input);
+  const districtName = input.districtName ? sanitizePlainText(input.districtName) || null : null;
+  const locationLabel = input.locationLabel ? sanitizePlainText(input.locationLabel) || null : null;
+  if (districtName) {
+    assertGraphemeLength(
+      districtName,
+      1,
+      80,
+      'Nama kecamatan terlalu panjang (maks. 80 karakter).',
+    );
   }
-  if (body.length < 15 || body.length > 4000) {
-    throw new RepositoryError('Deskripsi laporan harus antara 15 hingga 4000 karakter.', 400);
+  if (locationLabel) {
+    assertGraphemeLength(
+      locationLabel,
+      1,
+      140,
+      'Label lokasi kasar terlalu panjang (maks. 140 karakter).',
+    );
   }
   if (!getRegionBySlug(input.regionSlug)) {
     throw new RepositoryError('Wilayah kabupaten/kota Jawa Barat tidak valid.', 400);
@@ -1767,17 +2210,33 @@ export async function createReport(input: {
   if (!getCategoryBySlug(input.categorySlug)) {
     throw new RepositoryError('Kategori fasilitas tidak valid.', 400);
   }
-  if (districtName && districtName.length > 80) {
-    throw new RepositoryError('Nama kecamatan terlalu panjang (maks. 80 karakter).', 400);
-  }
-  if (locationLabel && locationLabel.length > 140) {
-    throw new RepositoryError('Label lokasi kasar terlalu panjang (maks. 140 karakter).', 400);
+  const sensitiveReason = detectSensitiveOrSpamReason(
+    title,
+    [body, districtName ?? '', locationLabel ?? ''].join('\n'),
+  );
+  if (sensitiveReason) {
+    throw new RepositoryError(sensitiveReason, 422);
   }
   if (input.photos && input.photos.length > 3) {
     throw new RepositoryError('Maksimal 3 foto awal per laporan.', 400);
   }
 
+  const seenPhotoPaths = new Set<string>();
   const sanitizedPhotos = (input.photos ?? []).map((photo) => {
+    if (
+      !photo ||
+      typeof photo.storagePath !== 'string' ||
+      typeof photo.thumbPath !== 'string' ||
+      photo.storagePath.startsWith('/examples/') ||
+      photo.thumbPath.startsWith('/examples/') ||
+      seenPhotoPaths.has(photo.storagePath)
+    ) {
+      throw new RepositoryError(
+        'Foto contoh atau foto duplikat tidak dapat dipakai sebagai bukti laporan.',
+        400,
+      );
+    }
+    seenPhotoPaths.add(photo.storagePath);
     if (!isAllowedReportMediaUrl(photo.storagePath) || !isAllowedReportMediaUrl(photo.thumbPath)) {
       throw new RepositoryError(
         'Tautan foto tidak valid atau tidak melalui jalur unggah resmi.',
@@ -1809,11 +2268,13 @@ export async function createReport(input: {
 
     const nowIso = new Date().toISOString();
     const id = randomUUID();
+    // Registry claim is atomic with creation inside the mutation lock.
+    claimUploads(db, input.author.userId, sanitizedPhotos, 'awal', id);
     const newReport: StoredReport = {
       id,
       authorId: input.author.userId,
-      authorUsername: input.author.username,
-      authorDisplayName: input.author.displayName,
+      authorUsername: sanitizeIdentityText(input.author.username, 40),
+      authorDisplayName: sanitizeIdentityText(input.author.displayName, 80),
       regionSlug: input.regionSlug,
       categorySlug: input.categorySlug as CategorySlug,
       title,
@@ -1824,6 +2285,8 @@ export async function createReport(input: {
       isSeed: false,
       createdAt: nowIso,
       updatedAt: nowIso,
+      editedAt: null,
+      editCount: 0,
       resolvedAt: null,
     };
     db.reports.unshift(newReport);
@@ -1901,8 +2364,11 @@ export { AUTO_VERIFY_PHOTO_VOTES, AUTO_VERIFY_TEXT_VOTES, detectSensitiveOrSpamR
 
 function evaluateAutoVerifyReport(db: LocalDbSchema, reportId: string): boolean {
   const report = db.reports.find((r) => r.id === reportId);
-  if (!report || report.status !== 'baru') return false;
-  if (report.title.trim().length < 12 || report.body.trim().length < 25) return false;
+  if (!report || report.status !== 'baru' || report.isSeed) return false;
+  // Same minimum lengths as create (8/15 graphemes), no stricter hidden bar.
+  if (graphemeLength(report.title.trim()) < 8 || graphemeLength(report.body.trim()) < 15) {
+    return false;
+  }
 
   const hasOpenFlag = db.flags.some(
     (f) => f.targetType === 'report' && f.targetId === report.id && f.state === 'open',
@@ -1936,7 +2402,10 @@ function evaluateAutoVerifyReport(db: LocalDbSchema, reportId: string): boolean 
     return false;
   }
 
-  const netVotes = computeNetVoteScore(db.votes.filter((v) => v.reportId === report.id));
+  // The author's automatic self-vote never counts toward the threshold.
+  const netVotes = computeNetVoteScore(
+    db.votes.filter((v) => v.reportId === report.id && v.userId !== report.authorId),
+  );
   const hasPhoto = db.photos.some((p) => p.reportId === report.id);
   const threshold = hasPhoto ? AUTO_VERIFY_PHOTO_VOTES : AUTO_VERIFY_TEXT_VOTES;
 
@@ -2003,6 +2472,7 @@ function emitLocalNotification(
 
   db.notifications.unshift({
     id: randomUUID(),
+    userId: input.recipientId,
     recipientId: input.recipientId,
     type: input.type,
     actorId: input.actorId,
@@ -2048,6 +2518,15 @@ export async function toggleVote(
     if (!report) {
       throw new RepositoryError('Laporan tidak ditemukan.', 404);
     }
+    if (report.isSeed) {
+      throw new RepositoryError('Laporan contoh tidak dapat diberi suara.', 409);
+    }
+    if (report.status === 'selesai') {
+      throw new RepositoryError('Laporan selesai terkunci untuk suara baru.', 409);
+    }
+    if (direction === -1 && report.authorId === userId) {
+      throw new RepositoryError('Penulis tidak dapat menurunkan suara laporannya sendiri.', 403);
+    }
 
     const existingIdx = db.votes.findIndex((v) => v.reportId === reportId && v.userId === userId);
     let viewerVote: VoteValue;
@@ -2089,7 +2568,7 @@ export async function toggleVote(
     }
 
     const autoVerified = evaluateAutoVerifyReport(db, reportId);
-    const voteCount = computeNetVoteScore(db.votes.filter((v) => v.reportId === reportId));
+    const voteCount = publicVoteScore(db.votes.filter((v) => v.reportId === reportId));
     return { voted: viewerVote === 1, viewerVote, voteCount, autoVerified };
   });
 }
@@ -2128,15 +2607,28 @@ export async function addComment(input: {
   body: string;
   parentId?: string | null;
 }): Promise<ReportCommentItem> {
-  const body = sanitizePlainText(input.body, 1500);
-  if (body.length < 2 || body.length > 1500) {
-    throw new RepositoryError('Komentar harus antara 2 hingga 1500 karakter.', 400);
+  const body = sanitizePlainText(input.body);
+  assertGraphemeLength(
+    body,
+    COMMENT_MIN,
+    COMMENT_MAX,
+    'Komentar harus antara 2 hingga 1500 karakter.',
+  );
+  const commentSensitiveReason = detectSensitiveOrSpamReason('', body);
+  if (commentSensitiveReason) {
+    throw new RepositoryError(commentSensitiveReason, 422);
   }
 
   return mutateDb((db) => {
     const report = db.reports.find((r) => r.id === input.reportId && r.status !== 'disembunyikan');
     if (!report) {
       throw new RepositoryError('Laporan tidak ditemukan.', 404);
+    }
+    if (report.isSeed) {
+      throw new RepositoryError('Laporan contoh tidak dapat dikomentari.', 409);
+    }
+    if (report.status === 'selesai') {
+      throw new RepositoryError('Laporan selesai terkunci untuk komentar baru.', 409);
     }
 
     let parentAuthorId: string | null = null;
@@ -2148,6 +2640,33 @@ export async function addComment(input: {
         throw new RepositoryError('Komentar induk yang dibalas tidak ditemukan.', 404);
       }
       parentAuthorId = parent.authorId;
+      let depth = 1;
+      let cursor: ReportCommentItem | undefined = parent;
+      const seen = new Set<string>();
+      while (cursor?.parentId && !seen.has(cursor.id)) {
+        seen.add(cursor.id);
+        depth += 1;
+        cursor = db.comments.find((c) => c.id === cursor?.parentId);
+        if (cursor?.isHidden) {
+          throw new RepositoryError('Komentar induk yang dibalas tidak ditemukan.', 404);
+        }
+      }
+      if (depth >= MAX_COMMENT_DEPTH) {
+        throw new RepositoryError('Balasan komentar sudah mencapai kedalaman maksimum.', 400);
+      }
+    }
+
+    const normalizedBody = body.toLowerCase().replace(/\s+/g, ' ');
+    const identicalRecent = db.comments.filter(
+      (c) =>
+        c.reportId === input.reportId &&
+        c.authorId === input.author.userId &&
+        !c.isHidden &&
+        c.body.toLowerCase().replace(/\s+/g, ' ') === normalizedBody &&
+        Date.parse(c.createdAt) >= Date.now() - 3600 * 1000,
+    ).length;
+    if (identicalRecent >= MAX_IDENTICAL_COMMENTS_PER_HOUR) {
+      throw new RepositoryError('Komentar yang sama berulang terlalu sering.', 429);
     }
 
     const oneHourAgo = Date.now() - 3600 * 1000;
@@ -2170,8 +2689,8 @@ export async function addComment(input: {
       reportId: input.reportId,
       parentId: input.parentId ?? null,
       authorId: input.author.userId,
-      authorUsername: input.author.username,
-      authorDisplayName: input.author.displayName,
+      authorUsername: sanitizeIdentityText(input.author.username, 40),
+      authorDisplayName: sanitizeIdentityText(input.author.displayName, 80),
       authorAvatarUrl: input.author.avatarUrl ?? null,
       authorRole: input.author.role,
       body,
@@ -2229,10 +2748,24 @@ export async function updateReportStatus(input: {
     );
   }
 
-  const note = input.note ? sanitizePlainText(input.note, 500) || null : null;
-  if (input.toStatus === 'disembunyikan' && (!note || note.length < 5)) {
+  const note = input.note ? sanitizePlainText(input.note) || null : null;
+  if (note) assertGraphemeLength(note, 1, 500, 'Catatan status maksimal 500 karakter.');
+  if (
+    (input.toStatus === 'disembunyikan' || input.toStatus === 'ditangani') &&
+    (!note || graphemeLength(note) < 5)
+  ) {
+    // Hide and reopen/unhide-adjacent moves need an audit reason. Reopen
+    // (selesai -> ditangani) is checked again below with full context.
+    if (input.toStatus === 'disembunyikan') {
+      throw new RepositoryError(
+        'Alasan penyembunyian wajib diisi (min. 5 karakter) untuk jejak audit moderasi.',
+        400,
+      );
+    }
+  }
+  if (input.proofPhoto && input.toStatus !== 'selesai') {
     throw new RepositoryError(
-      'Alasan penyembunyian wajib diisi (min. 5 karakter) untuk jejak audit moderasi.',
+      'Foto bukti selesai hanya boleh disertakan pada transisi ke status selesai.',
       400,
     );
   }
@@ -2244,6 +2777,10 @@ export async function updateReportStatus(input: {
   } | null = null;
   if (input.proofPhoto) {
     if (
+      typeof input.proofPhoto.storagePath !== 'string' ||
+      typeof input.proofPhoto.thumbPath !== 'string' ||
+      input.proofPhoto.storagePath.startsWith('/examples/') ||
+      input.proofPhoto.thumbPath.startsWith('/examples/') ||
       !isAllowedReportMediaUrl(input.proofPhoto.storagePath) ||
       !isAllowedReportMediaUrl(input.proofPhoto.thumbPath)
     ) {
@@ -2261,21 +2798,39 @@ export async function updateReportStatus(input: {
     if (!report) {
       throw new RepositoryError('Laporan tidak ditemukan.', 404);
     }
+    assertStatusTransition(report.status, input.toStatus);
 
-    const existingProof = db.photos.some(
-      (p) => p.reportId === report.id && p.kind === 'bukti_selesai',
-    );
-    if (input.toStatus === 'selesai' && !input.proofPhoto && !existingProof) {
-      throw new RepositoryError('Status Selesai wajib disertai unggahan foto bukti sesudah.', 400);
+    if (report.status === 'disembunyikan') {
+      // Unhide: moderator/admin only (checked above), reason mandatory, and
+      // only back to the status it was hidden from.
+      if (!note || graphemeLength(note) < 5) {
+        throw new RepositoryError('Alasan menampilkan kembali wajib diisi (min. 5 karakter).', 400);
+      }
+      const restoreTo = report.statusBeforeHide ?? 'baru';
+      if (input.toStatus !== restoreTo) {
+        throw new RepositoryError(
+          `Laporan hanya dapat ditampilkan kembali ke status ${restoreTo}.`,
+          409,
+        );
+      }
+    }
+    if (report.status === 'selesai' && input.toStatus === 'ditangani') {
+      if (!note || graphemeLength(note) < 5) {
+        throw new RepositoryError('Alasan membuka kembali wajib diisi (min. 5 karakter).', 400);
+      }
+    }
+    if (input.toStatus === 'selesai' && !validatedProofPhoto) {
+      throw new RepositoryError(
+        'Status Selesai wajib disertai unggahan foto bukti baru pada transisi ini.',
+        400,
+      );
     }
 
     const nowIso = new Date().toISOString();
     const fromStatus = report.status;
-    report.status = input.toStatus;
-    report.updatedAt = nowIso;
-    report.resolvedAt = input.toStatus === 'selesai' ? nowIso : null;
-
+    const historyId = randomUUID();
     if (validatedProofPhoto) {
+      claimUploads(db, input.actor.userId, [validatedProofPhoto], 'bukti_selesai', report.id);
       db.photos.push({
         id: randomUUID(),
         reportId: report.id,
@@ -2285,24 +2840,44 @@ export async function updateReportStatus(input: {
         kind: 'bukti_selesai',
         uploaderId: input.actor.userId,
         createdAt: nowIso,
+        statusHistoryId: historyId,
       });
     }
 
+    if (input.toStatus === 'disembunyikan') {
+      report.statusBeforeHide = fromStatus;
+      report.autoHidden = false;
+    }
+    if (fromStatus === 'disembunyikan') {
+      report.statusBeforeHide = null;
+      report.autoHidden = false;
+    }
+    report.status = input.toStatus;
+    report.updatedAt = nowIso;
+    report.resolvedAt = input.toStatus === 'selesai' ? nowIso : null;
+
     db.statusHistory.push({
-      id: randomUUID(),
+      id: historyId,
       reportId: report.id,
       fromStatus,
       toStatus: input.toStatus,
       actorId: input.actor.userId,
-      actorName: input.actor.displayName,
+      actorName: sanitizeIdentityText(input.actor.displayName, 80),
       note,
       createdAt: nowIso,
+    });
+    appendAudit(db, {
+      actorId: input.actor.userId,
+      action: `report_status:${fromStatus}->${input.toStatus}`,
+      targetType: 'report',
+      targetId: report.id,
+      reason: note,
     });
 
     const base = toFeedItem(report, db, input.actor.userId);
     return {
       ...base,
-      photos: db.photos.filter((p) => p.reportId === report.id),
+      photos: db.photos.filter((photo) => photo.reportId === report.id),
       comments: db.comments.filter((c) => c.reportId === report.id),
       statusHistory: db.statusHistory
         .filter((h) => h.reportId === report.id)
@@ -2315,6 +2890,7 @@ export async function hideComment(input: {
   commentId: string;
   actor: ActiveSession;
   reason: string;
+  action?: 'hide' | 'unhide';
 }): Promise<ReportCommentItem> {
   if (!isModeratorRole(input.actor.role)) {
     throw new RepositoryError(
@@ -2322,8 +2898,8 @@ export async function hideComment(input: {
       403,
     );
   }
-  const reason = input.reason.trim();
-  if (reason.length < 5) {
+  const reason = sanitizePlainText(input.reason);
+  if (graphemeLength(reason) < 5) {
     throw new RepositoryError('Alasan penyembunyian komentar minimal 5 karakter.', 400);
   }
 
@@ -2332,10 +2908,32 @@ export async function hideComment(input: {
     if (!comment) {
       throw new RepositoryError('Komentar tidak ditemukan.', 404);
     }
-    comment.isHidden = true;
-    comment.hiddenReason = reason;
-    comment.hiddenBy = input.actor.userId;
-    comment.hiddenAt = new Date().toISOString();
+    if (input.action === 'unhide') {
+      if (!comment.isHidden) {
+        throw new RepositoryError('Komentar tidak sedang disembunyikan.', 409);
+      }
+      comment.isHidden = false;
+      comment.autoHidden = false;
+      comment.hiddenReason = null;
+      comment.hiddenBy = null;
+      comment.hiddenAt = null;
+    } else {
+      if (comment.isHidden && !comment.autoHidden) {
+        throw new RepositoryError('Komentar sudah disembunyikan.', 409);
+      }
+      comment.isHidden = true;
+      comment.autoHidden = false;
+      comment.hiddenReason = reason;
+      comment.hiddenBy = input.actor.userId;
+      comment.hiddenAt = new Date().toISOString();
+    }
+    appendAudit(db, {
+      actorId: input.actor.userId,
+      action: input.action === 'unhide' ? 'comment_unhide' : 'comment_hide',
+      targetType: 'comment',
+      targetId: comment.id,
+      reason,
+    });
     return comment;
   });
 }
@@ -2346,12 +2944,25 @@ export async function createContentFlag(input: {
   targetId: string;
   reason: string;
 }): Promise<ContentFlagItem> {
-  const reason = input.reason.trim();
-  if (reason.length < 5 || reason.length > 500) {
-    throw new RepositoryError('Alasan aduan konten harus antara 5 hingga 500 karakter.', 400);
-  }
+  const reason = sanitizePlainText(input.reason);
+  assertGraphemeLength(reason, 5, 500, 'Alasan aduan konten harus antara 5 hingga 500 karakter.');
 
   return mutateDb((db) => {
+    let targetAuthorId: string | null = null;
+    if (input.targetType === 'report') {
+      const report = db.reports.find(
+        (r) => r.id === input.targetId && r.status !== 'disembunyikan',
+      );
+      if (!report) throw new RepositoryError('Konten yang dilaporkan tidak ditemukan.', 404);
+      targetAuthorId = report.authorId;
+    } else {
+      const comment = db.comments.find((c) => c.id === input.targetId && !c.isHidden);
+      if (!comment) throw new RepositoryError('Konten yang dilaporkan tidak ditemukan.', 404);
+      targetAuthorId = comment.authorId;
+    }
+    if (targetAuthorId === input.reporter.userId) {
+      throw new RepositoryError('Anda tidak dapat melaporkan konten sendiri.', 403);
+    }
     const dup = db.flags.find(
       (f) =>
         f.reporterId === input.reporter.userId &&
@@ -2362,11 +2973,12 @@ export async function createContentFlag(input: {
     if (dup) {
       throw new RepositoryError('Anda sudah melaporkan konten ini dan sedang dalam antrean.', 409);
     }
+    // A previously dismissed flag does not block re-flagging with new evidence.
 
     const flag: StoredFlag = {
       id: randomUUID(),
       reporterId: input.reporter.userId,
-      reporterName: input.reporter.displayName,
+      reporterName: sanitizeIdentityText(input.reporter.displayName, 80),
       targetType: input.targetType,
       targetId: input.targetId,
       reason,
@@ -2376,6 +2988,62 @@ export async function createContentFlag(input: {
       createdAt: new Date().toISOString(),
     };
     db.flags.unshift(flag);
+    appendAudit(db, {
+      actorId: input.reporter.userId,
+      action: 'flag_create',
+      targetType: input.targetType,
+      targetId: input.targetId,
+      reason,
+    });
+
+    const openDistinct = new Set(
+      db.flags
+        .filter(
+          (f) =>
+            f.targetType === input.targetType &&
+            f.targetId === input.targetId &&
+            f.state === 'open',
+        )
+        .map((f) => f.reporterId),
+    ).size;
+    if (openDistinct >= FLAG_AUTO_HIDE_THRESHOLD) {
+      const nowIso = new Date().toISOString();
+      if (input.targetType === 'report') {
+        const report = db.reports.find((r) => r.id === input.targetId);
+        if (report && report.status !== 'disembunyikan') {
+          report.statusBeforeHide = report.status;
+          report.status = 'disembunyikan';
+          report.autoHidden = true;
+          report.updatedAt = nowIso;
+          db.statusHistory.push({
+            id: randomUUID(),
+            reportId: report.id,
+            fromStatus: report.statusBeforeHide,
+            toStatus: 'disembunyikan',
+            actorId: 'system-flag-threshold',
+            actorName: 'Sistem Moderasi Otomatis',
+            note: `Disembunyikan sementara: ${openDistinct} aduan warga menunggu tinjauan moderator.`,
+            createdAt: nowIso,
+          });
+        }
+      } else {
+        const comment = db.comments.find((c) => c.id === input.targetId);
+        if (comment && !comment.isHidden) {
+          comment.isHidden = true;
+          comment.autoHidden = true;
+          comment.hiddenReason = 'Disembunyikan sementara menunggu tinjauan aduan warga.';
+          comment.hiddenBy = 'system-flag-threshold';
+          comment.hiddenAt = nowIso;
+        }
+      }
+      appendAudit(db, {
+        actorId: 'system-flag-threshold',
+        action: 'flag_threshold_auto_hide',
+        targetType: input.targetType,
+        targetId: input.targetId,
+        reason: `${openDistinct} aduan terbuka`,
+      });
+    }
     return toFlagItem(flag, db);
   });
 }
@@ -2422,6 +3090,7 @@ export async function reviewContentFlag(input: {
   flagId: string;
   actor: ActiveSession;
   state: Exclude<ContentReportState, 'open'>;
+  reason?: string | null;
 }): Promise<ContentFlagItem> {
   if (!isModeratorRole(input.actor.role)) {
     throw new RepositoryError('Hanya moderator atau admin yang dapat meninjau aduan.', 403);
@@ -2432,23 +3101,60 @@ export async function reviewContentFlag(input: {
     if (!flag) {
       throw new RepositoryError('Data aduan tidak ditemukan.', 404);
     }
+    if (flag.state !== 'open') {
+      throw new RepositoryError('Aduan sudah ditinjau sebelumnya.', 409);
+    }
     flag.state = input.state;
     flag.reviewedBy = input.actor.userId;
     flag.reviewedAt = new Date().toISOString();
+    appendAudit(db, {
+      actorId: input.actor.userId,
+      action: `flag_${input.state}`,
+      targetType: flag.targetType,
+      targetId: flag.targetId,
+      reason: input.reason ? sanitizePlainText(input.reason, 500) : null,
+    });
+
+    if (input.state === 'dismissed') {
+      const remainingOpen = db.flags.some(
+        (f) =>
+          f.targetType === flag.targetType && f.targetId === flag.targetId && f.state === 'open',
+      );
+      if (!remainingOpen) {
+        // Threshold-hidden content returns once every flag is dismissed.
+        if (flag.targetType === 'report') {
+          const report = db.reports.find((r) => r.id === flag.targetId);
+          if (report && report.status === 'disembunyikan' && report.autoHidden) {
+            const restoreTo = report.statusBeforeHide ?? 'baru';
+            report.status = restoreTo;
+            report.statusBeforeHide = null;
+            report.autoHidden = false;
+            report.updatedAt = new Date().toISOString();
+            db.statusHistory.push({
+              id: randomUUID(),
+              reportId: report.id,
+              fromStatus: 'disembunyikan',
+              toStatus: restoreTo,
+              actorId: input.actor.userId,
+              actorName: sanitizeIdentityText(input.actor.displayName, 80),
+              note: 'Ditampilkan kembali: seluruh aduan ditolak moderator.',
+              createdAt: report.updatedAt,
+            });
+          }
+        } else {
+          const comment = db.comments.find((c) => c.id === flag.targetId);
+          if (comment && comment.isHidden && comment.autoHidden) {
+            comment.isHidden = false;
+            comment.autoHidden = false;
+            comment.hiddenReason = null;
+            comment.hiddenBy = null;
+            comment.hiddenAt = null;
+          }
+        }
+      }
+    }
     return toFlagItem(flag, db);
   });
-}
-
-function computeMedian(values: number[]): number | null {
-  if (values.length < 5) return null;
-  const sorted = [...values].sort((a, b) => a - b);
-  const mid = Math.floor(sorted.length / 2);
-  if (sorted.length % 2 === 0) {
-    const left = sorted[mid - 1] ?? 0;
-    const right = sorted[mid] ?? 0;
-    return Number(((left + right) / 2).toFixed(1));
-  }
-  return Number((sorted[mid] ?? 0).toFixed(1));
 }
 
 function buildRegionRatingSummary(
@@ -2510,7 +3216,8 @@ export async function submitRegionRating(
   if (!Number.isInteger(score) || score < 1 || score > 5) {
     throw new RepositoryError('Nilai rating harus berupa bilangan bulat antara 1 hingga 5.', 400);
   }
-  const cleanNote = note?.trim() ? note.trim().slice(0, 300) : null;
+  const cleanNote = note ? sanitizePlainText(note) || null : null;
+  if (cleanNote) assertGraphemeLength(cleanNote, 1, 300, 'Catatan rating maksimal 300 karakter.');
   const typedScore = score as 1 | 2 | 3 | 4 | 5;
 
   return mutateDb((db) => {
@@ -2546,27 +3253,37 @@ export async function searchPlatform(
   query: string,
   regionSlug?: string | null,
   scope: SearchScope = 'all',
-  limit = 6,
+  limitOrOptions: number | { page?: number; pageSize?: number; includeSeed?: boolean } = 6,
 ): Promise<SearchResultsPayload> {
+  const includeSeed =
+    typeof limitOrOptions === 'object' ? limitOrOptions.includeSeed !== false : true;
   const db = await readDb();
-  const visibleRaw = db.reports.filter((r) => r.status !== 'disembunyikan');
+  const visibleRaw = db.reports.filter(
+    (r) => r.status !== 'disembunyikan' && (includeSeed || !r.isSeed),
+  );
   const visibleReports = visibleRaw.map((r) => toFeedItem(r, db, null));
 
   let profileCandidates: SearchProfileCandidate[] = [];
   if (scope === 'all' || scope === 'profiles') {
-    const reportCountByUsername = new Map<string, number>();
-    const authoredRegionsByUsername = new Map<string, Set<string>>();
+    // Evidence is keyed by stable authorId, never username: a reused or
+    // renamed username must not inherit another person's report count.
+    const reportCountByAuthor = new Map<string, number>();
+    const authoredRegionsByAuthor = new Map<string, Set<string>>();
     for (const report of visibleRaw) {
-      const key = report.authorUsername.toLowerCase();
-      reportCountByUsername.set(key, (reportCountByUsername.get(key) ?? 0) + 1);
-      const regions = authoredRegionsByUsername.get(key) ?? new Set<string>();
+      reportCountByAuthor.set(report.authorId, (reportCountByAuthor.get(report.authorId) ?? 0) + 1);
+      const regions = authoredRegionsByAuthor.get(report.authorId) ?? new Set<string>();
       regions.add(report.regionSlug);
-      authoredRegionsByUsername.set(key, regions);
+      authoredRegionsByAuthor.set(report.authorId, regions);
     }
-    const evidence = (username: string) => ({
-      reportCount: reportCountByUsername.get(username.toLowerCase()) ?? 0,
-      authoredRegionSlugs: [...(authoredRegionsByUsername.get(username.toLowerCase()) ?? [])],
-    });
+    const evidence = (authorId: string) => {
+      const keys = [...new Set([authorId, toSupabaseUserUuid(authorId)])];
+      return {
+        reportCount: keys.reduce((sum, key) => sum + (reportCountByAuthor.get(key) ?? 0), 0),
+        authoredRegionSlugs: [
+          ...new Set(keys.flatMap((key) => [...(authoredRegionsByAuthor.get(key) ?? [])])),
+        ],
+      };
+    };
 
     const websiteUsers = await listWebsiteUsersForSearch().catch((error: unknown) => {
       console.error(
@@ -2579,40 +3296,64 @@ export async function searchPlatform(
     profileCandidates = [
       // Registered website users first (richest public profile), then personas,
       // then report/comment authors so seed/community profiles stay findable.
-      ...websiteUsers.map((user) => ({ ...user, ...evidence(user.username) })),
-      ...DUMMY_PERSONAS.map((persona) => ({
+      ...websiteUsers.map((user) => ({
+        authorId: user.id,
+        username: user.username,
+        displayName: user.displayName,
+        role: user.role,
+        regionHint: user.regionHint,
+        initials: user.initials,
+        avatarUrl: user.avatarUrl,
+        ...evidence(user.id),
+      })),
+      ...(includeSeed ? DUMMY_PERSONAS : []).map((persona) => ({
+        authorId: persona.id,
         username: persona.username,
         displayName: persona.displayName,
         role: persona.role,
         regionHint: persona.regionHint,
         initials: persona.initials,
         avatarUrl: null,
-        ...evidence(persona.username),
+        ...evidence(persona.id),
       })),
       ...visibleRaw.map((report) => ({
+        authorId: report.authorId,
         username: report.authorUsername,
         displayName: report.authorDisplayName,
         role: 'user' as const,
         regionHint: getRegionBySlug(report.regionSlug)?.displayName ?? 'Jawa Barat',
         initials: makeInitials(report.authorDisplayName),
         avatarUrl: null,
-        ...evidence(report.authorUsername),
+        ...evidence(report.authorId),
       })),
       ...db.comments
-        .filter((comment) => !comment.isHidden)
+        .filter(
+          (comment) =>
+            !comment.isHidden &&
+            visibleRaw.some((report) => report.id === comment.reportId) &&
+            visibleCommentTree(db, comment.reportId).some((c) => c.id === comment.id),
+        )
         .map((comment) => ({
+          authorId: comment.authorId,
           username: comment.authorUsername,
           displayName: comment.authorDisplayName,
           role: comment.authorRole,
           regionHint: 'Jawa Barat',
           initials: makeInitials(comment.authorDisplayName),
           avatarUrl: null,
-          ...evidence(comment.authorUsername),
+          ...evidence(comment.authorId),
         })),
     ];
   }
 
-  return buildSearchPayload(visibleReports, query, regionSlug, scope, profileCandidates, limit);
+  return buildSearchPayload(
+    visibleReports,
+    query,
+    regionSlug,
+    scope,
+    profileCandidates,
+    limitOrOptions,
+  );
 }
 
 export async function getStatistics(
@@ -2620,174 +3361,15 @@ export async function getStatistics(
 ): Promise<StatisticsPayload> {
   const includeSeed = typeof options === 'boolean' ? options : (options?.includeSeed ?? false);
   const db = await readDb();
-  const now = Date.now();
-  const ms30d = 30 * 86400 * 1000;
-
   const seedReportsCount = db.reports.filter(
     (r) => r.isSeed && r.status !== 'disembunyikan',
   ).length;
-
+  // Seed/hidden are excluded BEFORE any aggregation or limiting.
   const scopedReports = db.reports
     .filter((r) => r.status !== 'disembunyikan' && (includeSeed || !r.isSeed))
     .map((r) => toFeedItem(r, db, null));
-
-  const scopedRatings = (db.regionRatings ?? []).filter((r) => (includeSeed ? true : !r.isSeed));
-
-  const statusBreakdown: StatusBreakdown = {
-    baru: scopedReports.filter((r) => r.status === 'baru').length,
-    ditinjau: scopedReports.filter((r) => r.status === 'terverifikasi').length,
-    diproses: scopedReports.filter((r) => r.status === 'ditangani').length,
-    selesai: scopedReports.filter((r) => r.status === 'selesai').length,
-  };
-
-  // Build 27 West Java regional indicators (LEFT JOIN semantics)
-  const rawRegions: Omit<RegionStatsItem, 'normalizedUrgency'>[] = WEST_JAVA_REGIONS.map((reg) => {
-    const inRegion = scopedReports.filter((r) => r.regionSlug === reg.slug);
-    const active = inRegion.filter((r) => r.status !== 'selesai');
-    const resolved = inRegion.filter((r) => r.status === 'selesai');
-
-    const regionRatings = scopedRatings.filter((r) => r.regionSlug === reg.slug);
-    const ratingCount = regionRatings.length;
-    const ratingAvg =
-      ratingCount > 0
-        ? Number((regionRatings.reduce((sum, r) => sum + r.score, 0) / ratingCount).toFixed(1))
-        : null;
-
-    const catCounts = new Map<CategorySlug, number>();
-    for (const r of active) {
-      catCounts.set(r.categorySlug, (catCounts.get(r.categorySlug) ?? 0) + 1);
-    }
-    let dominantSlug: CategorySlug | null = null;
-    let dominantMax = 0;
-    for (const [slug, count] of catCounts.entries()) {
-      if (count > dominantMax) {
-        dominantMax = count;
-        dominantSlug = slug;
-      }
-    }
-
-    const resolutionDurations = resolved
-      .filter((r) => r.resolvedAt)
-      .map((r) =>
-        Math.max(0, (Date.parse(r.resolvedAt as string) - Date.parse(r.createdAt)) / 86400000),
-      );
-
-    const avgActiveUrgency =
-      active.length > 0 ? active.reduce((sum, r) => sum + r.urgencyScore, 0) / active.length : 0;
-
-    const reportsLast30d = inRegion.filter((r) => now - Date.parse(r.createdAt) <= ms30d).length;
-    const reportsPrev30d = inRegion.filter((r) => {
-      const age = now - Date.parse(r.createdAt);
-      return age > ms30d && age <= ms30d * 2;
-    }).length;
-
-    return {
-      regionSlug: reg.slug,
-      regionName: reg.name,
-      regionDisplayName: reg.displayName,
-      regionType: reg.type,
-      tileX: reg.tileX,
-      tileY: reg.tileY,
-      totalReports: inRegion.length,
-      activeReports: active.length,
-      resolvedReports: resolved.length,
-      resolvedPct:
-        inRegion.length === 0
-          ? null
-          : Number(((resolved.length / inRegion.length) * 100).toFixed(1)),
-      avgActiveUrgency: Number(avgActiveUrgency.toFixed(2)),
-      dominantCategorySlug: dominantSlug,
-      dominantCategoryName: dominantSlug ? (getCategoryBySlug(dominantSlug)?.name ?? null) : null,
-      reportsLast30d,
-      reportsPrev30d,
-      medianResolutionDays: computeMedian(resolutionDurations),
-      ratingAvg,
-      ratingCount,
-    };
-  });
-
-  // Safe urgency normalization across active regions (guard max === min to avoid NaN)
-  const activeUrgencies = rawRegions
-    .filter((r) => r.activeReports > 0)
-    .map((r) => r.avgActiveUrgency);
-  const minU = activeUrgencies.length > 0 ? Math.min(...activeUrgencies) : 0;
-  const maxU = activeUrgencies.length > 0 ? Math.max(...activeUrgencies) : 0;
-
-  const regions: RegionStatsItem[] = rawRegions.map((r) => {
-    let normalizedUrgency = 0;
-    if (r.activeReports > 0) {
-      normalizedUrgency =
-        maxU === minU
-          ? 0.65
-          : Math.max(0.15, Math.min(1, (r.avgActiveUrgency - minU) / (maxU - minU)));
-    }
-    return { ...r, normalizedUrgency: Number(normalizedUrgency.toFixed(3)) };
-  });
-
-  // 9 Categories distribution
-  const categories: CategoryStatsItem[] = FACILITY_CATEGORIES.map((cat) => {
-    const inCat = scopedReports.filter((r) => r.categorySlug === cat.slug);
-    const activeCount = inCat.filter((r) => r.status !== 'selesai').length;
-    const resolvedCount = inCat.filter((r) => r.status === 'selesai').length;
-    return {
-      slug: cat.slug,
-      name: cat.name,
-      totalReports: inCat.length,
-      activeReports: activeCount,
-      resolvedReports: resolvedCount,
-    };
-  });
-
-  // 30-day trend (10 buckets of 3 days for crisp visual readability)
-  const trend30d: TrendPoint[] = [];
-  for (let i = 9; i >= 0; i--) {
-    const bucketEnd = now - i * 3 * 86400 * 1000;
-    const bucketStart = bucketEnd - 3 * 86400 * 1000;
-    const d = new Date(bucketEnd);
-    const label = `${d.getDate()}/${d.getMonth() + 1}`;
-    const count = scopedReports.filter((r) => {
-      const ts = Date.parse(r.createdAt);
-      return ts > bucketStart && ts <= bucketEnd;
-    }).length;
-    trend30d.push({
-      date: d.toISOString().slice(0, 10),
-      label,
-      count,
-    });
-  }
-
-  const totalReports = scopedReports.length;
-  const activeReports = scopedReports.filter((r) => r.status !== 'selesai').length;
-  const resolvedReports = scopedReports.filter((r) => r.status === 'selesai').length;
-  const regionsWithData = regions.filter((r) => r.totalReports > 0).length;
-
-  const totalProvinceRatings = scopedRatings.length;
-  const averageProvinceRating =
-    totalProvinceRatings > 0
-      ? Number(
-          (scopedRatings.reduce((sum, r) => sum + r.score, 0) / totalProvinceRatings).toFixed(1),
-        )
-      : null;
-
-  return {
-    includeSeed,
-    summary: {
-      totalReports,
-      activeReports,
-      resolvedReports,
-      resolvedPct:
-        totalReports === 0 ? null : Number(((resolvedReports / totalReports) * 100).toFixed(1)),
-      seedReportsCount,
-      regionsWithData,
-      totalRegions: WEST_JAVA_REGIONS.length,
-    },
-    statusBreakdown,
-    averageProvinceRating,
-    totalProvinceRatings,
-    regions,
-    categories,
-    trend30d,
-  };
+  const scopedRatings = (db.regionRatings ?? []).filter((r) => includeSeed || !r.isSeed);
+  return buildStatisticsPayload({ includeSeed, seedReportsCount, scopedReports, scopedRatings });
 }
 
 function makeInitials(name: string): string {
@@ -2812,12 +3394,70 @@ export async function getPublicUserProfile(
   ]);
   const dummyPersona = DUMMY_PERSONAS.find((p) => p.username.toLowerCase() === normalized);
 
-  const userReportsRaw = db.reports
-    .filter((r) => r.authorUsername.toLowerCase() === normalized && r.status !== 'disembunyikan')
-    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+  // Content is linked by stable authorId, never by username alone: a
+  // renamed account keeps its own reports/comments under the new name,
+  // and a new account reusing an old username inherits nothing.
+  const visibleReportIds = new Set(
+    db.reports.filter((r) => r.status !== 'disembunyikan').map((r) => r.id),
+  );
+  const visibleReportsRaw = db.reports.filter((r) => r.status !== 'disembunyikan');
+  const visibleCommentsRaw = db.comments.filter(
+    (c) =>
+      !c.isHidden &&
+      visibleReportIds.has(c.reportId) &&
+      visibleCommentTree(db, c.reportId).some((visible) => visible.id === c.id),
+  );
 
-  const userCommentsRaw = db.comments
-    .filter((c) => c.authorUsername.toLowerCase() === normalized && !c.isHidden)
+  let targetAuthorIds: Set<string> | null = null;
+  if (registeredUser) {
+    targetAuthorIds = new Set([registeredUser.id, toSupabaseUserUuid(registeredUser.id)]);
+  } else if (dummyPersona) {
+    targetAuthorIds = new Set([dummyPersona.id, toSupabaseUserUuid(dummyPersona.id)]);
+  } else {
+    // Community/seed author without a registered account: start from the
+    // username, then drop every authorId that belongs to a registered
+    // account under a different (current) username, and keep only the
+    // most recent remaining author so two people never merge.
+    const usernameReports = visibleReportsRaw.filter(
+      (r) => r.authorUsername.toLowerCase() === normalized,
+    );
+    const usernameComments = visibleCommentsRaw.filter(
+      (c) => c.authorUsername.toLowerCase() === normalized,
+    );
+    const candidateAuthorIds = [
+      ...new Set([
+        ...usernameReports.map((r) => r.authorId),
+        ...usernameComments.map((c) => c.authorId),
+      ]),
+    ];
+    const unregisteredAuthorIds: string[] = [];
+    for (const authorId of candidateAuthorIds) {
+      const owner = await getPublicWebsiteUserByAuthorId(authorId).catch(() => null);
+      if (!owner) unregisteredAuthorIds.push(authorId);
+    }
+    if (unregisteredAuthorIds.length > 0) {
+      const latestByAuthor = new Map<string, number>();
+      for (const item of [...usernameReports, ...usernameComments]) {
+        if (!unregisteredAuthorIds.includes(item.authorId)) continue;
+        const at = Date.parse(item.createdAt);
+        if (at > (latestByAuthor.get(item.authorId) ?? 0)) {
+          latestByAuthor.set(item.authorId, at);
+        }
+      }
+      const canonicalAuthorId = [...latestByAuthor.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
+      targetAuthorIds = canonicalAuthorId
+        ? new Set([canonicalAuthorId, toSupabaseUserUuid(canonicalAuthorId)])
+        : new Set();
+    } else {
+      targetAuthorIds = new Set();
+    }
+  }
+
+  const userReportsRaw = visibleReportsRaw
+    .filter((r) => targetAuthorIds.has(r.authorId))
+    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+  const userCommentsRaw = visibleCommentsRaw
+    .filter((c) => targetAuthorIds.has(c.authorId))
     .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
 
   const firstReport = userReportsRaw[0];
@@ -2887,7 +3527,7 @@ export async function getPublicUserProfile(
       activeReports,
       resolvedReports,
       totalVotesReceived,
-      totalComments: comments.length,
+      totalComments: userCommentsRaw.length,
     },
     reports,
     comments,
@@ -2898,7 +3538,10 @@ export async function listUserNotifications(
   userId: string,
   limit = 25,
 ): Promise<NotificationsPayload> {
-  const db = await readDb();
+  const [db, avatarMap] = await Promise.all([
+    readDb(),
+    getWebsiteUsersAvatarMap().catch(() => new Map<string, string | null>()),
+  ]);
   const mine = (db.notifications ?? [])
     .filter((n) => n.recipientId === userId)
     .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
@@ -2907,10 +3550,13 @@ export async function listUserNotifications(
     unreadCount: mine.filter((n) => !n.isRead).length,
     items: mine.slice(0, Math.min(50, Math.max(1, limit))).map((entry) => ({
       id: entry.id,
+      userId: entry.recipientId,
       type: entry.type,
       actorId: entry.actorId,
       actorName: entry.actorName,
       actorUsername: entry.actorUsername,
+      actorAvatarUrl:
+        avatarMap.get(entry.actorId) ?? avatarMap.get(toSupabaseUserUuid(entry.actorId)) ?? null,
       reportId: entry.reportId,
       reportTitle: entry.reportTitle,
       commentId: entry.commentId,

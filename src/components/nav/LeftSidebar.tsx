@@ -76,16 +76,8 @@ export function LeftSidebar({ regions, onNavigate }: LeftSidebarProps) {
   ];
 
   const handlePinToggle = (slug: string, name: string) => {
-    if (!user) {
-      pushToast(
-        locale === 'en'
-          ? 'Sign in first to pin regions to your sidebar.'
-          : 'Masuk terlebih dahulu untuk menyematkan wilayah.',
-        'accent',
-      );
-      window.dispatchEvent(new Event('kfj-open-auth'));
-      return;
-    }
+    // Pins are a local sidebar preference scoped per account; guests pin
+    // into the guest scope and never inherit/bequeath pins across accounts.
     const added = togglePinnedRegion(slug);
     pushToast(
       added
@@ -199,7 +191,7 @@ export function LeftSidebar({ regions, onNavigate }: LeftSidebarProps) {
               className={styles.miniInput}
               placeholder={t.nav.filterRegionsPlaceholder}
               value={regionFilter}
-              onChange={(event) => setRegionFilter(event.target.value)}
+              onChange={(event) => setRegionFilter(event.target.value.slice(0, 80))}
               aria-label={t.nav.filterRegionsPlaceholder}
             />
             <ul className={styles.regionList}>

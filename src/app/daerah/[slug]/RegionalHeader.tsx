@@ -3,8 +3,10 @@
 import Link from 'next/link';
 import { RegionRatingCard } from '@/features/regions/RegionRatingCard';
 import type { RegionRatingSummary, RegionStatsItem } from '@/features/reports/types';
-import { useDummyUser } from '@/lib/dummy-auth';
-import { togglePinnedRegion, useI18n, usePreferences } from '@/lib/preferences-store';
+import { WEST_JAVA_REGIONS } from '@/lib/constants';
+import { getCurrentAuthUserId, useDummyUser } from '@/lib/dummy-auth';
+import { toggleFollowedRegion, useFollowedRegions } from '@/lib/followed-regions-store';
+import { updatePreferences, useI18n, usePreferences } from '@/lib/preferences-store';
 import { pushToast } from '@/lib/toast-store';
 import styles from './RegionalHeader.module.css';
 
@@ -25,17 +27,40 @@ function getRegionMonogram(name: string): string {
 export function RegionalHeader({ region, initialRating }: RegionalHeaderProps) {
   const user = useDummyUser();
   const prefs = usePreferences();
+  const followed = useFollowedRegions(user?.id);
   const { locale, t } = useI18n();
 
-  const isPinned = prefs.pinnedRegions.includes(region.regionSlug);
+  // "Mengikuti" reflects the server notification subscription for this
+  // account, not the local sidebar pin (Bandung/Bekasi are pinned by
+  // default without any subscription).
+  const isPinned = followed.isFollowing(region.regionSlug);
+  const followBusy = Boolean(user) && followed.status === 'loading';
   const monogram = getRegionMonogram(region.regionName || region.regionDisplayName);
   const followLabel = isPinned ? t.feed.joinedRegion : t.feed.joinRegion;
+  const isKnownRegion = WEST_JAVA_REGIONS.some((r) => r.slug === region.regionSlug);
   const createCtaLabel = locale === 'en' ? '+ Report' : '+ Lapor';
   const activeWord = locale === 'en' ? 'Active' : 'Aktif';
   const resolvedWord = locale === 'en' ? 'Resolved' : 'Selesai';
   const dominantLabel = region.dominantCategorySlug
     ? t.categories[region.dominantCategorySlug]
     : (region.dominantCategoryName ?? t.map.noDataLabel);
+
+  if (!isKnownRegion) {
+    return (
+      <div className={styles.wrapper}>
+        <header className={styles.communityCard}>
+          <div className={styles.cardBody}>
+            <div className={styles.titleBlock}>
+              <h1 className={styles.title}>{t.search.invalidRegion}</h1>
+              <p className={styles.subtitle} style={{ overflowWrap: 'anywhere' }}>
+                j/{region.regionSlug}
+              </p>
+            </div>
+          </div>
+        </header>
+      </div>
+    );
+  }
 
   return (
     <div className={styles.wrapper}>
@@ -58,6 +83,7 @@ export function RegionalHeader({ region, initialRating }: RegionalHeaderProps) {
                 type="button"
                 className={`${styles.followPill} ${isPinned ? styles.followPillActive : ''}`}
                 aria-pressed={isPinned}
+                disabled={followBusy}
                 onClick={() => {
                   if (!user) {
                     pushToast(
@@ -69,16 +95,34 @@ export function RegionalHeader({ region, initialRating }: RegionalHeaderProps) {
                     window.dispatchEvent(new Event('kfj-open-auth'));
                     return;
                   }
-                  const added = togglePinnedRegion(region.regionSlug);
-                  pushToast(
-                    added
-                      ? locale === 'en'
-                        ? `${region.regionDisplayName} added to your sidebar.`
-                        : `${region.regionDisplayName} diikuti di sidebar.`
-                      : locale === 'en'
-                        ? `${region.regionDisplayName} removed from your sidebar.`
-                        : `${region.regionDisplayName} berhenti diikuti.`,
-                  );
+                  const ownerAtClick = user.id;
+                  void toggleFollowedRegion(user.id, region.regionSlug)
+                    .then((added) => {
+                      if (getCurrentAuthUserId() !== ownerAtClick) return;
+                      if (added && !prefs.pinnedRegions.includes(region.regionSlug)) {
+                        updatePreferences({
+                          pinnedRegions: [...prefs.pinnedRegions, region.regionSlug],
+                        });
+                      }
+                      pushToast(
+                        added
+                          ? locale === 'en'
+                            ? `Following ${region.regionDisplayName}. New reports there will notify you.`
+                            : `Mengikuti ${region.regionDisplayName}. Laporan baru di sana akan memberi notifikasi.`
+                          : locale === 'en'
+                            ? `Stopped following ${region.regionDisplayName}.`
+                            : `Berhenti mengikuti ${region.regionDisplayName}.`,
+                      );
+                    })
+                    .catch(() => {
+                      if (getCurrentAuthUserId() !== ownerAtClick) return;
+                      pushToast(
+                        locale === 'en'
+                          ? 'Could not save your follow. Please try again.'
+                          : 'Gagal menyimpan ikuti wilayah. Coba lagi.',
+                        'accent',
+                      );
+                    });
                 }}
               >
                 {isPinned ? (

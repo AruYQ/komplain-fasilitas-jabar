@@ -2,6 +2,8 @@ import { cookies } from 'next/headers';
 import { getWebsiteUserById } from './auth-users-store';
 import { DUMMY_AUTH_COOKIE_NAME, findDummyPersonaById } from './dummy-personas-utils';
 import { isAdminBootstrapEmail } from './security/admin-bootstrap';
+import { sanitizeDisplayName, sanitizeUsernameInput } from './security/payload-validation';
+import { logSafeError } from './security/safe-errors';
 import { AUTH_SESSION_COOKIE_NAME, verifySessionToken } from './security/auth-crypto';
 import { getSupabaseWriteContext } from './supabase/bridge';
 import { isSupabaseConfigured } from './supabase/config';
@@ -20,10 +22,19 @@ export interface ActiveSession {
 }
 
 export function isDemoAuthDisabled(): boolean {
-  return (
+  if (
     process.env.DISABLE_DEMO_AUTH === 'true' ||
     process.env.NEXT_PUBLIC_DISABLE_DEMO_PERSONAS === 'true'
-  );
+  ) {
+    return true;
+  }
+  // Demo personas include a moderator and an admin, and anyone can set the
+  // cookie by hand. Production is opt-in only; local development keeps the
+  // switcher for testing.
+  if (process.env.NODE_ENV === 'production') {
+    return process.env.ENABLE_DEMO_AUTH !== 'true';
+  }
+  return false;
 }
 
 /**
@@ -51,19 +62,27 @@ export async function getServerSession(): Promise<ActiveSession | null> {
         if (role !== 'admin' && isAdminBootstrapEmail(user.email)) {
           const ctx = getSupabaseWriteContext();
           if (ctx) {
-            await ctx.client.rpc('kfj_admin_set_profile_role', {
+            const { error: roleError } = await ctx.client.rpc('kfj_admin_set_profile_role', {
               p_secret: ctx.secret,
               p_user_id: user.id,
               p_role: 'admin',
             });
+            if (roleError) logSafeError('auth-session:set-role', roleError, 500);
           }
           role = 'admin';
         }
 
         return {
           userId: user.id,
-          username: profile?.username ?? user.email ?? 'warga',
-          displayName: profile?.display_name ?? 'Warga Jabar',
+          // Never surface the raw email as the public username.
+          username:
+            sanitizeUsernameInput(profile?.username ?? '') ||
+            sanitizeUsernameInput((user.email ?? '').split('@')[0] ?? '').replace(
+              /[^a-z0-9._-]/g,
+              '',
+            ) ||
+            'warga',
+          displayName: sanitizeDisplayName(profile?.display_name ?? '') || 'Warga Jabar',
           role,
           mode: 'supabase',
           avatarUrl: (profile?.avatar_url as string | null | undefined) ?? null,
@@ -85,8 +104,8 @@ export async function getServerSession(): Promise<ActiveSession | null> {
     }
     return {
       userId: liveUser.id,
-      username: liveUser.username,
-      displayName: liveUser.displayName,
+      username: sanitizeUsernameInput(liveUser.username) || liveUser.username,
+      displayName: sanitizeDisplayName(liveUser.displayName) || 'Warga Jabar',
       role: liveUser.role,
       mode: verified.provider,
       avatarUrl: liveUser.avatarUrl ?? null,
@@ -106,7 +125,7 @@ export async function getServerSession(): Promise<ActiveSession | null> {
   return {
     userId: persona.id,
     username: persona.username,
-    displayName: persona.displayName,
+    displayName: sanitizeDisplayName(persona.displayName) || persona.displayName,
     role: persona.role,
     mode: 'dummy',
     avatarUrl: null,

@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { VoteValue } from '@/features/reports/types';
 import { useDummyUser } from '@/lib/dummy-auth';
 import { useI18n } from '@/lib/preferences-store';
@@ -12,19 +12,50 @@ interface VotePillProps {
   initialCount: number;
   initialVote: VoteValue;
   compact?: boolean;
+  /** Resolved/seed reports: voting locked with an explanation. */
+  locked?: boolean;
+  lockedReason?: string;
 }
 
-export function VotePill({ reportId, initialCount, initialVote, compact = false }: VotePillProps) {
+export function VotePill({
+  reportId,
+  initialCount,
+  initialVote,
+  compact = false,
+  locked = false,
+  lockedReason,
+}: VotePillProps) {
   const user = useDummyUser();
   const { t } = useI18n();
   const [vote, setVote] = useState<VoteValue>(initialVote);
   const [count, setCount] = useState(initialCount);
   const [popDir, setPopDir] = useState<'up' | 'down' | null>(null);
   const inFlightRef = useRef(false);
+  const ownerIdRef = useRef<string | null>(null);
+
+  // Viewer changed (logout/account switch): reset to the new viewer's
+  // server-provided vote instead of keeping the previous account's state.
+  const viewerKey = `${user?.id ?? 'guest'}::${reportId}::${initialVote}::${initialCount}`;
+  const [prevViewerKey, setPrevViewerKey] = useState(viewerKey);
+  if (prevViewerKey !== viewerKey) {
+    setPrevViewerKey(viewerKey);
+    setVote(initialVote);
+    setCount(initialCount);
+    setPopDir(null);
+  }
+
+  useEffect(() => {
+    ownerIdRef.current = user?.id ?? null;
+  }, [user?.id]);
 
   const handleVote = async (direction: 1 | -1, event: React.MouseEvent) => {
     event.preventDefault();
     event.stopPropagation();
+
+    if (locked) {
+      pushToast(lockedReason ?? t.feed.lockedResolved, 'accent');
+      return;
+    }
 
     if (!user) {
       pushToast(t.auth.loginRequiredVote, 'accent');
@@ -34,6 +65,7 @@ export function VotePill({ reportId, initialCount, initialVote, compact = false 
 
     if (inFlightRef.current) return;
     inFlightRef.current = true;
+    const ownerAtClick = user.id;
 
     const prevVote = vote;
     const prevCount = count;
@@ -67,6 +99,7 @@ export function VotePill({ reportId, initialCount, initialVote, compact = false 
         voteCount: number;
         autoVerified?: boolean;
       };
+      if (ownerIdRef.current !== ownerAtClick) return;
       setVote(data.viewerVote);
       setCount(data.voteCount);
       if (typeof window !== 'undefined') {
@@ -80,6 +113,7 @@ export function VotePill({ reportId, initialCount, initialVote, compact = false 
         );
       }
     } catch (error) {
+      if (ownerIdRef.current !== ownerAtClick) return;
       // Honest rollback on network or server failure
       setVote(prevVote);
       setCount(prevCount);
@@ -97,14 +131,18 @@ export function VotePill({ reportId, initialCount, initialVote, compact = false 
     <div
       className={`${styles.pill} ${pillStateClass} ${compact ? styles.pillCompact : ''}`}
       role="group"
-      aria-label={t.feed.collectiveSupport(count)}
-      title={t.feed.collectiveSupport(count)}
+      aria-label={
+        locked ? (lockedReason ?? t.feed.lockedResolved) : t.feed.collectiveSupport(count)
+      }
+      title={locked ? (lockedReason ?? t.feed.lockedResolved) : t.feed.collectiveSupport(count)}
+      aria-disabled={locked || undefined}
     >
       <button
         type="button"
         className={`${styles.voteBtn} ${styles.upBtn}`}
         onClick={(event) => handleVote(1, event)}
         aria-pressed={vote === 1}
+        aria-disabled={locked || undefined}
         aria-label={`${vote === 1 ? t.feed.upvotedLabel : t.feed.upvoteLabel} (${count})`}
         title={vote === 1 ? t.feed.upvotedLabel : t.feed.upvoteLabel}
       >
@@ -134,6 +172,7 @@ export function VotePill({ reportId, initialCount, initialVote, compact = false 
         className={`${styles.voteBtn} ${styles.downBtn}`}
         onClick={(event) => handleVote(-1, event)}
         aria-pressed={vote === -1}
+        aria-disabled={locked || undefined}
         aria-label={`${vote === -1 ? t.feed.downvotedLabel : t.feed.downvoteLabel} (${count})`}
         title={vote === -1 ? t.feed.downvotedLabel : t.feed.downvoteLabel}
       >

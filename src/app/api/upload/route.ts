@@ -9,7 +9,17 @@ import {
   PhotoValidationError,
   sanitizeReportPhoto,
 } from '@/lib/media/exif-sanitizer';
-import { assertSameOriginRequest, checkDistributedRateLimit } from '@/lib/security/request-guard';
+import {
+  BodyTooLargeError,
+  assertSameOriginRequest,
+  checkDistributedRateLimit,
+  readBodyWithCap,
+} from '@/lib/security/request-guard';
+import {
+  RepositoryError,
+  cleanupExpiredUploads,
+  registerUpload,
+} from '@/features/reports/repository';
 import { getLocalDataDir } from '@/lib/storage-dir';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { getSupabaseWriteContext } from '@/lib/supabase/bridge';
@@ -51,9 +61,28 @@ export async function POST(request: Request) {
   );
   if (rateError) return rateError;
 
+  // Actual streamed byte cap: Content-Length alone can lie or be absent.
+  let bufferedRequest: Request;
+  try {
+    const rawBody = await readBodyWithCap(request, MAX_MULTIPART_BYTES);
+    bufferedRequest = new Request(request.url, {
+      method: 'POST',
+      headers: request.headers,
+      body: rawBody as BodyInit,
+    });
+  } catch (error) {
+    if (error instanceof BodyTooLargeError) {
+      return NextResponse.json(
+        { error: 'Ukuran permintaan unggah foto melebihi batas aman 5 MB.' },
+        { status: 413 },
+      );
+    }
+    return NextResponse.json({ error: 'Permintaan unggah foto tidak valid.' }, { status: 400 });
+  }
+
   let formData: FormData;
   try {
-    formData = await request.formData();
+    formData = await bufferedRequest.formData();
   } catch {
     return NextResponse.json(
       { error: 'Permintaan unggah foto tidak valid (harus multipart/form-data).' },
@@ -61,7 +90,11 @@ export async function POST(request: Request) {
     );
   }
 
-  const rawKind = (formData.get('kind') as string | null) ?? 'awal';
+  const rawKindValue = formData.get('kind');
+  if (rawKindValue !== null && typeof rawKindValue !== 'string') {
+    return NextResponse.json({ error: 'Jenis foto tidak dikenali.' }, { status: 400 });
+  }
+  const rawKind = rawKindValue ?? 'awal';
   if (!VALID_KINDS.has(rawKind)) {
     return NextResponse.json({ error: 'Jenis foto tidak dikenali.' }, { status: 400 });
   }
@@ -78,6 +111,9 @@ export async function POST(request: Request) {
   if (!(file instanceof File)) {
     return NextResponse.json({ error: 'Berkas foto wajib disertakan.' }, { status: 400 });
   }
+
+  // Opportunistic orphan GC (expired unused uploads) on each upload.
+  await cleanupExpiredUploads().catch(() => 0);
 
   try {
     const arrayBuffer = await file.arrayBuffer();
@@ -103,18 +139,27 @@ export async function POST(request: Request) {
         ]);
 
         if (!detailUpload.error && !thumbUpload.error) {
-          const { data: detailPublic } = adminClient.storage
-            .from('report-photos')
-            .getPublicUrl(detailPath);
-          const { data: thumbPublic } = adminClient.storage
-            .from('report-photos')
-            .getPublicUrl(thumbPath);
-
+          // Bucket is private (migration 0011): hand out short-lived signed
+          // URLs for preview; the registry stores the stable media path.
+          const [detailSigned, thumbSigned] = await Promise.all([
+            adminClient.storage.from('report-photos').createSignedUrl(detailPath, 3600),
+            adminClient.storage.from('report-photos').createSignedUrl(thumbPath, 3600),
+          ]);
+          const storagePath = `/api/media/${detailPath}`;
+          const thumbMediaPath = `/api/media/${thumbPath}`;
+          await registerUpload({
+            ownerId: session.userId,
+            storagePath,
+            thumbPath: thumbMediaPath,
+            purpose: kind,
+          });
           return NextResponse.json({
             mode: 'supabase',
             kind,
-            storagePath: detailPublic.publicUrl,
-            thumbPath: thumbPublic.publicUrl,
+            storagePath,
+            thumbPath: thumbMediaPath,
+            signedUrl: detailSigned.data?.signedUrl ?? null,
+            signedThumbUrl: thumbSigned.data?.signedUrl ?? null,
             blurDataUrl: sanitized.blurDataUrl,
             exifStripped: true,
             dimensions: {
@@ -159,6 +204,12 @@ export async function POST(request: Request) {
         );
       }
 
+      await registerUpload({
+        ownerId: session.userId,
+        storagePath: `/api/media/${detailPath}`,
+        thumbPath: `/api/media/${thumbPath}`,
+        purpose: kind,
+      });
       return NextResponse.json({
         mode: 'supabase',
         kind,
@@ -181,6 +232,12 @@ export async function POST(request: Request) {
       fs.writeFile(path.join(uploadsRoot, `${photoId}_thumb.webp`), sanitized.thumbBuffer),
     ]);
 
+    await registerUpload({
+      ownerId: session.userId,
+      storagePath: `/api/media/${detailPath}`,
+      thumbPath: `/api/media/${thumbPath}`,
+      purpose: kind,
+    });
     return NextResponse.json({
       mode: 'dummy',
       kind,
@@ -195,6 +252,9 @@ export async function POST(request: Request) {
     });
   } catch (error) {
     if (error instanceof PhotoValidationError) {
+      return NextResponse.json({ error: error.message }, { status: error.statusCode });
+    }
+    if (error instanceof RepositoryError) {
       return NextResponse.json({ error: error.message }, { status: error.statusCode });
     }
     return NextResponse.json(

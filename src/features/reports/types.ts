@@ -31,6 +31,7 @@ export interface ReportCommentItem {
   authorRole: UserRole;
   body: string;
   isHidden: boolean;
+  autoHidden?: boolean;
   hiddenReason: string | null;
   hiddenBy: string | null;
   hiddenAt: string | null;
@@ -80,6 +81,9 @@ export interface ReportFeedItem {
   isSeed: boolean;
   createdAt: string;
   updatedAt: string;
+  /** Last content edit by the author; null when never edited. */
+  editedAt: string | null;
+  editCount: number;
   resolvedAt: string | null;
   voteCount: number;
   commentCount: number;
@@ -98,7 +102,10 @@ export interface UpdateReportContentInput {
   body: string;
 }
 
-export type ReportContent = Pick<ReportFeedItem, 'title' | 'body' | 'updatedAt'>;
+export type ReportContent = Pick<
+  ReportFeedItem,
+  'title' | 'body' | 'updatedAt' | 'editedAt' | 'editCount'
+>;
 
 export interface RegionRatingSummary {
   regionSlug: string;
@@ -183,6 +190,8 @@ export interface StatisticsPayload {
 export type SearchScope = 'all' | 'reports' | 'profiles' | 'regions';
 
 export interface SearchProfileItem {
+  /** Stable author identity; username is only a display/lookup label. */
+  authorId: string;
   username: string;
   displayName: string;
   role: UserRole;
@@ -192,10 +201,29 @@ export interface SearchProfileItem {
   reportCount: number;
 }
 
+export interface SearchTotals {
+  reports: number;
+  profiles: number;
+  regions: number;
+  categories: number;
+}
+
+export interface SearchOptions {
+  page?: number;
+  pageSize?: number;
+  /** Seed/example content is excluded unless explicitly requested. */
+  includeSeed?: boolean;
+}
+
 export interface SearchResultsPayload {
   query: string;
   scope: SearchScope;
   regionSlug: string | null;
+  /** True when a region filter was supplied but is not a real Jabar region. */
+  invalidRegion: boolean;
+  totals: SearchTotals;
+  page: number;
+  pageSize: number;
   profiles: SearchProfileItem[];
   regions: Array<{
     slug: string;
@@ -217,6 +245,8 @@ export interface SearchResultsPayload {
     status: ReportStatus;
     voteCount: number;
     thumbPath: string | null;
+    isSeed: boolean;
+    editedAt: string | null;
   }>;
 }
 
@@ -275,10 +305,13 @@ export type NotificationType =
 
 export interface NotificationItem {
   id: string;
+  /** Recipient user id (the inbox owner this payload was listed for). */
+  userId: string;
   type: NotificationType;
   actorId: string;
   actorName: string;
   actorUsername: string;
+  actorAvatarUrl?: string | null;
   reportId: string;
   reportTitle: string;
   commentId: string | null;

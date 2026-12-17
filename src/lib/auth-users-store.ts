@@ -14,17 +14,46 @@ import {
   verifyOtpHash,
   verifyPassword,
 } from '@/lib/security/auth-crypto';
-import { sanitizePlainText } from '@/lib/security/input-sanitizer';
+import { DUMMY_PERSONAS } from '@/lib/dummy-personas';
+import { sanitizeDisplayName, sanitizeUsernameInput } from '@/lib/security/payload-validation';
+import { logSafeError } from '@/lib/security/safe-errors';
 import { getLocalDataDir } from '@/lib/storage-dir';
 import { getSupabaseWriteContext } from '@/lib/supabase/bridge';
 import { hasSupabaseServerWriteAccess } from '@/lib/supabase/config';
 import type { UserRole } from '@/lib/supabase/types';
 import { toSupabaseUserUuid } from '@/lib/supabase/uuid';
 
+const RESERVED_USERNAMES = new Set<string>([
+  ...DUMMY_PERSONAS.map((persona) => persona.username),
+  // Seed/community authors whose reports already exist under these names.
+  'asep.sukabumi',
+  'dewi.karawang',
+  'fajar.cirebon',
+  'galih.cimahi',
+  'hendra.tasik',
+  'intan.bogor',
+  'nisa.cianjur',
+  'yusuf.pangandaran',
+  'admin',
+  'administrator',
+  'moderator',
+  'mod',
+  'official',
+  'komplain.jabar',
+  'komplainjabar',
+  'system',
+  'support',
+]);
+
+export function isReservedUsername(username: string): boolean {
+  return RESERVED_USERNAMES.has(username.trim().toLowerCase());
+}
+
 export class AuthStoreError extends Error {
   constructor(
     message: string,
     public readonly statusCode: number = 400,
+    public readonly code?: string,
   ) {
     super(message);
     this.name = 'AuthStoreError';
@@ -82,6 +111,8 @@ const OTP_RESEND_COOLDOWN_MS = 45 * 1000; // 45 seconds
 const MAX_OTP_ATTEMPTS = 5;
 const MAX_FAILED_LOGINS = 5;
 const LOCKOUT_DURATION_MS = 10 * 60 * 1000; // 10 minutes
+// Well-formed scrypt hash of a throwaway value, only for timing equalisation.
+const DUMMY_PASSWORD_HASH = `scrypt:${'0'.repeat(32)}:${'0'.repeat(128)}`;
 
 let usersWriteQueue: Promise<unknown> = Promise.resolve();
 
@@ -93,11 +124,11 @@ function getUsersStorePath(): string {
 }
 
 function buildInitials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length >= 2) {
-    return `${parts[0]?.charAt(0) ?? ''}${parts[1]?.charAt(0) ?? ''}`.toUpperCase();
-  }
-  return (parts[0] ?? 'WJ').slice(0, 2).toUpperCase();
+  const parts = sanitizeDisplayName(name).split(/\s+/).filter(Boolean);
+  const first = [...(parts[0] ?? 'W')][0] ?? 'W';
+  const second =
+    parts.length >= 2 ? ([...(parts[1] ?? '')][0] ?? '') : ([...(parts[0] ?? '')][1] ?? 'J');
+  return `${first}${second}`.toUpperCase();
 }
 
 export function toPublicAuthUser(user: StoredWebsiteUser): PublicAuthUser {
@@ -105,8 +136,8 @@ export function toPublicAuthUser(user: StoredWebsiteUser): PublicAuthUser {
     id: user.id,
     email: user.email,
     username: user.username,
-    displayName: user.displayName,
-    initials: user.initials,
+    displayName: sanitizeDisplayName(user.displayName) || 'Warga Jabar',
+    initials: sanitizeDisplayName(user.initials, 4) || 'WJ',
     avatarUrl: user.avatarUrl ?? null,
     bannerUrl: user.bannerUrl ?? null,
     role: user.role,
@@ -127,7 +158,7 @@ function mapRowToStoredUser(row: Record<string, unknown>): StoredWebsiteUser {
     id: String(row.id),
     email: String(row.email),
     username: String(row.username),
-    displayName: String(row.display_name),
+    displayName: sanitizeDisplayName(String(row.display_name)) || 'Warga Jabar',
     initials: String(row.initials ?? 'WJ'),
     avatarUrl: (row.avatar_url as string | null | undefined) ?? null,
     bannerUrl: (row.banner_url as string | null | undefined) ?? null,
@@ -178,6 +209,15 @@ function toDbAccountPayload(user: StoredWebsiteUser) {
   };
 }
 
+export function extractWebsiteAccountRows(data: unknown): Array<Record<string, unknown>> {
+  if (Array.isArray(data)) return data as Array<Record<string, unknown>>;
+  if (data && typeof data === 'object') {
+    const items = (data as { items?: unknown }).items;
+    if (Array.isArray(items)) return items as Array<Record<string, unknown>>;
+  }
+  return [];
+}
+
 async function readUsersDb(): Promise<UsersDbSchema> {
   if (shouldUseSupabaseUsersBackend()) {
     const ctx = getSupabaseWriteContext();
@@ -186,9 +226,10 @@ async function readUsersDb(): Promise<UsersDbSchema> {
         p_secret: ctx.secret,
       });
       if (error) {
-        throw new AuthStoreError(`Gagal membaca akun pengguna: ${error.message}`, 500);
+        logSafeError('auth-users-store:list', error, 500);
+        throw new AuthStoreError('Gagal membaca akun pengguna.', 500);
       }
-      const rows = Array.isArray(data) ? (data as Array<Record<string, unknown>>) : [];
+      const rows = extractWebsiteAccountRows(data);
       return {
         version: USERS_STORE_VERSION,
         users: rows.map(mapRowToStoredUser),
@@ -237,7 +278,8 @@ async function syncSupabaseAccountDiff(
         p_payload: toDbAccountPayload(user),
       });
       if (error) {
-        throw new AuthStoreError(`Gagal menyimpan akun ke database: ${error.message}`, 500);
+        logSafeError('auth-users-store:upsert', error, 500);
+        throw new AuthStoreError('Gagal menyimpan akun ke database.', 500);
       }
     }
   }
@@ -301,7 +343,8 @@ export async function getWebsiteUserByUsername(username: string): Promise<Public
   const normalized = username.trim().toLowerCase();
   const db = await readUsersDb();
   const found = db.users.find((u) => u.username === normalized);
-  return found ? toPublicAuthUser(found) : null;
+  // Only used for public profiles: unverified accounts stay invisible.
+  return found && found.emailVerified ? toPublicAuthUser(found) : null;
 }
 
 export interface AdminUserSummary {
@@ -328,7 +371,7 @@ export async function listWebsiteUsersForAdmin(): Promise<AdminUserSummary[]> {
   const list: AdminUserSummary[] = db.users.map((u) => ({
     id: u.id,
     username: u.username,
-    displayName: u.displayName,
+    displayName: sanitizeDisplayName(u.displayName) || 'Warga Jabar',
     initials: u.initials,
     maskedEmail: maskEmail(u.email),
     role: u.role,
@@ -353,7 +396,8 @@ export async function listWebsiteUsersForAdmin(): Promise<AdminUserSummary[]> {
         list.push({
           id: pid,
           username: String(p.username ?? 'warga'),
-          displayName: String(p.display_name ?? 'Warga Jabar'),
+          displayName:
+            sanitizeDisplayName(String(p.display_name ?? 'Warga Jabar')) || 'Warga Jabar',
           initials: String(p.initials ?? 'WJ'),
           maskedEmail: 'Google OAuth (Supabase)',
           role: (p.role as UserRole) ?? 'user',
@@ -398,7 +442,7 @@ export async function updateWebsiteUserRole(input: {
     return {
       id: target.id,
       username: target.username,
-      displayName: target.displayName,
+      displayName: sanitizeDisplayName(target.displayName) || 'Warga Jabar',
       initials: target.initials,
       maskedEmail: maskEmail(target.email),
       role: target.role,
@@ -426,7 +470,8 @@ export async function updateWebsiteUserRole(input: {
         return {
           id: String(p.id),
           username: String(p.username ?? 'warga'),
-          displayName: String(p.display_name ?? 'Warga Jabar'),
+          displayName:
+            sanitizeDisplayName(String(p.display_name ?? 'Warga Jabar')) || 'Warga Jabar',
           initials: String(p.initials ?? 'WJ'),
           maskedEmail: 'Google OAuth (Supabase)',
           role: (p.role as UserRole) ?? input.nextRole,
@@ -442,7 +487,18 @@ export async function updateWebsiteUserRole(input: {
   throw new AuthStoreError('Pengguna tidak ditemukan.', 404);
 }
 
+/** Public profile lookup by stable author id; unverified accounts stay hidden. */
+export async function getPublicWebsiteUserByAuthorId(
+  authorId: string,
+): Promise<PublicAuthUser | null> {
+  const db = await readUsersDb();
+  const mappedId = toSupabaseUserUuid(authorId);
+  const found = db.users.find((u) => u.id === authorId || u.id === mappedId);
+  return found && found.emailVerified ? toPublicAuthUser(found) : null;
+}
+
 export interface SearchableWebsiteUser {
+  id: string;
   username: string;
   displayName: string;
   initials: string;
@@ -454,14 +510,18 @@ export interface SearchableWebsiteUser {
 /** Public profile fields for search only — never includes email or credentials. */
 export async function listWebsiteUsersForSearch(): Promise<SearchableWebsiteUser[]> {
   const db = await readUsersDb();
-  return db.users.map((user) => ({
-    username: user.username,
-    displayName: user.displayName,
-    initials: user.initials,
-    avatarUrl: user.avatarUrl ?? null,
-    role: user.role,
-    regionHint: user.regionHint,
-  }));
+  // Accounts that never verified their email are not public profiles yet.
+  return db.users
+    .filter((user) => user.emailVerified)
+    .map((user) => ({
+      id: user.id,
+      username: user.username,
+      displayName: sanitizeDisplayName(user.displayName) || 'Warga Jabar',
+      initials: sanitizeDisplayName(user.initials, 4) || 'WJ',
+      avatarUrl: user.avatarUrl ?? null,
+      role: user.role,
+      regionHint: user.regionHint,
+    }));
 }
 
 export async function getWebsiteUsersAvatarMap(): Promise<Map<string, string | null>> {
@@ -473,6 +533,28 @@ export async function getWebsiteUsersAvatarMap(): Promise<Map<string, string | n
     map.set(user.username.toLowerCase(), user.avatarUrl ?? null);
   }
   return map;
+}
+
+export interface WebsiteUserProfileMedia {
+  userId: string;
+  avatarUrl: string | null;
+  bannerUrl: string | null;
+}
+
+/**
+ * Avatar/banner URLs currently referenced by verified website accounts.
+ * Upload GC uses this to claim legacy profile media (saved before the
+ * registry claim existed) instead of deleting a live avatar/banner.
+ */
+export async function listWebsiteUserProfileMedia(): Promise<WebsiteUserProfileMedia[]> {
+  const db = await readUsersDb();
+  return db.users
+    .filter((user) => user.emailVerified)
+    .map((user) => ({
+      userId: user.id,
+      avatarUrl: user.avatarUrl ?? null,
+      bannerUrl: user.bannerUrl ?? null,
+    }));
 }
 
 export async function updateWebsiteUserProfile(input: {
@@ -494,8 +576,8 @@ export async function updateWebsiteUserProfile(input: {
     );
   }
 
-  const displayName = sanitizePlainText(input.displayName, 60);
-  if (displayName.length < 3 || displayName.length > 60) {
+  const displayName = sanitizeDisplayName(input.displayName, 60);
+  if ([...displayName].length < 3) {
     throw new AuthStoreError('Nama tampilan harus antara 3 hingga 60 karakter.', 400);
   }
   const initials = buildInitials(displayName);
@@ -549,7 +631,8 @@ export async function updateWebsiteUserProfile(input: {
         p_clear_banner: Boolean(input.clearBanner),
       });
       if (error) {
-        throw new AuthStoreError(`Gagal memperbarui profil: ${error.message}`, 500);
+        logSafeError('auth-users-store:update-profile', error, 500);
+        throw new AuthStoreError('Gagal memperbarui profil.', 500);
       }
       if (updatedLocal) {
         return updatedLocal;
@@ -597,17 +680,21 @@ export async function registerWebsiteUser(input: {
     );
   }
 
-  const displayName = sanitizePlainText(input.displayName, 60);
-  if (displayName.length < 3) {
+  const displayName = sanitizeDisplayName(input.displayName, 60);
+  if ([...displayName].length < 3) {
     throw new AuthStoreError('Nama tampilan minimal 3 karakter.', 400);
   }
 
-  const username = sanitizePlainText(input.username, 24).toLowerCase();
+  const username = sanitizeUsernameInput(input.username).slice(0, 24);
   if (!isValidUsername(username)) {
     throw new AuthStoreError(
       'Username harus 3–24 karakter (huruf kecil, angka, titik, garis bawah, atau strip).',
       400,
     );
+  }
+
+  if (isReservedUsername(username)) {
+    throw new AuthStoreError('Username tersebut tidak dapat digunakan. Pilih username lain.', 409);
   }
 
   const email = normalizeEmail(input.email);
@@ -621,6 +708,9 @@ export async function registerWebsiteUser(input: {
   }
 
   const region = input.regionSlug ? getRegionBySlug(input.regionSlug) : null;
+  if (input.regionSlug && !region) {
+    throw new AuthStoreError('Wilayah kabupaten/kota tidak valid.', 400);
+  }
   const regionSlug = region?.slug ?? 'kota-bandung';
   const regionHint = region?.displayName ?? 'Jawa Barat';
 
@@ -635,9 +725,11 @@ export async function registerWebsiteUser(input: {
     }
 
     if (existingByEmail && existingByEmail.emailVerified) {
+      // Route layer maps this code to a generic response (anti-enumeration).
       throw new AuthStoreError(
-        'Email sudah terdaftar dan terverifikasi. Silakan masuk di halaman Login.',
+        'Pendaftaran belum dapat diproses.',
         409,
+        'email_already_registered',
       );
     }
 
@@ -703,14 +795,15 @@ export async function verifyWebsiteOtp(input: {
   return mutateUsersDb((db) => {
     const user = db.users.find((u) => u.email === email);
     if (!user || !user.otpHash || !user.otpSalt || !user.otpExpiresAt) {
-      throw new AuthStoreError('Permintaan OTP tidak ditemukan atau sudah kedaluwarsa.', 400);
+      // Same response as a wrong code: no oracle for registered emails.
+      throw new AuthStoreError('Kode OTP salah atau sudah kedaluwarsa.', 401);
     }
 
     if (Date.parse(user.otpExpiresAt) < Date.now()) {
       user.otpHash = null;
       user.otpSalt = null;
       user.otpExpiresAt = null;
-      throw new AuthStoreError('Kode OTP sudah kedaluwarsa. Minta kode OTP baru.', 410);
+      throw new AuthStoreError('Kode OTP salah atau sudah kedaluwarsa.', 401);
     }
 
     if (user.otpAttempts >= MAX_OTP_ATTEMPTS) {
@@ -726,13 +819,17 @@ export async function verifyWebsiteOtp(input: {
     const ok = verifyOtpHash(email, code, user.otpSalt, user.otpHash);
     if (!ok) {
       user.otpAttempts += 1;
-      const remaining = Math.max(0, MAX_OTP_ATTEMPTS - user.otpAttempts);
-      throw new AuthStoreError(
-        remaining > 0
-          ? `Kode OTP salah. Sisa percobaan: ${remaining} kali.`
-          : 'Kode OTP dibatalkan karena terlalu banyak percobaan salah.',
-        401,
-      );
+      if (user.otpAttempts >= MAX_OTP_ATTEMPTS) {
+        // Burn the code immediately; a fresh one must be requested.
+        user.otpHash = null;
+        user.otpSalt = null;
+        user.otpExpiresAt = null;
+        throw new AuthStoreError(
+          'Terlalu banyak percobaan OTP salah. Silakan kirim ulang kode OTP baru.',
+          429,
+        );
+      }
+      throw new AuthStoreError('Kode OTP salah atau sudah kedaluwarsa.', 401);
     }
 
     user.emailVerified = true;
@@ -764,7 +861,8 @@ export async function resendWebsiteOtp(input: {
   return mutateUsersDb((db) => {
     const user = db.users.find((u) => u.email === email);
     if (!user) {
-      throw new AuthStoreError('Akun dengan email tersebut belum terdaftar.', 404);
+      // Route layer maps this code to a generic response (anti-enumeration).
+      throw new AuthStoreError('Permintaan belum dapat diproses.', 404, 'account_not_found');
     }
 
     if (user.otpLastSentAt) {
@@ -804,6 +902,9 @@ export async function loginWithWebsiteCredentials(input: {
   return mutateUsersDb(async (db) => {
     const user = db.users.find((u) => u.email === email);
     if (!user || !user.passwordHash) {
+      // Spend comparable scrypt time so response timing does not reveal
+      // whether the email is registered.
+      await verifyPassword(input.password, DUMMY_PASSWORD_HASH);
       throw new AuthStoreError('Email atau kata sandi salah.', 401);
     }
 
@@ -869,8 +970,11 @@ export async function loginWithGoogleSandbox(input: {
   if (!isValidEmail(email)) {
     throw new AuthStoreError('Alamat email Google tidak valid.', 400);
   }
-  const displayName = sanitizePlainText(input.displayName, 60) || 'Warga Google Jabar';
+  const displayName = sanitizeDisplayName(input.displayName, 60) || 'Warga Google Jabar';
   const region = input.regionSlug ? getRegionBySlug(input.regionSlug) : null;
+  if (input.regionSlug && !region) {
+    throw new AuthStoreError('Wilayah kabupaten/kota tidak valid.', 400);
+  }
   const regionSlug = region?.slug ?? 'kota-bandung';
   const regionHint = region?.displayName ?? 'Kota Bandung';
 
@@ -890,15 +994,15 @@ export async function loginWithGoogleSandbox(input: {
     }
 
     const baseUsername =
-      email
-        .split('@')[0]
-        ?.replace(/[^a-z0-9._-]/g, '')
+      sanitizeUsernameInput(email.split('@')[0] ?? '')
+        .replace(/[^a-z0-9._-]/g, '')
         .slice(0, 18) || 'warga';
-    const uniqueUsername = db.users.some((u) => u.username === baseUsername)
-      ? `${baseUsername.slice(0, 14)}.${randomInt(100, 999)}`
-      : baseUsername.length >= 3
-        ? baseUsername
-        : `warga.${randomInt(100, 999)}`;
+    const uniqueUsername =
+      db.users.some((u) => u.username === baseUsername) || isReservedUsername(baseUsername)
+        ? `${baseUsername.slice(0, 14)}.${randomInt(100, 999)}`
+        : baseUsername.length >= 3
+          ? baseUsername
+          : `warga.${randomInt(100, 999)}`;
 
     const created: StoredWebsiteUser = {
       id: shouldUseSupabaseUsersBackend() ? randomUUID() : `google-${randomUUID()}`,

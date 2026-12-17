@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { findDuplicateCandidates } from '@/features/reports/repository';
+import { RepositoryError, findDuplicateCandidates } from '@/features/reports/repository';
 import { checkDistributedRateLimit } from '@/lib/security/request-guard';
 
 export const runtime = 'nodejs';
@@ -17,6 +17,13 @@ export async function GET(request: Request) {
     return NextResponse.json({ items: [] });
   }
 
-  const items = await findDuplicateCandidates({ regionSlug, categorySlug, title });
-  return NextResponse.json({ items });
+  try {
+    const items = await findDuplicateCandidates({ regionSlug, categorySlug, title });
+    return NextResponse.json({ items });
+  } catch (error) {
+    if (error instanceof RepositoryError) {
+      return NextResponse.json({ error: error.message }, { status: error.statusCode });
+    }
+    return NextResponse.json({ error: 'Gagal memeriksa laporan serupa.' }, { status: 500 });
+  }
 }

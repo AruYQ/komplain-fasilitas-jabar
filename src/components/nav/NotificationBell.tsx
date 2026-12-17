@@ -3,30 +3,17 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { NotificationItem, NotificationsPayload } from '@/features/reports/types';
-import { useDummyUser } from '@/lib/dummy-auth';
+import { shouldApplyOwnedResponse, useDummyUser, useSessionCheckPending } from '@/lib/dummy-auth';
 import { formatRelativeTime } from '@/lib/format';
-import {
-  hasExplicitPinnedRegions,
-  syncFollowedRegionsToServer,
-  useI18n,
-  usePreferences,
-} from '@/lib/preferences-store';
+import { initialsForName, useI18n } from '@/lib/preferences-store';
 import styles from './NotificationBell.module.css';
 
 const REFRESH_EVENT = 'kfj-notifications-refresh';
 
-function getActorInitials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length >= 2) {
-    return `${parts[0]?.charAt(0) ?? ''}${parts[1]?.charAt(0) ?? ''}`.toUpperCase();
-  }
-  return (parts[0] ?? 'WJ').slice(0, 2).toUpperCase();
-}
-
 export function NotificationBell({ fullPage = false }: { fullPage?: boolean }) {
   const user = useDummyUser();
-  const prefs = usePreferences();
-  const { locale } = useI18n();
+  const sessionCheckPending = useSessionCheckPending();
+  const { locale, t } = useI18n();
   const isEn = locale === 'en';
 
   const [open, setOpen] = useState(false);
@@ -34,12 +21,33 @@ export function NotificationBell({ fullPage = false }: { fullPage?: boolean }) {
   const [markingAll, setMarkingAll] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
   const markingAllRef = useRef(false);
+  const fetchSeqRef = useRef(0);
+  const ownerIdRef = useRef<string | null>(null);
+  const [brokenAvatarIds, setBrokenAvatarIds] = useState<Set<string>>(new Set());
   const [fetched, setFetched] = useState<{
     ownerId: string;
     unreadCount: number;
     items: NotificationItem[];
   } | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+
+  // Logout / account switch: dropdown, badge and fetched items from the
+  // previous account are cleared immediately, and any in-flight fetch for
+  // that account is invalidated by the sequence bump.
+  const [prevOwnerId, setPrevOwnerId] = useState<string | null | undefined>(undefined);
+  if (prevOwnerId !== (user?.id ?? null)) {
+    setPrevOwnerId(user?.id ?? null);
+    setFetched(null);
+    setOpen(false);
+    setLoadFailed(false);
+    setLoading(false);
+    setBrokenAvatarIds(new Set());
+  }
+
+  useEffect(() => {
+    ownerIdRef.current = user?.id ?? null;
+    fetchSeqRef.current += 1;
+  }, [user?.id]);
 
   const data: NotificationsPayload =
     user && fetched?.ownerId === user.id
@@ -50,6 +58,15 @@ export function NotificationBell({ fullPage = false }: { fullPage?: boolean }) {
     async (quiet = true) => {
       if (!user) return;
       const targetUserId = user.id;
+      const seq = fetchSeqRef.current + 1;
+      fetchSeqRef.current = seq;
+      const stillOwned = () =>
+        shouldApplyOwnedResponse({
+          startedOwnerId: targetUserId,
+          currentOwnerId: ownerIdRef.current,
+          startedSeq: seq,
+          currentSeq: fetchSeqRef.current,
+        });
       if (!quiet) setLoading(true);
       try {
         const res = await fetch(`/api/notifications?limit=${fullPage ? 50 : 25}`, {
@@ -58,7 +75,10 @@ export function NotificationBell({ fullPage = false }: { fullPage?: boolean }) {
           cache: 'no-store',
         });
         if (!res.ok) throw new Error('Failed to load notifications');
-        const payload = (await res.json()) as NotificationsPayload;
+        const payload = (await res.json()) as NotificationsPayload & { userId?: unknown };
+        // Stale response for the previous account never revives its badge.
+        if (!stillOwned()) return;
+        if (typeof payload.userId === 'string' && payload.userId !== targetUserId) return;
         setLoadFailed(false);
         setFetched({
           ownerId: targetUserId,
@@ -66,9 +86,9 @@ export function NotificationBell({ fullPage = false }: { fullPage?: boolean }) {
           items: Array.isArray(payload.items) ? payload.items : [],
         });
       } catch {
-        if (fullPage || !quiet) setLoadFailed(true);
+        if (stillOwned() && (fullPage || !quiet)) setLoadFailed(true);
       } finally {
-        if (!quiet) setLoading(false);
+        if (!quiet && stillOwned()) setLoading(false);
       }
     },
     [fullPage, user],
@@ -108,13 +128,6 @@ export function NotificationBell({ fullPage = false }: { fullPage?: boolean }) {
     };
   }, [user, fetchNotifications]);
 
-  // Keep the server copy of followed regions in sync for region notifications.
-  const pinnedKey = prefs.pinnedRegions.join(',');
-  useEffect(() => {
-    if (!user || !hasExplicitPinnedRegions()) return;
-    syncFollowedRegionsToServer(pinnedKey ? pinnedKey.split(',') : []);
-  }, [user, pinnedKey]);
-
   useEffect(() => {
     if (!open) return;
 
@@ -139,6 +152,34 @@ export function NotificationBell({ fullPage = false }: { fullPage?: boolean }) {
 
   if (!user && !fullPage) return null;
 
+  if (!user && fullPage) {
+    return (
+      <div className={styles.page}>
+        <div className={styles.pagePanel}>
+          <div className={styles.header}>
+            <div className={styles.titleCluster}>
+              <h1 className={styles.pageTitle}>{isEn ? 'Notifications' : 'Notifikasi'}</h1>
+            </div>
+          </div>
+          <div className={styles.body}>
+            <div className={styles.emptyState} role={sessionCheckPending ? 'status' : 'alert'}>
+              {sessionCheckPending ? (
+                <span>{isEn ? 'Loading notifications...' : 'Memuat notifikasi...'}</span>
+              ) : (
+                <>
+                  <strong>{t.auth.loginRequiredNotifications}</strong>
+                  <Link href="/masuk" className={styles.markAllBtn}>
+                    {t.auth.signIn}
+                  </Link>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   const handleToggle = () => {
     const next = !open;
     setOpen(next);
@@ -151,8 +192,9 @@ export function NotificationBell({ fullPage = false }: { fullPage?: boolean }) {
     setOpen(false);
     if (item.isRead) return;
 
+    const ownerAtClick = user?.id ?? null;
     setFetched((prev) =>
-      prev
+      prev && prev.ownerId === ownerAtClick
         ? {
             ownerId: prev.ownerId,
             unreadCount: Math.max(0, prev.unreadCount - 1),
@@ -167,7 +209,9 @@ export function NotificationBell({ fullPage = false }: { fullPage?: boolean }) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id: item.id }),
       });
-      if (res.ok) window.dispatchEvent(new Event(REFRESH_EVENT));
+      if (res.ok && ownerIdRef.current === ownerAtClick) {
+        window.dispatchEvent(new Event(REFRESH_EVENT));
+      }
     } catch {
       // Non-blocking read receipt
     }
@@ -192,12 +236,12 @@ export function NotificationBell({ fullPage = false }: { fullPage?: boolean }) {
         body: JSON.stringify({}),
       });
       if (!res.ok) {
-        setFetched(prevSnapshot);
-      } else if (fullPage) {
+        if (ownerIdRef.current === prevSnapshot.ownerId) setFetched(prevSnapshot);
+      } else if (fullPage && ownerIdRef.current === prevSnapshot.ownerId) {
         window.dispatchEvent(new Event(REFRESH_EVENT));
       }
     } catch {
-      setFetched(prevSnapshot);
+      if (ownerIdRef.current === prevSnapshot.ownerId) setFetched(prevSnapshot);
     } finally {
       markingAllRef.current = false;
       setMarkingAll(false);
@@ -359,17 +403,45 @@ export function NotificationBell({ fullPage = false }: { fullPage?: boolean }) {
                             item.type === 'report_upvote' ? styles.actorAvatarVote : ''
                           } mono`}
                           aria-hidden="true"
+                          data-actor-id={item.actorId}
                         >
-                          {item.type === 'report_upvote' ? '▲' : getActorInitials(item.actorName)}
+                          {item.type === 'report_upvote' ? (
+                            '▲'
+                          ) : (item as { actorAvatarUrl?: string | null }).actorAvatarUrl &&
+                            !brokenAvatarIds.has(item.id) ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              src={
+                                (item as { actorAvatarUrl?: string | null }).actorAvatarUrl ?? ''
+                              }
+                              alt=""
+                              style={{
+                                width: '100%',
+                                height: '100%',
+                                objectFit: 'cover',
+                                borderRadius: 'inherit',
+                              }}
+                              onError={() =>
+                                setBrokenAvatarIds((prev) => new Set(prev).add(item.id))
+                              }
+                            />
+                          ) : (
+                            initialsForName(item.actorName)
+                          )}
                         </span>
 
                         <div className={styles.itemContent}>
-                          <p className={styles.itemHeadline}>
+                          <p className={styles.itemHeadline} style={{ overflowWrap: 'anywhere' }}>
                             <strong>{item.actorName}</strong> {describeNotification(item)}
                           </p>
-                          <p className={styles.itemReportTitle}>{item.reportTitle}</p>
+                          <p
+                            className={styles.itemReportTitle}
+                            style={{ overflowWrap: 'anywhere' }}
+                          >
+                            {item.reportTitle}
+                          </p>
                           {item.messagePreview ? (
-                            <p className={styles.itemPreview}>
+                            <p className={styles.itemPreview} style={{ overflowWrap: 'anywhere' }}>
                               &ldquo;{item.messagePreview}&rdquo;
                             </p>
                           ) : null}

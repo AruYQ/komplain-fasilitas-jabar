@@ -29,22 +29,29 @@ function sanitizeClientToken(raw: string | null): string | null {
 }
 
 /**
- * Extracts caller IP using Vercel/edge trusted forwarding headers first,
- * falling back cleanly for local development and tests.
+ * Extracts caller IP. Raw forwarding headers are attacker-controlled, so
+ * they are only trusted when the platform edge is provably in front of us
+ * (Vercel sets VERCEL=1 and stamps x-vercel-id; Cloudflare stamps cf-ray
+ * and we opt in via KFJ_TRUST_CLOUDFLARE=1). Everywhere else all callers
+ * share the safe 'local-client' bucket instead of a spoofable identity:
+ * rotating X-Forwarded-For can never mint a fresh rate-limit bucket.
  */
 export function getClientIp(request: Request): string {
-  const vercelIp = sanitizeClientToken(request.headers.get('x-vercel-forwarded-for'));
-  if (vercelIp) return vercelIp;
-
-  const cfIp = sanitizeClientToken(request.headers.get('cf-connecting-ip'));
-  if (cfIp) return cfIp;
-
-  const realIp = sanitizeClientToken(request.headers.get('x-real-ip'));
-  if (realIp) return realIp;
-
-  const xff = sanitizeClientToken(request.headers.get('x-forwarded-for'));
-  if (xff) return xff;
-
+  const onVercel = process.env.VERCEL === '1' || Boolean(request.headers.get('x-vercel-id'));
+  if (onVercel) {
+    const vercelIp = sanitizeClientToken(request.headers.get('x-vercel-forwarded-for'));
+    if (vercelIp) return vercelIp;
+    // Vercel also rewrites x-forwarded-for/x-real-ip at its edge.
+    const realIp = sanitizeClientToken(request.headers.get('x-real-ip'));
+    if (realIp) return realIp;
+    const xff = sanitizeClientToken(request.headers.get('x-forwarded-for'));
+    if (xff) return xff;
+    return 'vercel-unknown-client';
+  }
+  if (process.env.KFJ_TRUST_CLOUDFLARE === '1' && request.headers.get('cf-ray')) {
+    const cfIp = sanitizeClientToken(request.headers.get('cf-connecting-ip'));
+    if (cfIp) return cfIp;
+  }
   return 'local-client';
 }
 
@@ -68,8 +75,28 @@ function buildRateLimitedResponse(
   );
 }
 
+function consumeMemoryBucket(
+  key: string,
+  limit: number,
+  windowMs: number,
+  now: number,
+): number | null {
+  const bucket = rateBuckets.get(key) ?? { timestamps: [] };
+  bucket.timestamps = bucket.timestamps.filter((ts) => now - ts < windowMs);
+  if (bucket.timestamps.length >= limit) {
+    rateBuckets.set(key, bucket);
+    const oldest = bucket.timestamps[0] ?? now;
+    return Math.max(1, Math.ceil((windowMs - (now - oldest)) / 1000));
+  }
+  bucket.timestamps.push(now);
+  rateBuckets.set(key, bucket);
+  return null;
+}
+
 /**
- * Fast L1 sliding-window in-memory rate limit to block burst/DDoS floods before touching DB/auth.
+ * Fast L1 sliding-window in-memory rate limit. When a subject (account) is
+ * known it gets its own bucket keyed ONLY by subject, so rotating IPs does
+ * not reset an account's budget; the IP bucket still applies separately.
  */
 export function checkIpRateLimit(
   request: Request,
@@ -80,27 +107,42 @@ export function checkIpRateLimit(
 ): NextResponse | null {
   const now = Date.now();
   cleanupBucketsIfNeeded(now, windowMs);
-
   const ip = getClientIp(request);
-  const key = subjectKey ? `${bucketName}::${ip}::${subjectKey}` : `${bucketName}::${ip}`;
-  const bucket = rateBuckets.get(key) ?? { timestamps: [] };
-  bucket.timestamps = bucket.timestamps.filter((ts) => now - ts < windowMs);
-
-  if (bucket.timestamps.length >= limit) {
-    const oldest = bucket.timestamps[0] ?? now;
-    const retryAfterSec = Math.max(1, Math.ceil((windowMs - (now - oldest)) / 1000));
-    return buildRateLimitedResponse(limit, retryAfterSec, 'memory');
+  const ipRetry = consumeMemoryBucket(`${bucketName}::ip:${ip}`, limit, windowMs, now);
+  if (ipRetry !== null) return buildRateLimitedResponse(limit, ipRetry, 'memory');
+  if (subjectKey) {
+    const subjectRetry = consumeMemoryBucket(
+      `${bucketName}::uid:${subjectKey}`,
+      limit,
+      windowMs,
+      now,
+    );
+    if (subjectRetry !== null) return buildRateLimitedResponse(limit, subjectRetry, 'memory');
   }
-
-  bucket.timestamps.push(now);
-  rateBuckets.set(key, bucket);
   return null;
 }
 
+export interface DistributedRateLimitOptions {
+  /**
+   * Sensitive buckets (admin/moderation, auth-adjacent writes) fail closed
+   * with 503 when the distributed store is unreachable instead of silently
+   * degrading to per-instance memory limits.
+   */
+  sensitive?: boolean;
+}
+
+function rateLimitUnavailableResponse(): NextResponse {
+  return NextResponse.json(
+    { error: 'Layanan pembatas permintaan sedang tidak tersedia. Coba lagi sebentar lagi.' },
+    { status: 503, headers: { 'Cache-Control': 'no-store', 'Retry-After': '30' } },
+  );
+}
+
 /**
- * Two-layer DDoS & spam shield:
- * 1. Instant L1 in-memory burst shield (zero DB cost when under attack).
- * 2. Distributed atomic Postgres counter (`kfj_consume_rate_limit`) shared across all Vercel lambdas.
+ * Two-layer shield: L1 in-memory + distributed atomic Postgres counter
+ * (`kfj_consume_rate_limit`) shared across lambdas, for both the IP bucket
+ * and the subject bucket. Non-sensitive buckets degrade to L1 on store
+ * errors (logged, structured, no secrets); sensitive buckets fail closed.
  */
 export async function checkDistributedRateLimit(
   request: Request,
@@ -108,63 +150,62 @@ export async function checkDistributedRateLimit(
   limit: number,
   windowMs: number,
   subjectKey?: string,
+  options: DistributedRateLimitOptions = {},
 ): Promise<NextResponse | null> {
   const l1Blocked = checkIpRateLimit(request, bucketName, limit, windowMs, subjectKey);
   if (l1Blocked) return l1Blocked;
 
-  // Keep isolated file-backed unit tests offline and deterministic
+  // Isolated file-backed unit tests stay offline and deterministic; the L1
+  // subject+IP buckets above still enforce the limit there.
   if (process.env.KFJ_LOCAL_STORE_PATH?.trim()) {
     return null;
   }
 
   const writeCtx = getSupabaseWriteContext();
   if (!writeCtx) {
+    if (options.sensitive) {
+      console.error(JSON.stringify({ event: 'rate_limit_store_unavailable', bucket: bucketName }));
+      return rateLimitUnavailableResponse();
+    }
     return null;
   }
 
   const ip = getClientIp(request);
-  const ipKey = `${bucketName}::ip:${ip}`;
   const windowSeconds = Math.max(1, Math.ceil(windowMs / 1000));
+  const keys = [`${bucketName}::ip:${ip}`];
+  if (subjectKey) keys.push(`${bucketName}::uid:${subjectKey}`);
 
-  try {
-    const { data, error } = await writeCtx.client.rpc('kfj_consume_rate_limit', {
-      p_secret: writeCtx.secret,
-      p_key: ipKey,
-      p_limit: limit,
-      p_window_seconds: windowSeconds,
-    });
-
-    if (!error && data && data.allowed === false) {
-      return buildRateLimitedResponse(
-        limit,
-        Number(data.retryAfterSeconds ?? windowSeconds),
-        'distributed',
-      );
-    }
-
-    if (subjectKey) {
-      const actorBucketKey = `${bucketName}::uid:${subjectKey}`;
-      const { data: actorData, error: actorError } = await writeCtx.client.rpc(
-        'kfj_consume_rate_limit',
-        {
-          p_secret: writeCtx.secret,
-          p_key: actorBucketKey,
-          p_limit: limit,
-          p_window_seconds: windowSeconds,
-        },
-      );
-      if (!actorError && actorData && actorData.allowed === false) {
+  for (const key of keys) {
+    try {
+      const { data, error } = await writeCtx.client.rpc('kfj_consume_rate_limit', {
+        p_secret: writeCtx.secret,
+        p_key: key,
+        p_limit: limit,
+        p_window_seconds: windowSeconds,
+      });
+      if (error || !data || typeof data.allowed !== 'boolean') {
+        console.error(
+          JSON.stringify({
+            event: 'rate_limit_rpc_failed',
+            bucket: bucketName,
+            code: error?.code ?? 'empty_response',
+          }),
+        );
+        if (options.sensitive) return rateLimitUnavailableResponse();
+        continue;
+      }
+      if (data.allowed === false) {
         return buildRateLimitedResponse(
           limit,
-          Number(actorData.retryAfterSeconds ?? windowSeconds),
+          Number(data.retryAfterSeconds ?? windowSeconds),
           'distributed',
         );
       }
+    } catch {
+      console.error(JSON.stringify({ event: 'rate_limit_rpc_threw', bucket: bucketName }));
+      if (options.sensitive) return rateLimitUnavailableResponse();
     }
-  } catch {
-    // Graceful fallback: L1 in-memory guard already evaluated above
   }
-
   return null;
 }
 
@@ -202,4 +243,95 @@ export function assertSameOriginRequest(request: Request): NextResponse | null {
   }
 
   return null;
+}
+
+const DANGEROUS_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+function hasDangerousKey(value: unknown, depth = 0): boolean {
+  if (depth > 8 || value === null || typeof value !== 'object') return false;
+  if (Array.isArray(value)) return value.some((item) => hasDangerousKey(item, depth + 1));
+  return Object.entries(value as Record<string, unknown>).some(
+    ([key, child]) => DANGEROUS_KEYS.has(key) || hasDangerousKey(child, depth + 1),
+  );
+}
+
+export type JsonBodyResult =
+  { ok: true; body: Record<string, unknown> } | { ok: false; response: NextResponse };
+
+/**
+ * Reads a JSON object body with an ACTUAL streamed byte cap (Content-Length
+ * is advisory only), rejecting arrays/scalars/null and prototype-polluting
+ * keys with 400 instead of letting them explode downstream as 500s.
+ */
+export async function readJsonObjectBody(
+  request: Request,
+  maxBytes = 32 * 1024,
+): Promise<JsonBodyResult> {
+  const bad = (message: string, status = 400): JsonBodyResult => ({
+    ok: false,
+    response: NextResponse.json({ error: message }, { status }),
+  });
+  const declared = Number(request.headers.get('content-length') ?? '0');
+  if (Number.isFinite(declared) && declared > maxBytes) {
+    return bad('Ukuran payload melebihi batas aman.', 413);
+  }
+  let raw: Uint8Array;
+  try {
+    raw = await readBodyWithCap(request, maxBytes);
+  } catch (error) {
+    if (error instanceof BodyTooLargeError) return bad('Ukuran payload melebihi batas aman.', 413);
+    return bad('Payload tidak valid.');
+  }
+  if (raw.byteLength === 0) return bad('Payload tidak valid.');
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(new TextDecoder().decode(raw));
+  } catch {
+    return bad('Payload tidak valid.');
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return bad('Payload harus berupa objek JSON.');
+  }
+  if (hasDangerousKey(parsed)) {
+    return bad('Payload mengandung field yang tidak diizinkan.');
+  }
+  return { ok: true, body: parsed as Record<string, unknown> };
+}
+
+export class BodyTooLargeError extends Error {
+  constructor() {
+    super('body_too_large');
+    this.name = 'BodyTooLargeError';
+  }
+}
+
+/** Streams the request body counting actual bytes; aborts past the cap. */
+export async function readBodyWithCap(request: Request, maxBytes: number): Promise<Uint8Array> {
+  if (!request.body) {
+    const buf = new Uint8Array(await request.arrayBuffer());
+    if (buf.byteLength > maxBytes) throw new BodyTooLargeError();
+    return buf;
+  }
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (value) {
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => undefined);
+        throw new BodyTooLargeError();
+      }
+      chunks.push(value);
+    }
+  }
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return out;
 }

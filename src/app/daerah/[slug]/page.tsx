@@ -1,10 +1,15 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { FeedView } from '@/features/reports/components/FeedView';
-import { getRegionRating, getStatistics, queryFeedReports } from '@/features/reports/repository';
+import {
+  getRegionRating,
+  getStatisticsCached,
+  queryFeedReports,
+} from '@/features/reports/repository';
+import { parseSeedVisibility } from '@/features/reports/shared';
 import type { FeedSortMode } from '@/features/reports/types';
 import { getServerSession } from '@/lib/auth-session';
-import type { ReportStatus } from '@/lib/constants';
+import { FACILITY_CATEGORIES, type ReportStatus } from '@/lib/constants';
 import { getRegionBySlug } from '@/lib/format';
 import { RegionalHeader } from './RegionalHeader';
 
@@ -15,8 +20,8 @@ export async function generateMetadata({
 }: {
   params: Promise<{ slug: string }>;
 }): Promise<Metadata> {
-  const { slug } = await params;
-  const regionMeta = getRegionBySlug(slug);
+  const { slug: rawSlug } = await params;
+  const regionMeta = getRegionBySlug(rawSlug.trim().toLowerCase());
   if (!regionMeta) {
     return { title: 'Wilayah Tidak Ditemukan — Komplain Jabar' };
   }
@@ -35,6 +40,16 @@ function firstParam(value: string | string[] | undefined): string {
   return value ?? '';
 }
 
+const VALID_STATUSES = ['all', 'active', 'baru', 'terverifikasi', 'ditangani', 'selesai'] as const;
+
+/** Seed visibility via the shared contract (contoh/seed/includeSeed). */
+function parseIncludeSeed(sp: Record<string, string | string[] | undefined>): {
+  includeSeed: boolean;
+  seedParamPresent: boolean;
+} {
+  return parseSeedVisibility((name) => firstParam(sp[name]));
+}
+
 export default async function RegionFeedPage({
   params,
   searchParams,
@@ -42,18 +57,27 @@ export default async function RegionFeedPage({
   params: Promise<{ slug: string }>;
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const { slug } = await params;
-  const regionMeta = getRegionBySlug(slug);
+  const { slug: rawSlug } = await params;
+  const regionMeta = getRegionBySlug(rawSlug.trim().toLowerCase());
   if (!regionMeta) notFound();
+  const slug = regionMeta.slug;
 
   const sp = await searchParams;
   const session = await getServerSession();
-  const rawSort = firstParam(sp.sort);
+  // Invalid sort/status/category normalize to defaults (UI chips == query).
+  const rawSort = firstParam(sp.sort).trim().toLowerCase();
   const sort: FeedSortMode = rawSort === 'terbaru' || rawSort === 'didukung' ? rawSort : 'trending';
-  const category = firstParam(sp.kategori) || 'all';
-  const status = firstParam(sp.status) || 'all';
-  const query = firstParam(sp.q);
+  const rawCategory = firstParam(sp.kategori).trim().toLowerCase();
+  const category = FACILITY_CATEGORIES.some((cat) => cat.slug === rawCategory)
+    ? rawCategory
+    : 'all';
+  const rawStatus = firstParam(sp.status).trim().toLowerCase();
+  const status = (VALID_STATUSES as readonly string[]).includes(rawStatus) ? rawStatus : 'all';
+  const query = firstParam(sp.q).replace(/\s+/g, ' ').trim().slice(0, 120);
+  const { includeSeed, seedParamPresent } = parseIncludeSeed(sp);
 
+  // Query count: feed + rating + real stats shared with the layout via
+  // getStatisticsCached (one statistics query per request).
   const [feedData, stats, regionRating] = await Promise.all([
     queryFeedReports({
       sort,
@@ -61,12 +85,13 @@ export default async function RegionFeedPage({
       regionSlug: slug,
       status: status as 'all' | 'active' | ReportStatus,
       query,
-      includeSeed: true,
+      // Seed exclusion on the server BEFORE limit.
+      includeSeed,
       viewerUserId: session?.userId ?? null,
       limit: 20,
       offset: 0,
     }),
-    getStatistics({ includeSeed: false }),
+    getStatisticsCached(false),
     getRegionRating(regionMeta.slug, session?.userId ?? null, true),
   ]);
 
@@ -84,6 +109,8 @@ export default async function RegionFeedPage({
         currentStatus={status}
         currentQuery={query}
         lockedRegionSlug={slug}
+        includeSeed={includeSeed}
+        seedParamPresent={seedParamPresent}
       />
     </div>
   );

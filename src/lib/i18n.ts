@@ -54,6 +54,8 @@ export interface Dictionary {
     loginRequiredComment: string;
     loginRequiredReport: string;
     openSettings: string;
+    sessionExpired: string;
+    loginRequiredNotifications: string;
   };
   feed: {
     sortTrending: string;
@@ -66,6 +68,10 @@ export interface Dictionary {
     includeSeed: string;
     hideSeed: string;
     seedBadge: string;
+    seedExample: string;
+    edited: string;
+    lockedResolved: string;
+    lockedSeed: string;
     upvoteLabel: string;
     upvotedLabel: string;
     downvoteLabel: string;
@@ -94,6 +100,8 @@ export interface Dictionary {
     allLoaded: string;
     resultsCount: (n: number) => string;
     offlineBanner: string;
+    emptyComboDescription: string;
+    loadMoreError: string;
   };
   status: Record<ReportStatus, string>;
   statusHonestNote: string;
@@ -156,6 +164,8 @@ export interface Dictionary {
     collapseThread: string;
     expandThread: string;
     noComments: string;
+    hiddenComment: string;
+    replyDepthLimit: string;
     flagTitle: string;
     flagPlaceholder: string;
     flagSubmit: string;
@@ -178,6 +188,9 @@ export interface Dictionary {
     legendHigh: string;
     legendEmpty: string;
     includeSeedToggle: string;
+    seedPreviewNote: string;
+    emptyRealNote: string;
+    seedLoadError: string;
   };
   search: {
     recentTitle: string;
@@ -200,6 +213,15 @@ export interface Dictionary {
     searchInRegion: string;
     clearHistory: string;
     viewAllResults: string;
+    searchError: string;
+    invalidRegion: string;
+    errorTitle: string;
+    errorBody: string;
+    invalidRegionTitle: string;
+    invalidRegionBody: string;
+    searchAllRegions: string;
+    totalResults: (n: number) => string;
+    loadMoreError: string;
   };
   rating: {
     title: string;
@@ -235,6 +257,7 @@ export interface Dictionary {
     noRealReportsCta: string;
     previewSeedToggle: string;
     previewSeedActive: string;
+    previewSeedSuffix: string;
     statusBreakdown: string;
     ratingCol: string;
     avgRatingKpi: string;
@@ -254,6 +277,8 @@ export interface Dictionary {
     hideReasonPrompt: string;
     dismissFlag: string;
     markReviewed: string;
+    unhide: string;
+    moderationReason: string;
   };
   settings: {
     pageTitle: string;
@@ -332,6 +357,8 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
       loginRequiredComment: 'Masuk untuk berkomentar.',
       loginRequiredReport: 'Masuk untuk membuat laporan.',
       openSettings: 'Pengaturan',
+      sessionExpired: 'Sesi kamu berakhir. Masuk lagi untuk melanjutkan.',
+      loginRequiredNotifications: 'Masuk untuk melihat notifikasi kamu.',
     },
     feed: {
       sortTrending: 'Trending',
@@ -344,6 +371,10 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
       includeSeed: 'Tampilkan contoh',
       hideSeed: 'Sembunyikan contoh',
       seedBadge: 'Contoh',
+      seedExample: 'Contoh',
+      edited: 'diedit',
+      lockedResolved: 'Laporan selesai: dukungan dan komentar dikunci.',
+      lockedSeed: 'Laporan contoh: dukungan dan komentar dikunci.',
       upvoteLabel: 'Kuatkan',
       upvotedLabel: 'Dikuatkan',
       downvoteLabel: 'Turunkan',
@@ -372,6 +403,9 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
       allLoaded: 'Semua laporan ditampilkan.',
       resultsCount: (n) => `${n} laporan`,
       offlineBanner: 'Koneksi terputus. Menunggu tersambung kembali.',
+      emptyComboDescription:
+        'Tidak ada laporan yang cocok dengan kombinasi filter ini. Reset filter untuk melihat semuanya lagi.',
+      loadMoreError: 'Gagal memuat laporan berikutnya.',
     },
     status: {
       baru: 'Baru',
@@ -452,6 +486,8 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
       collapseThread: 'Lipat',
       expandThread: 'Buka',
       noComments: 'Belum ada komentar.',
+      hiddenComment: 'Komentar disembunyikan oleh moderator.',
+      replyDepthLimit: 'Batas kedalaman balasan tercapai.',
       flagTitle: 'Laporkan Konten',
       flagPlaceholder: 'Alasan (spam, data pribadi, bukan fasilitas publik)...',
       flagSubmit: 'Kirim',
@@ -475,6 +511,11 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
       legendHigh: 'Tinggi',
       legendEmpty: 'Belum ada data',
       includeSeedToggle: 'Sertakan contoh',
+      seedPreviewNote:
+        'Menampilkan data contoh bercampur laporan nyata — berlabel “Contoh”, bukan statistik publik.',
+      emptyRealNote:
+        'Belum ada laporan nyata. Aktifkan “+ Contoh” untuk pratinjau peta dengan data contoh berlabel.',
+      seedLoadError: 'Gagal memuat data contoh. ',
     },
     search: {
       recentTitle: 'Pencarian Terakhir',
@@ -497,6 +538,16 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
       searchInRegion: 'Cari di wilayah ini',
       clearHistory: 'Hapus riwayat',
       viewAllResults: 'Lihat semua hasil',
+      searchError: 'Pencarian gagal dimuat. Coba lagi.',
+      invalidRegion: 'Daerah tidak dikenal. Pilih salah satu dari 27 kab/kota Jawa Barat.',
+      errorTitle: 'Pencarian gagal dimuat.',
+      errorBody: 'Ini kesalahan memuat, bukan hasil kosong. Silakan coba lagi.',
+      invalidRegionTitle: 'Filter daerah tidak dikenal.',
+      invalidRegionBody:
+        'Daerah pada tautan ini bukan salah satu dari 27 kab/kota Jawa Barat, jadi hasil tidak dilebarkan ke semua daerah.',
+      searchAllRegions: 'Cari di semua daerah',
+      totalResults: (n) => `${n} hasil`,
+      loadMoreError: 'Gagal memuat hasil berikutnya.',
     },
     rating: {
       title: 'Rating Fasilitas Warga',
@@ -534,6 +585,7 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
       noRealReportsCta: 'Buat Laporan',
       previewSeedToggle: 'Pratinjau dengan data contoh',
       previewSeedActive: 'Menampilkan data contoh (bukan statistik resmi)',
+      previewSeedSuffix: ' — termasuk laporan contoh berlabel, bukan statistik publik',
       statusBreakdown: 'Sebaran Status',
       ratingCol: 'Rating',
       avgRatingKpi: 'Rata-rata rating',
@@ -553,6 +605,8 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
       hideReasonPrompt: 'Alasan penyembunyian',
       dismissFlag: 'Abaikan',
       markReviewed: 'Selesai ditinjau',
+      unhide: 'Tampilkan lagi',
+      moderationReason: 'Alasan moderasi (wajib, untuk catatan audit)',
     },
     settings: {
       pageTitle: 'Pengaturan',
@@ -650,6 +704,8 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
       loginRequiredComment: 'Sign in to comment.',
       loginRequiredReport: 'Sign in to create a report.',
       openSettings: 'Settings',
+      sessionExpired: 'Your session has expired. Sign in again to continue.',
+      loginRequiredNotifications: 'Sign in to see your notifications.',
     },
     feed: {
       sortTrending: 'Trending',
@@ -662,6 +718,10 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
       includeSeed: 'Show examples',
       hideSeed: 'Hide examples',
       seedBadge: 'Example',
+      seedExample: 'Example',
+      edited: 'edited',
+      lockedResolved: 'Resolved report: endorsements and comments are locked.',
+      lockedSeed: 'Example report: endorsements and comments are locked.',
       upvoteLabel: 'Endorse',
       upvotedLabel: 'Endorsed',
       downvoteLabel: 'Downvote',
@@ -690,6 +750,9 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
       allLoaded: 'All reports loaded.',
       resultsCount: (n) => `${n} ${n === 1 ? 'report' : 'reports'}`,
       offlineBanner: 'You are offline. Waiting to reconnect.',
+      emptyComboDescription:
+        'No reports match this combination of filters. Reset the filters to see everything again.',
+      loadMoreError: 'Could not load more reports.',
     },
     status: {
       baru: 'New',
@@ -770,6 +833,8 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
       collapseThread: 'Collapse',
       expandThread: 'Expand',
       noComments: 'No comments yet.',
+      hiddenComment: 'Comment hidden by a moderator.',
+      replyDepthLimit: 'Reply depth limit reached.',
       flagTitle: 'Flag Content',
       flagPlaceholder: 'Reason (spam, personal data, off-topic)...',
       flagSubmit: 'Submit',
@@ -793,6 +858,11 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
       legendHigh: 'High',
       legendEmpty: 'No data',
       includeSeedToggle: 'Include examples',
+      seedPreviewNote:
+        'Showing example data mixed with real reports — labelled “Example”, not public statistics.',
+      emptyRealNote:
+        'No real reports yet. Switch to “+ Examples” to preview the map with labelled example data.',
+      seedLoadError: 'Could not load example data. ',
     },
     search: {
       recentTitle: 'Recent Searches',
@@ -815,6 +885,16 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
       searchInRegion: 'Search in this region',
       clearHistory: 'Clear history',
       viewAllResults: 'View all results',
+      searchError: 'Search failed to load. Please try again.',
+      invalidRegion: 'Unknown region. Pick one of West Java’s 27 regencies/cities.',
+      errorTitle: 'Search could not be loaded.',
+      errorBody: 'This is a loading error, not an empty result. Please try again.',
+      invalidRegionTitle: 'Unknown region filter.',
+      invalidRegionBody:
+        'The region in this link is not one of the 27 West Java regencies/cities, so results were not widened to all regions.',
+      searchAllRegions: 'Search all regions',
+      totalResults: (n) => `${n} results`,
+      loadMoreError: 'Could not load more results.',
     },
     rating: {
       title: 'Citizen Facility Rating',
@@ -852,6 +932,7 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
       noRealReportsCta: 'New Report',
       previewSeedToggle: 'Preview with example data',
       previewSeedActive: 'Showing example data (not official stats)',
+      previewSeedSuffix: ' — includes labelled example reports, not public statistics',
       statusBreakdown: 'Status Breakdown',
       ratingCol: 'Rating',
       avgRatingKpi: 'Avg rating',
@@ -871,6 +952,8 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
       hideReasonPrompt: 'Reason for hiding',
       dismissFlag: 'Dismiss',
       markReviewed: 'Mark reviewed',
+      unhide: 'Unhide',
+      moderationReason: 'Moderation reason (required, for the audit log)',
     },
     settings: {
       pageTitle: 'Settings',

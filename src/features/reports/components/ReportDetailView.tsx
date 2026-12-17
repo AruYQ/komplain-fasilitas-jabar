@@ -9,7 +9,15 @@ import type { ReportStatus } from '@/lib/constants';
 import { useDummyUser } from '@/lib/dummy-auth';
 import { isModeratorRole } from '@/lib/dummy-personas-utils';
 import { formatRelativeTime } from '@/lib/format';
-import { useI18n } from '@/lib/preferences-store';
+import {
+  canFlagContent,
+  editedAtOf,
+  hasEditedMarker,
+  initialsForName,
+  isReportInteractionLocked,
+  replyDepthAllowsReply,
+  useI18n,
+} from '@/lib/preferences-store';
 import { recordRecentPost } from '@/lib/recent-posts-store';
 import { pushToast } from '@/lib/toast-store';
 import { ReportEditDialog } from './ReportEditDialog';
@@ -61,14 +69,6 @@ function getRegionInitials(displayName: string): string {
   return cleaned.slice(0, 2).toUpperCase() || 'JB';
 }
 
-function getAuthorInitials(name: string): string {
-  const words = name.trim().split(/\s+/).filter(Boolean);
-  if (words.length >= 2) {
-    return `${words[0]![0] ?? ''}${words[1]![0] ?? ''}`.toUpperCase();
-  }
-  return (words[0] ?? 'W').slice(0, 2).toUpperCase();
-}
-
 export function ReportDetailView({
   initialReport,
   ownerSessionId,
@@ -82,7 +82,15 @@ export function ReportDetailView({
   const [report, setReport] = useState<ReportDetailItem>(initialReport);
   const [editing, setEditing] = useState(false);
   const postMenuButtonRef = useRef<HTMLButtonElement>(null);
-  const canEdit = user && user.id === ownerSessionId && !report.isSeed && report.status === 'baru';
+  const canEdit =
+    user &&
+    (user.id === ownerSessionId || user.id === report.authorId) &&
+    !report.isSeed &&
+    report.status === 'baru';
+  const lockKind = isReportInteractionLocked({ status: report.status, isSeed: report.isSeed });
+  const lockedReason = lockKind === 'seed' ? t.feed.lockedSeed : t.feed.lockedResolved;
+  const [brokenAvatarSrcs, setBrokenAvatarSrcs] = useState<Set<string>>(new Set());
+  const markAvatarBroken = (src: string) => setBrokenAvatarSrcs((prev) => new Set(prev).add(src));
 
   // Interactive Before/After viewer state
   const [compareMode, setCompareMode] = useState<CompareMode>('compare');
@@ -114,6 +122,7 @@ export function ReportDetailView({
 
   // Hide comment modal state (replaces window.prompt)
   const [hideTargetId, setHideTargetId] = useState<string | null>(null);
+  const [hideMode, setHideMode] = useState<'hide' | 'unhide'>('hide');
   const [hideReason, setHideReason] = useState('');
   const [hidingComment, setHidingComment] = useState(false);
 
@@ -135,10 +144,7 @@ export function ReportDetailView({
 
   const isMod = isModeratorRole(user?.role);
 
-  const commentTree = useMemo(
-    () => buildCommentTree(report.comments.filter((c) => !c.isHidden)),
-    [report.comments],
-  );
+  const commentTree = useMemo(() => buildCommentTree(report.comments), [report.comments]);
 
   const initialPhotos = report.photos.filter((p) => p.kind === 'awal');
   const proofPhotos = report.photos.filter((p) => p.kind === 'bukti_selesai');
@@ -165,6 +171,7 @@ export function ReportDetailView({
       voteCount: report.voteCount,
       commentCount: report.commentCount,
       thumbPath,
+      isSeed: report.isSeed,
     });
   }, [
     report.id,
@@ -175,6 +182,7 @@ export function ReportDetailView({
     report.commentCount,
     report.primaryPhoto?.thumbPath,
     report.photos,
+    report.isSeed,
   ]);
 
   // Close menus & modals on Escape or outside click
@@ -253,6 +261,10 @@ export function ReportDetailView({
   const submitComment = async (parentId: string | null) => {
     const text = (parentId ? replyBody : commentBody).trim();
     if (!text) return;
+    if (lockKind) {
+      pushToast(lockedReason, 'accent');
+      return;
+    }
 
     if (!user) {
       pushToast(t.auth.loginRequiredComment, 'accent');
@@ -312,16 +324,25 @@ export function ReportDetailView({
 
     setHidingComment(true);
     try {
+      const isUnhide = hideMode === 'unhide';
       const res = await fetch(`/api/admin/comments/${encodeURIComponent(hideTargetId)}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ reason }),
+        // Defensive: unhide fields are sent only in unhide mode; if the API
+        // does not support it yet, its error is surfaced honestly below.
+        body: JSON.stringify(isUnhide ? { reason, action: 'unhide', isHidden: false } : { reason }),
       });
-      const data = (await res.json()) as { error?: string };
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) {
         pushToast(
           data.error ??
-            (locale === 'en' ? 'Failed to hide comment.' : 'Gagal menyembunyikan komentar.'),
+            (isUnhide
+              ? locale === 'en'
+                ? 'Failed to unhide comment.'
+                : 'Gagal menampilkan lagi komentar.'
+              : locale === 'en'
+                ? 'Failed to hide comment.'
+                : 'Gagal menyembunyikan komentar.'),
           'accent',
         );
         return;
@@ -330,16 +351,24 @@ export function ReportDetailView({
       setReport((prev) => ({
         ...prev,
         comments: prev.comments.map((c) =>
-          c.id === hiddenId ? { ...c, isHidden: true, hiddenReason: reason } : c,
+          c.id === hiddenId
+            ? isUnhide
+              ? { ...c, isHidden: false, hiddenReason: null }
+              : { ...c, isHidden: true, hiddenReason: reason }
+            : c,
         ),
-        commentCount: Math.max(0, prev.commentCount - 1),
+        commentCount: isUnhide ? prev.commentCount + 1 : Math.max(0, prev.commentCount - 1),
       }));
       setHideTargetId(null);
       setHideReason('');
       pushToast(
-        locale === 'en'
-          ? 'Comment hidden with audit note.'
-          : 'Komentar disembunyikan dengan catatan audit.',
+        isUnhide
+          ? locale === 'en'
+            ? 'Comment restored with audit note.'
+            : 'Komentar ditampilkan lagi dengan catatan audit.'
+          : locale === 'en'
+            ? 'Comment hidden with audit note.'
+            : 'Komentar disembunyikan dengan catatan audit.',
       );
     } catch {
       pushToast(
@@ -476,6 +505,10 @@ export function ReportDetailView({
   };
 
   const openExpandedComposer = () => {
+    if (lockKind) {
+      pushToast(lockedReason, 'accent');
+      return;
+    }
     if (!user) {
       pushToast(t.auth.loginRequiredComment, 'accent');
       window.dispatchEvent(new Event('kfj-open-auth'));
@@ -488,6 +521,11 @@ export function ReportDetailView({
   };
 
   const requestFlagModal = (target: { type: 'report' | 'comment'; id: string }) => {
+    const targetAuthorId =
+      target.type === 'report'
+        ? report.authorId
+        : report.comments.find((c) => c.id === target.id)?.authorId;
+    if (!canFlagContent(user?.id, targetAuthorId)) return;
     if (!user) {
       pushToast(t.auth.loginRequiredComment, 'accent');
       window.dispatchEvent(new Event('kfj-open-auth'));
@@ -509,28 +547,76 @@ export function ReportDetailView({
     const hiddenCount = countDescendants(node);
     const isAuthorMod = item.authorRole !== 'user';
 
+    if (item.isHidden) {
+      // Safe placeholder: no author, body, or reason leaks, but children of
+      // a hidden parent stay reachable. Moderators may unhide with a reason.
+      return (
+        <div
+          key={item.id}
+          className={`${styles.commentNode} ${depth > 0 ? styles.commentNested : ''}`}
+          data-depth={depth}
+        >
+          <div className={styles.commentGrid}>
+            <div className={styles.commentRail}>
+              <span className={styles.commentAvatar} aria-hidden="true">
+                —
+              </span>
+            </div>
+            <div className={styles.commentMain}>
+              <p className={styles.commentBody} role="note">
+                {t.detail.hiddenComment}
+              </p>
+              {isMod ? (
+                <div className={styles.commentActions}>
+                  <button
+                    type="button"
+                    className={styles.commentActionBtn}
+                    onClick={() => {
+                      setHideMode('unhide');
+                      setHideReason('');
+                      setHideTargetId(item.id);
+                    }}
+                  >
+                    <span>{t.moderation.unhide}</span>
+                  </button>
+                </div>
+              ) : null}
+              {children.length > 0 ? (
+                <div className={styles.childrenList}>
+                  {children.map((child) => renderCommentNode(child, depth + 1))}
+                </div>
+              ) : null}
+            </div>
+          </div>
+        </div>
+      );
+    }
+
     return (
       <div
         key={item.id}
         className={`${styles.commentNode} ${depth > 0 ? styles.commentNested : ''}`}
+        data-depth={depth}
+        style={{ marginLeft: depth > 0 ? `${Math.min(depth, 5) * 0.35}rem` : undefined }}
       >
         <div className={styles.commentGrid}>
           {/* Left rail: 24px circular user avatar (photo or initials) + clickable vertical thread line */}
           <div className={styles.commentRail}>
-            {item.authorAvatarUrl ? (
+            {item.authorAvatarUrl && !brokenAvatarSrcs.has(item.authorAvatarUrl) ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img
                 src={item.authorAvatarUrl}
                 alt=""
                 aria-hidden="true"
                 className={styles.commentAvatarImg}
+                onError={() => markAvatarBroken(item.authorAvatarUrl ?? '')}
               />
             ) : (
               <span
                 className={`${styles.commentAvatar} ${isAuthorMod ? styles.commentAvatarMod : ''}`}
                 aria-hidden="true"
               >
-                {getAuthorInitials(item.authorDisplayName)}
+                {initialsForName(item.authorDisplayName)}
               </span>
             )}
             {!isCollapsed ? (
@@ -551,9 +637,14 @@ export function ReportDetailView({
               <Link
                 href={`/u/${encodeURIComponent(item.authorUsername)}`}
                 className={styles.commentAuthorLink}
+                data-author-id={item.authorId}
+                style={{ overflowWrap: 'anywhere' }}
               >
                 {item.authorDisplayName}
               </Link>
+              {hasEditedMarker(item) ? (
+                <span className={`${styles.commentTime} mono`}>· {t.feed.edited}</span>
+              ) : null}
               {isAuthorMod ? (
                 <span className={styles.modRoleBadge}>
                   {item.authorRole === 'admin' ? 'Admin' : 'Mod'}
@@ -579,36 +670,48 @@ export function ReportDetailView({
 
             {!isCollapsed ? (
               <>
-                <p className={styles.commentBody}>{item.body}</p>
+                <p className={styles.commentBody} style={{ overflowWrap: 'anywhere' }}>
+                  {item.body}
+                </p>
 
                 <div className={styles.commentActions}>
-                  <button
-                    type="button"
-                    className={styles.commentActionBtn}
-                    onClick={() => {
-                      if (!user) {
-                        pushToast(t.auth.loginRequiredComment, 'accent');
-                        window.dispatchEvent(new Event('kfj-open-auth'));
-                        return;
-                      }
-                      setReplyTargetId(isReplyOpen ? null : item.id);
-                    }}
-                  >
-                    <svg
-                      viewBox="0 0 24 24"
-                      width="13"
-                      height="13"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
+                  {lockKind ? (
+                    <span className={`${styles.commentTime}`} role="note">
+                      {lockedReason}
+                    </span>
+                  ) : !replyDepthAllowsReply(depth) ? (
+                    <span className={`${styles.commentTime}`} role="note">
+                      {t.detail.replyDepthLimit}
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      className={styles.commentActionBtn}
+                      onClick={() => {
+                        if (!user) {
+                          pushToast(t.auth.loginRequiredComment, 'accent');
+                          window.dispatchEvent(new Event('kfj-open-auth'));
+                          return;
+                        }
+                        setReplyTargetId(isReplyOpen ? null : item.id);
+                      }}
                     >
-                      <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-                    </svg>
-                    <span>{t.detail.replyButton}</span>
-                  </button>
+                      <svg
+                        viewBox="0 0 24 24"
+                        width="13"
+                        height="13"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+                      </svg>
+                      <span>{t.detail.replyButton}</span>
+                    </button>
+                  )}
 
                   <div className={styles.menuAnchor} data-comment-menu>
                     <button
@@ -625,17 +728,19 @@ export function ReportDetailView({
                     </button>
                     {isMenuOpen ? (
                       <div className={styles.popoverMenu} role="menu">
-                        <button
-                          type="button"
-                          role="menuitem"
-                          className={styles.popoverItem}
-                          onClick={() => {
-                            setOpenCommentMenuId(null);
-                            requestFlagModal({ type: 'comment', id: item.id });
-                          }}
-                        >
-                          {t.feed.flagContent}
-                        </button>
+                        {canFlagContent(user?.id, item.authorId) ? (
+                          <button
+                            type="button"
+                            role="menuitem"
+                            className={styles.popoverItem}
+                            onClick={() => {
+                              setOpenCommentMenuId(null);
+                              requestFlagModal({ type: 'comment', id: item.id });
+                            }}
+                          >
+                            {t.feed.flagContent}
+                          </button>
+                        ) : null}
                         {isMod ? (
                           <button
                             type="button"
@@ -643,6 +748,7 @@ export function ReportDetailView({
                             className={`${styles.popoverItem} ${styles.popoverDanger}`}
                             onClick={() => {
                               setOpenCommentMenuId(null);
+                              setHideMode('hide');
                               setHideReason('');
                               setHideTargetId(item.id);
                             }}
@@ -752,17 +858,19 @@ export function ReportDetailView({
               >
                 {t.feed.share}
               </button>
-              <button
-                type="button"
-                role="menuitem"
-                className={styles.popoverItem}
-                onClick={() => {
-                  setPostMenuOpen(false);
-                  requestFlagModal({ type: 'report', id: report.id });
-                }}
-              >
-                {t.feed.flagContent}
-              </button>
+              {canFlagContent(user?.id, report.authorId) ? (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className={styles.popoverItem}
+                  onClick={() => {
+                    setPostMenuOpen(false);
+                    requestFlagModal({ type: 'report', id: report.id });
+                  }}
+                >
+                  {t.feed.flagContent}
+                </button>
+              ) : null}
               {isMod ? (
                 <button
                   type="button"
@@ -812,28 +920,42 @@ export function ReportDetailView({
               {formatRelativeTime(report.createdAt, locale)}
             </span>
             <StatusBadge status={report.status} label={t.status[report.status]} />
-            {report.isSeed ? <SeedBadge label={t.feed.seedBadge} /> : null}
+            {hasEditedMarker(report) ? (
+              <span
+                className={`${styles.relTime} mono`}
+                title={
+                  editedAtOf(report)
+                    ? formatRelativeTime(editedAtOf(report) ?? '', locale)
+                    : undefined
+                }
+              >
+                · {t.feed.edited}
+              </span>
+            ) : null}
+            {report.isSeed ? <SeedBadge label={t.feed.seedExample} /> : null}
           </div>
 
           <div className={styles.authorByline}>
             <Link
               href={`/u/${encodeURIComponent(report.authorUsername)}`}
               className={styles.authorBylineLink}
+              data-author-id={report.authorId}
             >
-              {report.authorAvatarUrl ? (
+              {report.authorAvatarUrl && !brokenAvatarSrcs.has(report.authorAvatarUrl) ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
                   src={report.authorAvatarUrl}
                   alt=""
                   aria-hidden="true"
                   className={styles.authorAvatarMiniImg}
+                  onError={() => markAvatarBroken(report.authorAvatarUrl ?? '')}
                 />
               ) : (
                 <span className={styles.authorAvatarMini} aria-hidden="true">
-                  {getAuthorInitials(report.authorDisplayName)}
+                  {initialsForName(report.authorDisplayName)}
                 </span>
               )}
-              <span>{report.authorDisplayName}</span>
+              <span style={{ overflowWrap: 'anywhere' }}>{report.authorDisplayName}</span>
             </Link>
             {report.districtName ? ` · Kec. ${report.districtName}` : ''}
             {report.locationLabel ? ` · ${report.locationLabel}` : ''}
@@ -844,13 +966,17 @@ export function ReportDetailView({
       {/* Main Post Body + Media */}
       <div className={styles.postSection}>
         <div className={styles.titleBlock}>
-          <h1 className={styles.title}>{report.title}</h1>
+          <h1 className={styles.title} style={{ overflowWrap: 'anywhere' }}>
+            {report.title}
+          </h1>
           <div className={styles.flairRow}>
             <FlairBadge label={t.categories[report.categorySlug]} />
           </div>
         </div>
 
-        <p className={styles.bodyText}>{report.body}</p>
+        <p className={styles.bodyText} style={{ overflowWrap: 'anywhere' }}>
+          {report.body}
+        </p>
 
         {/* Unified Interactive Before/After Photo Viewer (fixes duplicate image bug) */}
         {hasBeforeAfter ? (
@@ -1073,6 +1199,8 @@ export function ReportDetailView({
             reportId={report.id}
             initialCount={report.voteCount}
             initialVote={report.viewerVote}
+            locked={lockKind !== null}
+            lockedReason={lockedReason}
           />
 
           <a href="#komentar" className={styles.actionChip}>
@@ -1297,7 +1425,11 @@ export function ReportDetailView({
         </div>
 
         {/* Clean 1-line pill composer that expands smoothly when focused */}
-        {!composerExpanded && !commentBody ? (
+        {lockKind ? (
+          <p className={styles.emptyComments} role="note">
+            {lockedReason}
+          </p>
+        ) : !composerExpanded && !commentBody ? (
           <button
             type="button"
             className={styles.pillComposerTrigger}
@@ -1407,13 +1539,18 @@ export function ReportDetailView({
         >
           <div className={styles.dialogSurface}>
             <h3 id="hide-dialog-title" className={styles.dialogTitle}>
-              {locale === 'en' ? 'Hide Comment (Audit Log)' : 'Sembunyikan Komentar'}
+              {hideMode === 'unhide'
+                ? `${t.moderation.unhide} (${locale === 'en' ? 'Audit Log' : 'Catatan Audit'})`
+                : locale === 'en'
+                  ? 'Hide Comment (Audit Log)'
+                  : 'Sembunyikan Komentar'}
             </h3>
             <form className={styles.dialogForm} onSubmit={handleHideCommentSubmit}>
               <textarea
                 className={styles.replyTextarea}
                 rows={3}
-                placeholder={t.moderation.hideReasonPrompt}
+                placeholder={t.moderation.moderationReason}
+                aria-label={t.moderation.moderationReason}
                 value={hideReason}
                 onChange={(event) => setHideReason(event.target.value)}
                 minLength={5}
@@ -1430,7 +1567,11 @@ export function ReportDetailView({
                   size="sm"
                   disabled={hidingComment || hideReason.trim().length < 5}
                 >
-                  {locale === 'en' ? 'Hide Comment' : 'Sembunyikan'}
+                  {hideMode === 'unhide'
+                    ? t.moderation.unhide
+                    : locale === 'en'
+                      ? 'Hide Comment'
+                      : 'Sembunyikan'}
                 </Button>
               </div>
             </form>

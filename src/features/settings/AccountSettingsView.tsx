@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { useState } from 'react';
 import { StatusBadge } from '@/components/ui/Primitives';
 import type { ReportFeedItem } from '@/features/reports/types';
 import { WEST_JAVA_REGIONS } from '@/lib/constants';
@@ -54,8 +55,12 @@ export function AccountSettingsView({
   const theme = useTheme();
   const prefs = usePreferences();
   const { locale, t, setLocale } = useI18n();
-  const showDemoPersonas = process.env.NEXT_PUBLIC_DISABLE_DEMO_PERSONAS !== 'true';
+  const showDemoPersonas =
+    process.env.NEXT_PUBLIC_DISABLE_DEMO_PERSONAS !== 'true' &&
+    (process.env.NODE_ENV !== 'production' ||
+      process.env.NEXT_PUBLIC_ENABLE_DEMO_PERSONAS === 'true');
   const myReports = user ? initialMyReports.filter((r) => r.authorId === user.id) : [];
+  const [brokenAvatarSrc, setBrokenAvatarSrc] = useState<string | null>(null);
 
   const roleLabel = user
     ? user.role === 'moderator' || user.role === 'admin'
@@ -90,9 +95,14 @@ export function AccountSettingsView({
         <div className={styles.groupCard}>
           <div className={styles.accountRow}>
             <div className={styles.accountIdentity}>
-              {user?.avatarUrl ? (
+              {user?.avatarUrl && brokenAvatarSrc !== user.avatarUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={user.avatarUrl} alt={user.displayName} className={styles.avatarImg} />
+                <img
+                  src={user.avatarUrl}
+                  alt={user.displayName}
+                  className={styles.avatarImg}
+                  onError={() => setBrokenAvatarSrc(user.avatarUrl ?? null)}
+                />
               ) : (
                 <span
                   className={`${styles.avatar} ${user ? styles.avatarActive : ''} mono`}
@@ -175,8 +185,11 @@ export function AccountSettingsView({
                           className={`${styles.personaPill} ${active ? styles.personaPillActive : ''}`}
                           aria-pressed={active}
                           onClick={() => {
-                            setDummyUser(persona.id);
-                            pushToast(`${persona.displayName} (${persona.role}) aktif.`);
+                            void setDummyUser(persona.id).then((applied) => {
+                              if (applied) {
+                                pushToast(`${persona.displayName} (${persona.role}) aktif.`);
+                              }
+                            });
                           }}
                         >
                           <span className={`${styles.miniAvatar} mono`}>{persona.initials}</span>
@@ -191,8 +204,16 @@ export function AccountSettingsView({
                     type="button"
                     className={styles.signOutPill}
                     onClick={() => {
-                      void signOutEverywhere();
-                      pushToast(`${t.auth.guestMode} aktif.`);
+                      void signOutEverywhere().then((ok) => {
+                        pushToast(
+                          ok
+                            ? `${t.auth.guestMode} aktif.`
+                            : locale === 'en'
+                              ? 'Signed out on this device; server session could not be confirmed.'
+                              : 'Keluar di perangkat ini; sesi server belum terkonfirmasi.',
+                          ok ? 'neutral' : 'accent',
+                        );
+                      });
                     }}
                   >
                     {t.auth.signOut}
@@ -418,11 +439,16 @@ export function AccountSettingsView({
                     <div className={styles.myReportTop}>
                       <span className={styles.myReportRegion}>{item.regionDisplayName}</span>
                       <StatusBadge status={item.status} label={t.status[item.status]} />
+                      {item.isSeed ? (
+                        <span className={styles.rolePill}>{t.feed.seedExample}</span>
+                      ) : null}
                       <span className={`${styles.myReportMeta} mono`}>
                         ▲ {item.voteCount} · {formatRelativeTime(item.createdAt, locale)}
                       </span>
                     </div>
-                    <strong className={styles.myReportTitle}>{item.title}</strong>
+                    <strong className={styles.myReportTitle} style={{ overflowWrap: 'anywhere' }}>
+                      {item.title}
+                    </strong>
                   </Link>
                 </li>
               ))}

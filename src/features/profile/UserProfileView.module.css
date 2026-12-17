@@ -854,3 +854,12 @@
     transition: none;
   }
 }
+
+/* Long unbroken display names/handles must not overflow the profile card. */
+.displayName,
+.handle,
+.commentReportTitle,
+.commentSnippet {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}

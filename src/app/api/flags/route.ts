@@ -1,7 +1,11 @@
 import { NextResponse } from 'next/server';
 import { RepositoryError, createContentFlag } from '@/features/reports/repository';
 import { getServerSession } from '@/lib/auth-session';
-import { assertSameOriginRequest, checkDistributedRateLimit } from '@/lib/security/request-guard';
+import {
+  assertSameOriginRequest,
+  checkDistributedRateLimit,
+  readJsonObjectBody,
+} from '@/lib/security/request-guard';
 import type { ContentReportTarget } from '@/lib/supabase/types';
 
 export const runtime = 'nodejs';
@@ -27,14 +31,19 @@ export async function POST(request: Request) {
   );
   if (rateError) return rateError;
 
-  let payload: Record<string, unknown>;
-  try {
-    payload = (await request.json()) as Record<string, unknown>;
-  } catch {
-    return NextResponse.json({ error: 'Payload tidak valid.' }, { status: 400 });
+  const parsed = await readJsonObjectBody(request, 16 * 1024);
+  if (!parsed.ok) return parsed.response;
+  const payload = parsed.body;
+  if (typeof payload.targetId !== 'string' || typeof payload.reason !== 'string') {
+    return NextResponse.json(
+      { error: 'Target dan alasan aduan wajib berupa teks.' },
+      { status: 400 },
+    );
   }
 
-  const targetType = String(payload.targetType ?? '') as ContentReportTarget;
+  const targetType = (
+    typeof payload.targetType === 'string' ? payload.targetType : ''
+  ) as ContentReportTarget;
   if (targetType !== 'report' && targetType !== 'comment') {
     return NextResponse.json({ error: 'Target aduan tidak valid.' }, { status: 400 });
   }
@@ -43,8 +52,8 @@ export async function POST(request: Request) {
     const flag = await createContentFlag({
       reporter: session,
       targetType,
-      targetId: String(payload.targetId ?? ''),
-      reason: String(payload.reason ?? ''),
+      targetId: payload.targetId,
+      reason: payload.reason,
     });
     return NextResponse.json(flag, { status: 201 });
   } catch (error) {
