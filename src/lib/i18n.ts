@@ -394,6 +394,7 @@ export interface Dictionary {
     loadingModeration: string;
     loadingMap: string;
     loadingStats: string;
+    loadingAuth: string;
     termsAndConditions: string;
     privacyPolicy: string;
     communityRules: string;
@@ -833,6 +834,7 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
       loadingModeration: 'Memuat panel moderasi',
       loadingMap: 'Memuat peta 3D Jawa Barat',
       loadingStats: 'Memuat statistik Jawa Barat',
+      loadingAuth: 'Memuat halaman masuk dan daftar',
       termsAndConditions: 'Syarat & Ketentuan',
       privacyPolicy: 'Kebijakan Privasi',
       communityRules: 'Aturan Komunitas',
@@ -1269,6 +1271,7 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
       loadingModeration: 'Loading moderation panel',
       loadingMap: 'Loading West Java 3D map',
       loadingStats: 'Loading West Java statistics',
+      loadingAuth: 'Loading sign-in and sign-up page',
       termsAndConditions: 'Terms & Conditions',
       privacyPolicy: 'Privacy Policy',
       communityRules: 'Community Rules',

@@ -219,7 +219,35 @@ export function AuthPageView({ initialMode }: AuthPageViewProps) {
   const theme = useTheme();
   const { locale, t, setLocale } = useI18n();
   const isEn = locale === 'en';
-  const isLogin = initialMode === 'login';
+  // Mode is local state seeded from the route: switching tabs must not
+  // navigate (a route change replays the loading skeleton every time).
+  // The URL is kept in sync with history.replaceState so /masuk and
+  // /daftar stay shareable and the back button still works via popstate.
+  const [mode, setMode] = useState<'login' | 'register'>(initialMode);
+  const isLogin = mode === 'login';
+
+  const switchMode = (next: 'login' | 'register') => {
+    if (next === mode) return;
+    setMode(next);
+    setErrorMessage(null);
+    setGooglePanelOpen(false);
+    const path = next === 'login' ? '/masuk' : '/daftar';
+    window.history.replaceState(null, '', path);
+  };
+
+  useEffect(() => {
+    document.title =
+      mode === 'login' ? 'Masuk Akun — Komplain Jabar' : 'Daftar Akun Warga — Komplain Jabar';
+  }, [mode]);
+
+  useEffect(() => {
+    const onPopState = () => {
+      if (window.location.pathname.startsWith('/daftar')) setMode('register');
+      else if (window.location.pathname.startsWith('/masuk')) setMode('login');
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
 
   // Login form state
   const [loginEmail, setLoginEmail] = useState('');
@@ -865,6 +893,11 @@ export function AuthPageView({ initialMode }: AuthPageViewProps) {
                     href="/masuk"
                     className={`${styles.modeTab} ${isLogin ? styles.modeTabActive : ''}`}
                     aria-current={isLogin ? 'page' : undefined}
+                    onClick={(event) => {
+                      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                      event.preventDefault();
+                      switchMode('login');
+                    }}
                   >
                     {isEn ? 'Sign in' : 'Masuk'}
                   </Link>
@@ -872,6 +905,11 @@ export function AuthPageView({ initialMode }: AuthPageViewProps) {
                     href="/daftar"
                     className={`${styles.modeTab} ${!isLogin ? styles.modeTabActive : ''}`}
                     aria-current={!isLogin ? 'page' : undefined}
+                    onClick={(event) => {
+                      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                      event.preventDefault();
+                      switchMode('register');
+                    }}
                   >
                     {isEn ? 'Sign up' : 'Daftar'}
                   </Link>
