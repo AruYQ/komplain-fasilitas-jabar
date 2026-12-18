@@ -75,6 +75,13 @@ export function RightSidebar({ regions, summary }: RightSidebarProps) {
     ? (regions.find((r) => r.regionSlug === activeRegionSlug) ?? null)
     : null;
 
+  // Don't repeat the page the user is already on in the right rail:
+  // no mini map on /peta, no stats widget on /statistik, no rules
+  // widget on /aturan. Recent posts and the other widgets stay.
+  const isMapPage = pathname === '/peta' || pathname.startsWith('/peta/');
+  const isStatsPage = pathname === '/statistik' || pathname.startsWith('/statistik/');
+  const isRulesPage = pathname === '/aturan' || pathname.startsWith('/aturan/');
+
   const rules = locale === 'en' ? REGION_RULES_EN : REGION_RULES_ID;
   const rulesHeading = activeRegion
     ? locale === 'en'
@@ -180,55 +187,59 @@ export function RightSidebar({ regions, summary }: RightSidebarProps) {
         </section>
       ) : null}
 
-      <SectionErrorBoundary
-        title={t.errors.genericTitle}
-        description={t.errors.genericBody}
-        retryLabel={t.errors.retry}
-      >
+      {!isMapPage ? (
+        <SectionErrorBoundary
+          title={t.errors.genericTitle}
+          description={t.errors.genericBody}
+          retryLabel={t.errors.retry}
+        >
+          <section className={styles.widget}>
+            <div className={styles.widgetHead}>
+              <h2 className={styles.widgetTitle}>{t.map.miniTitle}</h2>
+              <Link href="/peta" className={styles.widgetLink}>
+                {t.map.viewFullMap} →
+              </Link>
+            </div>
+            <WestJavaTileMap3D regions={regions} variant="mini" />
+          </section>
+        </SectionErrorBoundary>
+      ) : null}
+
+      {!isStatsPage ? (
         <section className={styles.widget}>
           <div className={styles.widgetHead}>
-            <h2 className={styles.widgetTitle}>{t.map.miniTitle}</h2>
-            <Link href="/peta" className={styles.widgetLink}>
+            <h2 className={styles.widgetTitle}>{t.nav.stats}</h2>
+            <Link href="/statistik" className={styles.widgetLink}>
               {t.map.viewFullMap} →
             </Link>
           </div>
-          <WestJavaTileMap3D regions={regions} variant="mini" />
+
+          <div className={styles.statGrid}>
+            <div className={styles.statItem}>
+              <span className={`${styles.statNum} mono`}>{summary.totalReports}</span>
+              <span className={styles.statLabel}>{t.stats.kpiTotal}</span>
+            </div>
+            <div className={styles.statItem}>
+              <span className={`${styles.statNum} mono`}>{summary.activeReports}</span>
+              <span className={styles.statLabel}>{t.stats.kpiActive}</span>
+            </div>
+            <div className={styles.statItem}>
+              <span className={`${styles.statNum} mono`}>{summary.resolvedReports}</span>
+              <span className={styles.statLabel}>{t.stats.kpiResolved}</span>
+            </div>
+            <div className={styles.statItem}>
+              <span className={`${styles.statNum} mono`}>
+                {summary.regionsWithData}/{summary.totalRegions}
+              </span>
+              <span className={styles.statLabel}>{t.scopeBadge}</span>
+            </div>
+          </div>
+
+          <p className={styles.honestNote}>{t.stats.realDataOnlyNote}</p>
         </section>
-      </SectionErrorBoundary>
+      ) : null}
 
-      <section className={styles.widget}>
-        <div className={styles.widgetHead}>
-          <h2 className={styles.widgetTitle}>{t.nav.stats}</h2>
-          <Link href="/statistik" className={styles.widgetLink}>
-            {t.map.viewFullMap} →
-          </Link>
-        </div>
-
-        <div className={styles.statGrid}>
-          <div className={styles.statItem}>
-            <span className={`${styles.statNum} mono`}>{summary.totalReports}</span>
-            <span className={styles.statLabel}>{t.stats.kpiTotal}</span>
-          </div>
-          <div className={styles.statItem}>
-            <span className={`${styles.statNum} mono`}>{summary.activeReports}</span>
-            <span className={styles.statLabel}>{t.stats.kpiActive}</span>
-          </div>
-          <div className={styles.statItem}>
-            <span className={`${styles.statNum} mono`}>{summary.resolvedReports}</span>
-            <span className={styles.statLabel}>{t.stats.kpiResolved}</span>
-          </div>
-          <div className={styles.statItem}>
-            <span className={`${styles.statNum} mono`}>
-              {summary.regionsWithData}/{summary.totalRegions}
-            </span>
-            <span className={styles.statLabel}>{t.scopeBadge}</span>
-          </div>
-        </div>
-
-        <p className={styles.honestNote}>{t.stats.realDataOnlyNote}</p>
-      </section>
-
-      {!activeRegion ? rulesSection : null}
+      {!activeRegion && !isRulesPage ? rulesSection : null}
 
       <footer
         className={styles.footer}
