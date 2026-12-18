@@ -20,7 +20,7 @@ satu fase tidak dikerjakan dua orang di file yang sama tanpa koordinasi.
 - [x] `.env.example`, `.gitignore`, README cara menjalankan lokal
 - [x] Deploy ke Vercel dari GitHub (status Vercel sukses pada commit produksi `d112c2e`)
 
-Prompt: "Baca AGENTS.md dan docs/. Kerjakan Fase 0 roadmap: scaffold
+Panduan fase: "Baca AGENTS.md dan docs/. Kerjakan Fase 0 roadmap: scaffold
 proyek, token desain, toggle tema, dan buktikan halaman kosong tampil
 benar di kedua tema, desktop dan mobile."
 
@@ -77,7 +77,7 @@ benar di kedua tema, desktop dan mobile."
 - [x] Rate limit server + aturan anti-spam dasar + proteksi peran server di `/admin` & API
 - [x] Halaman aturan komunitas & privasi bilingual (`/aturan`)
 
-Prompt: "Kerjakan Fase 6: moderasi dan keamanan. Uji skenario spam,
+Panduan fase: "Kerjakan Fase 6: moderasi dan keamanan. Uji skenario spam,
 laporan palsu, dan pengguna yang mencoba mengakses panel moderator."
 
 ## Fase 6b — Perbaikan adversarial menyeluruh (17 Desember 2026)

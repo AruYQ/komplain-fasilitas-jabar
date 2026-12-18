@@ -1,6 +1,6 @@
-# `.agents/` — Workspace Rules & Skills (Antigravity)
+# `.agents/` — Aturan & Panduan Kerja Tim
 
-Direktori ini berisi seluruh kustomisasi Antigravity tingkat proyek yang otomatis ditemukan dari akar repositori (`AGENTS.md`, `GEMINI.md`, `.agents/rules/*.md`, dan `.agents/skills/*/SKILL.md`).
+Direktori ini berisi aturan kerja dan panduan per fitur tingkat proyek yang dirujuk dari akar repositori (`AGENTS.md`, `.agents/rules/*.md`, dan `.agents/skills/*/SKILL.md`).
 
 Seluruh aturan di sini merupakan turunan operasional dari dokumen sumber kebenaran di `AGENTS.md`, `design/tokens.css`, dan `docs/01`–`docs/07`. Jika terjadi konflik, keputusan terkunci di `docs/07-DECISIONS-OPEN-QUESTIONS.md` dan `AGENTS.md` menjadi acuan utama.
 

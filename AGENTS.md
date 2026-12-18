@@ -1,7 +1,7 @@
-# AGENTS.md — Aturan untuk AI Agent
+# AGENTS.md — Aturan Pengembangan
 
-Dokumen ini adalah instruksi utama untuk AI agent apa pun yang mengerjakan
-repo ini (Antigravity, dll.). Baca dokumen ini **sebelum** menulis kode.
+Dokumen ini adalah panduan utama bagi siapa pun yang mengerjakan
+repo ini. Baca dokumen ini **sebelum** menulis kode.
 
 ## Urutan baca wajib
 

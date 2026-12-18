@@ -141,7 +141,7 @@ public/           Aset publik (gambar contoh berlabel, peta)
 | `docs/06-QA-AND-RELEASE.md` | Pengujian, moderasi, checklist rilis |
 | `docs/07-DECISIONS-OPEN-QUESTIONS.md` | Keputusan terkunci & pertanyaan terbuka |
 | `docs/11-RELEASE-WORKFLOW.md` | Workflow branch, preview, migrasi, dan deploy |
-| `AGENTS.md` | Aturan main untuk AI agent — baca pertama |
+| `AGENTS.md` | Aturan pengembangan — baca pertama |
 | `CONTRIBUTING.md` | Cara kerja: branch, PR, commit |
 
 ## Prinsip
