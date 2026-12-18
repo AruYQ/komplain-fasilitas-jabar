@@ -88,15 +88,6 @@ export function PhotoCarousel({
     </>
   );
 
-  const slideStyle = (photo: CarouselPhoto): React.CSSProperties | undefined =>
-    photo.blurDataUrl
-      ? {
-          backgroundImage: `url(${photo.blurDataUrl})`,
-          backgroundSize: 'cover',
-          backgroundPosition: 'center',
-        }
-      : undefined;
-
   return (
     <div
       className={`${styles.root} ${styles[variant]}`}
@@ -146,7 +137,6 @@ export function PhotoCarousel({
               key={photo.id}
               href={href}
               className={styles.slide}
-              style={slideStyle(photo)}
               onClick={onNavigate}
               aria-label={
                 locale === 'en'
@@ -162,7 +152,6 @@ export function PhotoCarousel({
               key={photo.id}
               type="button"
               className={styles.slide}
-              style={slideStyle(photo)}
               onClick={() => onOpen?.(i)}
               aria-label={
                 locale === 'en'

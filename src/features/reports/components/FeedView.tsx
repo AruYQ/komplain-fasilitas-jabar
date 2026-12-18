@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, useTransition } from 'react';
 import { Button, EmptyState } from '@/components/ui/Primitives';
 import { FeedCardSkeleton, FeedListSkeleton } from '@/components/ui/Skeleton';
+import { SkeletonImage } from '@/components/ui/SkeletonImage';
 import type { FeedQueryResult, FeedSortMode, ReportFeedItem } from '@/features/reports/types';
 import {
   FACILITY_CATEGORIES,
@@ -283,27 +284,12 @@ export function FeedView({
               const photo = item.primaryPhoto;
               if (!photo) return null;
               return (
-                <Link
-                  key={item.id}
-                  href={`/laporan/${item.id}`}
-                  className={styles.trendingCard}
-                  style={
-                    photo.blurDataUrl
-                      ? {
-                          backgroundImage: `url(${photo.blurDataUrl})`,
-                          backgroundSize: 'cover',
-                          backgroundPosition: 'center',
-                        }
-                      : undefined
-                  }
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
+                <Link key={item.id} href={`/laporan/${item.id}`} className={styles.trendingCard}>
+                  <SkeletonImage
                     src={photo.thumbPath}
                     alt={item.title}
                     className={styles.trendingImg}
                     loading="eager"
-                    decoding="async"
                   />
                   <span className={styles.trendingOverlay} aria-hidden="true" />
                   <div className={styles.trendingTopRow}>

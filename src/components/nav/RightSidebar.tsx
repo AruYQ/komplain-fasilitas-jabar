@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { WestJavaTileMap3D } from '@/features/map3d/WestJavaTileMap3D';
 import type { ProvinceStatsSummary, RegionStatsItem } from '@/features/reports/types';
 import { SectionErrorBoundary } from '@/components/ui/SectionErrorBoundary';
+import { SkeletonImage } from '@/components/ui/SkeletonImage';
 import { useI18n } from '@/lib/preferences-store';
 import { clearRecentPosts, useRecentPosts } from '@/lib/recent-posts-store';
 import styles from './RightSidebar.module.css';
@@ -170,17 +171,7 @@ export function RightSidebar({ regions, summary }: RightSidebarProps) {
                     </span>
                   </div>
                   {post.thumbPath ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={post.thumbPath}
-                      alt=""
-                      className={styles.recentThumb}
-                      loading="lazy"
-                      decoding="async"
-                      onError={(event) => {
-                        event.currentTarget.style.display = 'none';
-                      }}
-                    />
+                    <SkeletonImage src={post.thumbPath} alt="" className={styles.recentThumb} />
                   ) : null}
                 </Link>
               </li>

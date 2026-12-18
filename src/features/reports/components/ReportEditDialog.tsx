@@ -226,15 +226,7 @@ export function ReportEditDialog({
           />
           <div className={photoStyles.previewGrid}>
             {photos.map((photo, index) => (
-              <div
-                key={photo.storagePath}
-                className={photoStyles.previewCard}
-                style={
-                  photo.blurDataUrl
-                    ? { backgroundImage: `url(${photo.blurDataUrl})`, backgroundSize: 'cover' }
-                    : undefined
-                }
-              >
+              <div key={photo.storagePath} className={photoStyles.previewCard}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={photo.previewSrc}

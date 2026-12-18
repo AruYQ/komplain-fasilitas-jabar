@@ -35,7 +35,7 @@ Antarmuka forum publik yang tajam, bersih, cepat dipindai, dan nyaman dipakai la
 ## 4. Sistem Loading Nyata & Safety Nets
 
 - **Zero fake loading:** Tidak ada delay buatan. Semua `loading.tsx` dan `<Suspense>` menampilkan **Skeleton Shimmer geometris** persis ukuran kartu/peta/tabel (**CLS = 0**).
-- **Blur-Up Image (LQIP):** Foto yang diunggah lewat `/api/upload` menghasilkan `blurDataUrl` kecil di server (`sharp`) sehingga gambar tampil mulus tanpa *pop-in*.
+- **Skeleton foto:** Foto laporan/avatar/banner yang belum termuat tampil sebagai skeleton shimmer netral sesuai geometri wadahnya, lalu fade-in; bukan blur-up/LQIP (keputusan pemilik 2026-12-18). `blurDataUrl` tetap disimpan backend, tidak ditampilkan sebagai placeholder.
 - **Optimistic UI (`0ms` lag) + Rollback Jujur:** Vote Pill, komentar baru, dan pin wilayah merespons instan; bila server gagal, state kembali otomatis + toast error.
 - **Resilience:** `error.tsx` per rute, `SectionErrorBoundary` per widget, offline banner, dan **Form Draft Autosave** di `/lapor`.
 
