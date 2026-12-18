@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useI18n } from '@/lib/preferences-store';
 import { downloadImage } from '@/lib/download-image';
 import { pushToast } from '@/lib/toast-store';
@@ -34,14 +35,54 @@ export function ShareMenu({
 }: ShareMenuProps) {
   const { locale, t } = useI18n();
   const [open, setOpen] = useState(false);
+  const [menuPos, setMenuPos] = useState<{ top: number; left: number } | null>(null);
   const anchorRef = useRef<HTMLDivElement | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+
+  // The menu is portalled to <body> with fixed positioning. Inside the
+  // card it was trapped in the action row's stacking context (z-index 1),
+  // so the next card's meta row painted over it no matter how high the
+  // menu's own z-index was.
+  const placeMenu = useCallback(() => {
+    const anchor = anchorRef.current;
+    if (!anchor) return;
+    const rect = anchor.getBoundingClientRect();
+    const menuWidth = menuRef.current?.offsetWidth ?? 208;
+    const menuHeight = menuRef.current?.offsetHeight ?? 320;
+    const margin = 8;
+    const left = Math.min(
+      Math.max(margin, rect.left),
+      Math.max(margin, window.innerWidth - menuWidth - margin),
+    );
+    const below = rect.bottom + 6;
+    const top =
+      below + menuHeight <= window.innerHeight - margin
+        ? below
+        : Math.max(margin, rect.top - menuHeight - 6);
+    setMenuPos({ top, left });
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    placeMenu();
+    // Second pass once the real menu size is known (flip/clamp exact).
+    const raf = requestAnimationFrame(placeMenu);
+    window.addEventListener('resize', placeMenu);
+    window.addEventListener('scroll', placeMenu, true);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener('resize', placeMenu);
+      window.removeEventListener('scroll', placeMenu, true);
+    };
+  }, [open, placeMenu]);
 
   useEffect(() => {
     if (!open) return;
 
     const handlePointerDown = (event: MouseEvent) => {
       const target = event.target as Node | null;
-      if (anchorRef.current && target && !anchorRef.current.contains(target)) {
+      if (target && !anchorRef.current?.contains(target) && !menuRef.current?.contains(target)) {
         setOpen(false);
       }
     };
@@ -49,6 +90,7 @@ export function ShareMenu({
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         setOpen(false);
+        triggerRef.current?.focus();
       }
     };
 
@@ -170,6 +212,7 @@ export function ShareMenu({
   return (
     <div className={styles.anchor} ref={anchorRef} onClick={(event) => event.stopPropagation()}>
       <button
+        ref={triggerRef}
         type="button"
         className={`${styles.trigger} ${compact ? styles.triggerCompact : ''} ${open ? styles.triggerOpen : ''}`}
         onClick={handleTriggerClick}
@@ -196,225 +239,239 @@ export function ShareMenu({
         <span className={styles.triggerLabel}>{t.feed.share}</span>
       </button>
 
-      {open ? (
-        <div className={styles.menu} role="menu" aria-label={t.feed.shareTitle}>
-          <a
-            href={whatsappHref}
-            target="_blank"
-            rel="noopener noreferrer"
-            role="menuitem"
-            className={styles.menuItem}
-            onClick={(event) => {
-              event.stopPropagation();
-              setOpen(false);
-            }}
-          >
-            <svg
-              className={styles.itemIcon}
-              viewBox="0 0 24 24"
-              width="16"
-              height="16"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.9"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
+      {open && typeof document !== 'undefined'
+        ? createPortal(
+            <div
+              ref={menuRef}
+              className={styles.menu}
+              role="menu"
+              aria-label={t.feed.shareTitle}
+              style={
+                menuPos
+                  ? { top: menuPos.top, left: menuPos.left }
+                  : { top: 0, left: 0, visibility: 'hidden' }
+              }
+              onClick={(event) => event.stopPropagation()}
             >
-              <path d="M3 21l1.65-3.8a9 9 0 1 1 3.4 2.9L3 21Z" />
-              <path d="M9 10a.5.5 0 0 0 1 0V9a.5.5 0 0 0-1 0v1a5 5 0 0 0 5 5h1a.5.5 0 0 0 0-1h-1a.5.5 0 0 0 0 1" />
-            </svg>
-            <span>{t.feed.shareWhatsApp}</span>
-          </a>
-
-          <a
-            href={xHref}
-            target="_blank"
-            rel="noopener noreferrer"
-            role="menuitem"
-            className={styles.menuItem}
-            onClick={(event) => {
-              event.stopPropagation();
-              setOpen(false);
-            }}
-          >
-            <svg
-              className={styles.itemIcon}
-              viewBox="0 0 24 24"
-              width="15"
-              height="15"
-              fill="currentColor"
-              aria-hidden="true"
-            >
-              <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
-            </svg>
-            <span>{t.feed.shareX}</span>
-          </a>
-
-          <a
-            href={facebookHref}
-            target="_blank"
-            rel="noopener noreferrer"
-            role="menuitem"
-            className={styles.menuItem}
-            onClick={(event) => {
-              event.stopPropagation();
-              setOpen(false);
-            }}
-          >
-            <svg
-              className={styles.itemIcon}
-              viewBox="0 0 24 24"
-              width="16"
-              height="16"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.9"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z" />
-            </svg>
-            <span>{t.feed.shareFacebook}</span>
-          </a>
-
-          <a
-            href={telegramHref}
-            target="_blank"
-            rel="noopener noreferrer"
-            role="menuitem"
-            className={styles.menuItem}
-            onClick={(event) => {
-              event.stopPropagation();
-              setOpen(false);
-            }}
-          >
-            <svg
-              className={styles.itemIcon}
-              viewBox="0 0 24 24"
-              width="16"
-              height="16"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.9"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <path d="m22 2-7 20-4-9-9-4Z" />
-              <path d="M22 2 11 13" />
-            </svg>
-            <span>{t.feed.shareTelegram}</span>
-          </a>
-
-          <div className={styles.divider} role="separator" />
-
-          {canNativeShare ? (
-            <button
-              type="button"
-              role="menuitem"
-              className={styles.menuItem}
-              onClick={handleNativeShare}
-            >
-              <svg
-                className={styles.itemIcon}
-                viewBox="0 0 24 24"
-                width="16"
-                height="16"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.9"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
+              <a
+                href={whatsappHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                role="menuitem"
+                className={styles.menuItem}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  setOpen(false);
+                }}
               >
-                <circle cx="18" cy="5" r="3" />
-                <circle cx="6" cy="12" r="3" />
-                <circle cx="18" cy="19" r="3" />
-                <line x1="8.59" y1="13.51" x2="15.42" y2="17.49" />
-                <line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
-              </svg>
-              <span>{t.feed.shareNative}</span>
-            </button>
-          ) : null}
+                <svg
+                  className={styles.itemIcon}
+                  viewBox="0 0 24 24"
+                  width="16"
+                  height="16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.9"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M3 21l1.65-3.8a9 9 0 1 1 3.4 2.9L3 21Z" />
+                  <path d="M9 10a.5.5 0 0 0 1 0V9a.5.5 0 0 0-1 0v1a5 5 0 0 0 5 5h1a.5.5 0 0 0 0-1h-1a.5.5 0 0 0 0 1" />
+                </svg>
+                <span>{t.feed.shareWhatsApp}</span>
+              </a>
 
-          {photoUrl ? (
-            <button
-              type="button"
-              role="menuitem"
-              className={styles.menuItem}
-              onClick={handleDownloadPhoto}
-            >
-              <svg
-                className={styles.itemIcon}
-                viewBox="0 0 24 24"
-                width="16"
-                height="16"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.9"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
+              <a
+                href={xHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                role="menuitem"
+                className={styles.menuItem}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  setOpen(false);
+                }}
               >
-                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                <path d="m7 10 5 5 5-5" />
-                <path d="M12 15V3" />
-              </svg>
-              <span>{t.feed.shareDownloadPhoto}</span>
-            </button>
-          ) : null}
+                <svg
+                  className={styles.itemIcon}
+                  viewBox="0 0 24 24"
+                  width="15"
+                  height="15"
+                  fill="currentColor"
+                  aria-hidden="true"
+                >
+                  <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
+                </svg>
+                <span>{t.feed.shareX}</span>
+              </a>
 
-          <button
-            type="button"
-            role="menuitem"
-            className={styles.menuItem}
-            onClick={handleCopyViralFormat}
-          >
-            <svg
-              className={styles.itemIcon}
-              viewBox="0 0 24 24"
-              width="16"
-              height="16"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.9"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M3 11v2a1 1 0 0 0 1 1h3l8 5V5L7 10H4a1 1 0 0 0-1 1Z" />
-              <path d="M19 9a5 5 0 0 1 0 6" />
-            </svg>
-            <span>{locale === 'en' ? 'Copy Viral Caption' : 'Salin Teks Viralkan'}</span>
-          </button>
+              <a
+                href={facebookHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                role="menuitem"
+                className={styles.menuItem}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  setOpen(false);
+                }}
+              >
+                <svg
+                  className={styles.itemIcon}
+                  viewBox="0 0 24 24"
+                  width="16"
+                  height="16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.9"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z" />
+                </svg>
+                <span>{t.feed.shareFacebook}</span>
+              </a>
 
-          <button
-            type="button"
-            role="menuitem"
-            className={styles.menuItem}
-            onClick={handleCopyLink}
-          >
-            <svg
-              className={styles.itemIcon}
-              viewBox="0 0 24 24"
-              width="16"
-              height="16"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.9"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
-              <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
-            </svg>
-            <span>{t.feed.shareCopyLink}</span>
-          </button>
-        </div>
-      ) : null}
+              <a
+                href={telegramHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                role="menuitem"
+                className={styles.menuItem}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  setOpen(false);
+                }}
+              >
+                <svg
+                  className={styles.itemIcon}
+                  viewBox="0 0 24 24"
+                  width="16"
+                  height="16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.9"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="m22 2-7 20-4-9-9-4Z" />
+                  <path d="M22 2 11 13" />
+                </svg>
+                <span>{t.feed.shareTelegram}</span>
+              </a>
+
+              <div className={styles.divider} role="separator" />
+
+              {canNativeShare ? (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className={styles.menuItem}
+                  onClick={handleNativeShare}
+                >
+                  <svg
+                    className={styles.itemIcon}
+                    viewBox="0 0 24 24"
+                    width="16"
+                    height="16"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.9"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <circle cx="18" cy="5" r="3" />
+                    <circle cx="6" cy="12" r="3" />
+                    <circle cx="18" cy="19" r="3" />
+                    <line x1="8.59" y1="13.51" x2="15.42" y2="17.49" />
+                    <line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
+                  </svg>
+                  <span>{t.feed.shareNative}</span>
+                </button>
+              ) : null}
+
+              {photoUrl ? (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className={styles.menuItem}
+                  onClick={handleDownloadPhoto}
+                >
+                  <svg
+                    className={styles.itemIcon}
+                    viewBox="0 0 24 24"
+                    width="16"
+                    height="16"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.9"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                    <path d="m7 10 5 5 5-5" />
+                    <path d="M12 15V3" />
+                  </svg>
+                  <span>{t.feed.shareDownloadPhoto}</span>
+                </button>
+              ) : null}
+
+              <button
+                type="button"
+                role="menuitem"
+                className={styles.menuItem}
+                onClick={handleCopyViralFormat}
+              >
+                <svg
+                  className={styles.itemIcon}
+                  viewBox="0 0 24 24"
+                  width="16"
+                  height="16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.9"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M3 11v2a1 1 0 0 0 1 1h3l8 5V5L7 10H4a1 1 0 0 0-1 1Z" />
+                  <path d="M19 9a5 5 0 0 1 0 6" />
+                </svg>
+                <span>{locale === 'en' ? 'Copy Viral Caption' : 'Salin Teks Viralkan'}</span>
+              </button>
+
+              <button
+                type="button"
+                role="menuitem"
+                className={styles.menuItem}
+                onClick={handleCopyLink}
+              >
+                <svg
+                  className={styles.itemIcon}
+                  viewBox="0 0 24 24"
+                  width="16"
+                  height="16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.9"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+                  <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+                </svg>
+                <span>{t.feed.shareCopyLink}</span>
+              </button>
+            </div>,
+            document.body,
+          )
+        : null}
     </div>
   );
 }

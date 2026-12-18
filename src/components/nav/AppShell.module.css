@@ -94,6 +94,10 @@
 
 .rightCol {
   min-width: 0;
+  /* Stretch to the full row height so the sticky rail inside has room
+     to travel; with align-items: start on the grid the column was only
+     as tall as its content and sticky could never engage. */
+  align-self: stretch;
 }
 
 .rightStickyRail {
@@ -101,6 +105,7 @@
   top: 56px;
   max-height: calc(100dvh - 56px);
   overflow-y: auto;
+  overscroll-behavior: contain;
   scrollbar-width: thin;
 }
 
