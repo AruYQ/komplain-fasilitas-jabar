@@ -672,8 +672,8 @@ export function ModerationPanel({
               }
               description={
                 locale === 'en'
-                  ? 'Accounts registered via Website or Google (/daftar or /masuk) will appear here for role promotion/demotion. Demo personas are configured separately.'
-                  : 'Akun Website atau Google yang mendaftar lewat /daftar atau /masuk akan muncul di sini untuk promosi/demosi role. Persona demo dikonfigurasi secara terpisah.'
+                  ? 'Every real account (Website, Google, or Supabase) appears here for role promotion/demotion, including accounts whose email is not verified yet. Demo personas are configured separately.'
+                  : 'Semua akun nyata (Website, Google, atau Supabase) muncul di sini untuk promosi/demosi role, termasuk akun yang emailnya belum terverifikasi. Persona demo dikonfigurasi secara terpisah.'
               }
             />
           ) : (
@@ -733,7 +733,12 @@ export function ModerationPanel({
                     const isSelf = u.id === viewerUserId;
                     const isUpdating = roleBusyId === u.id;
                     const meta = ROLE_META[u.role];
-                    const providerLabel = u.provider === 'google' ? 'Google' : 'Website';
+                    const providerLabel =
+                      u.provider === 'google'
+                        ? 'Google'
+                        : u.provider === 'supabase'
+                          ? 'Supabase'
+                          : 'Website';
 
                     return (
                       <article key={u.id} className={styles.userRow}>
@@ -746,6 +751,17 @@ export function ModerationPanel({
                               <span className={styles.userDisplayName}>{u.displayName}</span>
                               <span className={`${styles.userHandle} mono`}>u/{u.username}</span>
                               <span className={styles.providerPill}>{providerLabel}</span>
+                              <span
+                                className={`${styles.providerPill} ${u.emailVerified ? '' : styles.unverifiedPill}`}
+                              >
+                                {u.emailVerified
+                                  ? locale === 'en'
+                                    ? 'Email verified'
+                                    : 'Email terverifikasi'
+                                  : locale === 'en'
+                                    ? 'Email not verified yet'
+                                    : 'Email belum terverifikasi'}
+                              </span>
                               <span className={`${styles.roleBadge} ${meta.badgeClass}`}>
                                 {locale === 'en' ? meta.en : meta.id}
                               </span>

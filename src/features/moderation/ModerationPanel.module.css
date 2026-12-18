@@ -577,6 +577,10 @@
   color: var(--muted);
 }
 
+.unverifiedPill {
+  color: var(--status-terverifikasi);
+}
+
 .providerPill {
   padding: 0.08rem 0.48rem;
   border-radius: var(--radius-pill);
