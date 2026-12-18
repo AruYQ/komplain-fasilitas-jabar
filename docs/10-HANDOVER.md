@@ -1,6 +1,6 @@
-# 10 — Dokumen Handover untuk GPT Codex (Antigravity IDE)
+# 10 — Dokumen Serah Terima Pengembangan
 
-Dokumen ini disiapkan agar **GPT Codex** (maupun AI agent lain di Antigravity IDE) dapat langsung melanjutkan pengembangan **Komplain Fasilitas Jawa Barat (`Komplain Jabar`)** dengan konteks penuh, tanpa melanggar aturan produk, arsitektur, keamanan, maupun batas Free Tier.
+Dokumen ini disiapkan agar pengembang berikutnya dapat langsung melanjutkan pengembangan **Komplain Fasilitas Jawa Barat (`Komplain Jabar`)** dengan konteks penuh, tanpa melanggar aturan produk, arsitektur, keamanan, maupun batas Free Tier.
 
 ---
 
@@ -18,7 +18,7 @@ Dokumen ini disiapkan agar **GPT Codex** (maupun AI agent lain di Antigravity ID
 
 ## 2. Urutan Baca Wajib Sebelum Mengubah Kode
 
-Codex harus membaca dokumen berikut secara ringkas sebelum menyentuh kode:
+Baca dokumen berikut secara ringkas sebelum menyentuh kode:
 
 1. `AGENTS.md` — aturan kerja, definisi selesai (DoD), privasi, dan konvensi bahasa.
 2. `docs/01-PRD.md` — ruang lingkup MVP & fitur yang dilarang ditambah tanpa izin pemilik.
@@ -99,15 +99,15 @@ Saat ini seluruh 7 file tes (35 test Vitest), `tsc --noEmit`, `eslint .`, `prett
 
 ---
 
-## 7. Prompt Starter Siap Tempel untuk GPT Codex
+## 7. Ringkasan Serah Terima
 
-Salin dan tempel prompt di bawah ini saat memulai sesi baru di ekstensi **GPT Codex**:
+Ringkasan konteks untuk memulai sesi pengembangan baru:
 
 ```text
-Kamu adalah engineering agent yang melanjutkan proyek "Komplain Fasilitas Jawa Barat" di repo ini.
+Dokumen ini merangkum konteks proyek "Komplain Fasilitas Jawa Barat" di repo ini.
 Baca berurutan:
 1. AGENTS.md
-2. docs/10-CODEX-HANDOVER.md
+2. docs/10-HANDOVER.md
 3. docs/07-DECISIONS-OPEN-QUESTIONS.md
 
 Patuhi seluruh aturan terkunci:
@@ -116,6 +116,5 @@ Patuhi seluruh aturan terkunci:
 - Setiap perubahan schema/data harus sinkron di supabase-store.ts dan local-store.ts serta lolos:
   npm run format && npm run test && npm run typecheck && npm run lint && npm run format:check && npm run build
 
-Ringkas pemahamanmu singkat, lalu kerjakan permintaan berikutnya dari saya:
-[TULIS TUGAS / FITUR YANG DIINGINKAN DI SINI]
+Lanjutkan dari fase aktif di roadmap dan catat setiap keputusan baru di docs/07.
 ```

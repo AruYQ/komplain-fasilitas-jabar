@@ -17,7 +17,7 @@ tidak mengarang jawabannya.
 | 2026-12-15 | Status "selesai" = klaim komunitas berbukti foto, dinyatakan jujur di UI | Belum ada kerja sama instansi |
 | 2026-12-15 | Data contoh wajib dilabeli; daerah kosong = "belum ada data" | Statistik tidak boleh menipu |
 | 2026-12-15 | Stack final: Next.js (App Router) + TypeScript strict + CSS Custom Properties (`design/tokens.css`) + Supabase + Vercel | Dikonfirmasi pemilik pada Fase 0; SSR untuk halaman publik/statistik, gratis untuk mulai, satu codebase |
-| 2026-12-15 | Pengembangan di Antigravity, repo ini sumber arahnya | Pilihan pemilik |
+| 2026-12-15 | Pengembangan berpusat di repo ini sebagai sumber arahnya | Pilihan pemilik |
 | 2026-12-15 | Repo private selama pengembangan | Belum rilis; kolaborator ditambah manual |
 | 2026-12-17 | Notifikasi laporan baru di wilayah yang diikuti cukup di dalam web (in-app), tanpa email/push | Arahan pemilik menanggapi umpan balik Rafa; wilayah diikuti = follow per akun yang tersimpan di server; pin sidebar adalah preferensi lokal browser yang terpisah (pin bawaan Bandung/Bekasi bukan langganan notifikasi) |
 | 2026-12-17 | Pencarian bisa difilter per jenis (Semua/Laporan/Profil/Wilayah); scope Laporan tidak menampilkan profil, dan chip wilayah aktif tetap membatasi laporan+profil ke kota itu | Arahan pemilik agar pencarian masalah tidak tercampur profil orang, dan pencarian di dalam kota tetap spesifik |

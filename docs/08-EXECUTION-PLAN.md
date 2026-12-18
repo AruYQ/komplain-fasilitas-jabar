@@ -34,7 +34,7 @@ flowchart TD
 
 ### Tahap Fondasi — General & Per-Feature Rules + Skills (Status: Selesai)
 
-- **Tujuan:** Menanamkan seluruh aturan terkunci (`AGENTS.md`, `docs/01`–`docs/07`, audit kontras `design/tokens.css`, dan antisipasi celah lintas dokumen) ke sistem kustomisasi Antigravity (`.agents/`) sebelum menulis kode aplikasi.
+- **Tujuan:** Menanamkan seluruh aturan terkunci (`AGENTS.md`, `docs/01`–`docs/07`, audit kontras `design/tokens.css`, dan antisipasi celah lintas dokumen) ke panduan kerja tim (`.agents/`) sebelum menulis kode aplikasi.
 - **Output:**
   - 2 General Rules (`always_on`): `00-general-workflow-and-governance.md`, `01-general-design-system.md`.
   - 6 Per-Feature Rules (`model_decision`): navbar/UI shell, DB/auth/storage, feed/reports/voting, peta 3D, statistik, moderasi/keamanan.

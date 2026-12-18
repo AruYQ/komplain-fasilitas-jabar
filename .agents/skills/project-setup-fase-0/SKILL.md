@@ -18,7 +18,7 @@ Target checklist: `docs/05-ROADMAP-TASKS.md` (Fase 0 — Setup proyek).
 
 ## 2. Scaffold Next.js + Kualitas Kode
 
-1. Inisialisasi proyek Next.js (App Router, `src/` directory, TypeScript, ESLint) tanpa menimpa dokumen repo (`README.md`, `AGENTS.md`, `GEMINI.md`, `CONTRIBUTING.md`, `docs/`, `design/`, `.agents/`).
+1. Inisialisasi proyek Next.js (App Router, `src/` directory, TypeScript, ESLint) tanpa menimpa dokumen repo (`README.md`, `AGENTS.md`, `CONTRIBUTING.md`, `docs/`, `design/`, `.agents/`).
 2. Pastikan `tsconfig.json` mengaktifkan `"strict": true` dan path alias `@/*` mengarah ke `./src/*`.
 3. Pasang dan konfigurasi **Prettier** + integrasi ESLint agar gaya kode konsisten untuk kerja berdua.
 4. Siapkan struktur direktori target sesuai `docs/03-ARCHITECTURE.md`:
