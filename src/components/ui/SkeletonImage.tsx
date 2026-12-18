@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import styles from './SkeletonImage.module.css';
 
 interface SkeletonImageProps {
@@ -37,7 +37,21 @@ export function SkeletonImage({
     state: 'loading',
   });
   const state = tracked.src === src ? tracked.state : 'loading';
-  const setState = (next: 'loading' | 'loaded' | 'error') => setTracked({ src, state: next });
+  // Bail out when nothing changed: the ref callback below runs on every
+  // render for cached (complete) images, and an unconditional setState
+  // with a fresh object loops render -> ref -> setState forever
+  // (React error #185, maximum update depth exceeded).
+  const setState = useCallback(
+    (next: 'loading' | 'loaded' | 'error') =>
+      setTracked((prev) => (prev.src === src && prev.state === next ? prev : { src, state: next })),
+    [src],
+  );
+  const imgRef = useCallback(
+    (node: HTMLImageElement | null) => {
+      if (node?.complete && node.naturalWidth > 0) setState('loaded');
+    },
+    [setState],
+  );
 
   return (
     <span
@@ -70,9 +84,7 @@ export function SkeletonImage({
       ) : null}
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
-        ref={(node) => {
-          if (node?.complete && node.naturalWidth > 0) setState('loaded');
-        }}
+        ref={imgRef}
         src={src}
         alt={alt}
         className={`${styles.img} ${state === 'loaded' ? styles.imgLoaded : ''} ${imgClassName ?? ''}`}

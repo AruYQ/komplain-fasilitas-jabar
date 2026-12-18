@@ -4,7 +4,6 @@ import { Button, ErrorState } from '@/components/ui/Primitives';
 import { useI18n } from '@/lib/preferences-store';
 
 export default function RootError({
-  error,
   reset,
 }: {
   error: Error & { digest?: string };
@@ -15,7 +14,7 @@ export default function RootError({
   return (
     <ErrorState
       title={t.errors.genericTitle}
-      description={error.message || t.errors.genericBody}
+      description={t.errors.genericBody}
       action={
         <Button variant="brand" onClick={reset}>
           {t.errors.retry}

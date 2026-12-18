@@ -60,7 +60,7 @@ export function ShareMenu({
       below + menuHeight <= window.innerHeight - margin
         ? below
         : Math.max(margin, rect.top - menuHeight - 6);
-    setMenuPos({ top, left });
+    setMenuPos((prev) => (prev && prev.top === top && prev.left === left ? prev : { top, left }));
   }, []);
 
   useLayoutEffect(() => {
