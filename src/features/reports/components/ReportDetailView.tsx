@@ -6,7 +6,12 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, FlairBadge, SeedBadge, StatusBadge } from '@/components/ui/Primitives';
 import { SkeletonImage } from '@/components/ui/SkeletonImage';
 import type { ReportCommentItem, ReportDetailItem } from '@/features/reports/types';
-import type { ReportStatus } from '@/lib/constants';
+import {
+  legalStatusTargets,
+  statusChangeNeedsReason,
+  STATUS_REASON_MIN_LENGTH,
+  type ReportStatus,
+} from '@/lib/constants';
 import { useDummyUser } from '@/lib/dummy-auth';
 import { isModeratorRole } from '@/lib/dummy-personas-utils';
 import { formatRelativeTime } from '@/lib/format';
@@ -139,8 +144,11 @@ export function ReportDetailView({
   const setLightboxPhoto = (value: null) => setLightbox(value);
   const lightboxTouchX = useRef<number | null>(null);
 
-  // Moderator quick status state
-  const [nextStatus, setNextStatus] = useState<ReportStatus>(report.status);
+  // Moderator quick status state. Default to the first legal transition so
+  // Save never starts on the current (illegal same-status) value.
+  const [nextStatus, setNextStatus] = useState<ReportStatus>(
+    () => legalStatusTargets(report.status, report.statusBeforeHide)[0] ?? report.status,
+  );
   const [statusNote, setStatusNote] = useState('');
   const [proofPhoto, setProofPhoto] = useState<{
     storagePath: string;
@@ -153,6 +161,14 @@ export function ReportDetailView({
   const postMenuRef = useRef<HTMLDivElement | null>(null);
 
   const isMod = isModeratorRole(user?.role);
+  const legalTargets = legalStatusTargets(report.status, report.statusBeforeHide);
+  // Derive the effective selection so a status change (e.g. after Save)
+  // never leaves the panel pointing at a now-illegal target.
+  const effectiveNextStatus = legalTargets.includes(nextStatus)
+    ? nextStatus
+    : (legalTargets[0] ?? report.status);
+  const statusNeedsReason = statusChangeNeedsReason(report.status, effectiveNextStatus);
+  const statusNeedsProof = effectiveNextStatus === 'selesai';
 
   const commentTree = useMemo(() => buildCommentTree(report.comments), [report.comments]);
 
@@ -501,15 +517,39 @@ export function ReportDetailView({
 
   const handleStatusUpdate = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (!legalTargets.includes(effectiveNextStatus)) {
+      pushToast(
+        locale === 'en'
+          ? 'That status change is not allowed from the current status.'
+          : 'Perubahan status itu tidak diizinkan dari status laporan saat ini.',
+        'accent',
+      );
+      return;
+    }
+    if (statusNeedsReason && statusNote.trim().length < STATUS_REASON_MIN_LENGTH) {
+      pushToast(
+        locale === 'en'
+          ? `A reason of at least ${STATUS_REASON_MIN_LENGTH} characters is required for this status change.`
+          : `Alasan wajib diisi (min. ${STATUS_REASON_MIN_LENGTH} karakter) untuk perubahan status ini.`,
+        'accent',
+      );
+      return;
+    }
+    if (statusNeedsProof && !proofPhoto) {
+      pushToast(t.moderation.proofPhotoRequired, 'accent');
+      return;
+    }
     setUpdatingStatus(true);
     try {
       const res = await fetch(`/api/reports/${encodeURIComponent(report.id)}/status`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          toStatus: nextStatus,
-          note: statusNote,
-          proofPhoto,
+          toStatus: effectiveNextStatus,
+          note: statusNote.trim() ? statusNote : null,
+          // Proof photo belongs only to the Resolved transition; sending a
+          // stale upload with e.g. Hidden made the server reject the save.
+          proofPhoto: statusNeedsProof ? proofPhoto : null,
         }),
       });
       const data = (await res.json()) as ReportDetailItem & { error?: string };
@@ -1363,63 +1403,77 @@ export function ReportDetailView({
                   <select
                     id="mod-next-status"
                     className={styles.modSelect}
-                    value={nextStatus}
+                    value={effectiveNextStatus}
                     onChange={(event) => setNextStatus(event.target.value as ReportStatus)}
                   >
-                    <option value="baru">{t.status.baru}</option>
-                    <option value="terverifikasi">{t.status.terverifikasi}</option>
-                    <option value="ditangani">{t.status.ditangani}</option>
-                    <option value="selesai">{t.status.selesai}</option>
-                    <option value="disembunyikan">{t.status.disembunyikan}</option>
+                    {legalTargets.map((status) => (
+                      <option key={status} value={status}>
+                        {t.status[status]}
+                      </option>
+                    ))}
                   </select>
                 </div>
 
-                <div className={styles.modField}>
-                  <span className={styles.smallLabel}>
-                    {t.detail.afterPhoto}{' '}
-                    <span className={styles.optionalNote}>
-                      ({locale === 'en' ? 'required for Resolved' : 'wajib untuk Selesai'})
-                    </span>
-                  </span>
-                  <input
-                    ref={proofInputRef}
-                    id="mod-proof-file"
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    disabled={uploadingProof}
-                    onChange={handleProofUpload}
-                    className={styles.hiddenInput}
-                  />
-                  <div className={styles.proofControlRow}>
-                    <button
-                      type="button"
-                      className={styles.proofPickerBtn}
-                      disabled={uploadingProof}
-                      onClick={() => proofInputRef.current?.click()}
-                    >
-                      {uploadingProof
-                        ? t.reportForm.uploadingPhoto
-                        : proofPhoto
-                          ? locale === 'en'
-                            ? 'Replace proof photo'
-                            : 'Ganti foto bukti'
-                          : locale === 'en'
-                            ? 'Upload proof photo'
-                            : 'Unggah foto bukti'}
-                    </button>
-                    {proofPhoto ? (
-                      <span className={`${styles.proofReady} mono`}>
-                        {locale === 'en' ? 'Proof ready' : 'Bukti siap'}
+                {statusNeedsProof ? (
+                  <div className={styles.modField}>
+                    <span className={styles.smallLabel}>
+                      {t.detail.afterPhoto}{' '}
+                      <span className={styles.optionalNote}>
+                        ({locale === 'en' ? 'required for Resolved' : 'wajib untuk Selesai'})
                       </span>
-                    ) : null}
+                    </span>
+                    <input
+                      ref={proofInputRef}
+                      id="mod-proof-file"
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      disabled={uploadingProof}
+                      onChange={handleProofUpload}
+                      className={styles.hiddenInput}
+                    />
+                    <div className={styles.proofControlRow}>
+                      <button
+                        type="button"
+                        className={styles.proofPickerBtn}
+                        disabled={uploadingProof}
+                        onClick={() => proofInputRef.current?.click()}
+                      >
+                        {uploadingProof
+                          ? t.reportForm.uploadingPhoto
+                          : proofPhoto
+                            ? locale === 'en'
+                              ? 'Replace proof photo'
+                              : 'Ganti foto bukti'
+                            : locale === 'en'
+                              ? 'Upload proof photo'
+                              : 'Unggah foto bukti'}
+                      </button>
+                      {proofPhoto ? (
+                        <span className={`${styles.proofReady} mono`}>
+                          {locale === 'en' ? 'Proof ready' : 'Bukti siap'}
+                        </span>
+                      ) : null}
+                    </div>
                   </div>
-                </div>
+                ) : null}
               </div>
 
+              {statusNeedsReason ? (
+                <p className={styles.optionalNote}>
+                  {locale === 'en'
+                    ? `Reason required (min. ${STATUS_REASON_MIN_LENGTH} characters) for the audit log.`
+                    : `Alasan wajib diisi (min. ${STATUS_REASON_MIN_LENGTH} karakter) untuk catatan audit.`}
+                </p>
+              ) : null}
               <textarea
                 className={styles.modTextarea}
                 rows={2}
-                placeholder={t.moderation.noteLabel}
+                aria-label={
+                  statusNeedsReason ? t.moderation.moderationReason : t.moderation.noteLabel
+                }
+                placeholder={
+                  statusNeedsReason ? t.moderation.moderationReason : t.moderation.noteLabel
+                }
                 value={statusNote}
                 onChange={(event) => setStatusNote(event.target.value)}
               />
@@ -1429,7 +1483,13 @@ export function ReportDetailView({
                   type="submit"
                   variant="brand"
                   size="sm"
-                  disabled={updatingStatus || uploadingProof}
+                  disabled={
+                    updatingStatus ||
+                    uploadingProof ||
+                    !legalTargets.includes(effectiveNextStatus) ||
+                    (statusNeedsReason && statusNote.trim().length < STATUS_REASON_MIN_LENGTH) ||
+                    (statusNeedsProof && !proofPhoto)
+                  }
                 >
                   {t.moderation.saveStatus}
                 </Button>

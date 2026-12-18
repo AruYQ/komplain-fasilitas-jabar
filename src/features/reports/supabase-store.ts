@@ -91,6 +91,7 @@ interface SummaryRow {
   edited_at?: string | null;
   edit_count?: number | null;
   resolved_at: string | null;
+  status_before_hide?: ReportStatus | null;
   vote_count: number;
   comment_count: number;
   has_photo: boolean;
@@ -404,6 +405,7 @@ async function hydrateFeedItems(
       title: r.title,
       body: r.body,
       status: r.status,
+      statusBeforeHide: r.status_before_hide ?? null,
       districtName: r.district_name,
       locationLabel: r.location_label,
       isSeed: r.is_seed,
@@ -1145,7 +1147,7 @@ export async function addComment(input: {
 }): Promise<ReportCommentItem> {
   const reportUuid = normalizeReportId(input.reportId);
   if (!reportUuid) {
-    throw new RepositoryError('Laporan tidak ditemukan.', 404);
+    throw new RepositoryError('Laporan tidak ditemukan.', 404, 'report_not_found');
   }
   const body = sanitizePlainText(input.body);
   assertGraphemeLength(
@@ -1329,6 +1331,7 @@ export async function updateReportStatus(input: {
     throw new RepositoryError(
       'Hanya moderator atau admin yang dapat mengubah status laporan.',
       403,
+      'forbidden',
     );
   }
   const reportUuid = normalizeReportId(input.reportId);
@@ -1342,12 +1345,14 @@ export async function updateReportStatus(input: {
     throw new RepositoryError(
       'Foto bukti selesai hanya boleh disertakan pada transisi ke status selesai.',
       400,
+      'status_proof_not_allowed',
     );
   }
   if (input.toStatus === 'disembunyikan' && (!note || graphemeLength(note) < 5)) {
     throw new RepositoryError(
       'Alasan penyembunyian wajib diisi (min. 5 karakter) untuk jejak audit moderasi.',
       400,
+      'status_reason_required',
     );
   }
 
@@ -1365,7 +1370,7 @@ export async function updateReportStatus(input: {
       !isAllowedReportMediaUrl(input.proofPhoto.storagePath) ||
       !isAllowedReportMediaUrl(input.proofPhoto.thumbPath)
     ) {
-      throw new RepositoryError('Tautan foto bukti tidak valid.', 400);
+      throw new RepositoryError('Tautan foto bukti tidak valid.', 400, 'photo_invalid');
     }
     validatedProof = {
       storage_path: input.proofPhoto.storagePath,
@@ -1377,26 +1382,45 @@ export async function updateReportStatus(input: {
   const { client, secret } = getWriteCtx();
   const { data: current, error: currentError } = await client
     .from('reports')
-    .select('status')
+    .select('status, status_before_hide')
     .eq('id', reportUuid)
     .maybeSingle();
   if (currentError) throw mapSupabaseError('status_current', currentError, 'Gagal memuat laporan.');
-  if (!current) throw new RepositoryError('Laporan tidak ditemukan.', 404);
+  if (!current) throw new RepositoryError('Laporan tidak ditemukan.', 404, 'report_not_found');
   assertStatusTransition(current.status as ReportStatus, input.toStatus);
-  if (current.status === 'disembunyikan' && (!note || graphemeLength(note) < 5)) {
-    throw new RepositoryError('Alasan menampilkan kembali wajib diisi (min. 5 karakter).', 400);
+  if (current.status === 'disembunyikan') {
+    if (!note || graphemeLength(note) < 5) {
+      throw new RepositoryError(
+        'Alasan menampilkan kembali wajib diisi (min. 5 karakter).',
+        400,
+        'status_reason_required',
+      );
+    }
+    const restoreTo = (current.status_before_hide as ReportStatus | null) ?? 'baru';
+    if (input.toStatus !== restoreTo) {
+      throw new RepositoryError(
+        `Laporan hanya dapat ditampilkan kembali ke status ${restoreTo}.`,
+        409,
+        'status_transition_invalid',
+      );
+    }
   }
   if (
     current.status === 'selesai' &&
     input.toStatus === 'ditangani' &&
     (!note || graphemeLength(note) < 5)
   ) {
-    throw new RepositoryError('Alasan membuka kembali wajib diisi (min. 5 karakter).', 400);
+    throw new RepositoryError(
+      'Alasan membuka kembali wajib diisi (min. 5 karakter).',
+      400,
+      'status_reason_required',
+    );
   }
   if (input.toStatus === 'selesai' && !validatedProof) {
     throw new RepositoryError(
       'Status Selesai wajib disertai unggahan foto bukti baru pada transisi ini.',
       400,
+      'status_proof_required',
     );
   }
 
@@ -1416,7 +1440,7 @@ export async function updateReportStatus(input: {
 
   const updated = await getReportDetail(reportUuid, input.actor.userId, true);
   if (!updated) {
-    throw new RepositoryError('Laporan tidak ditemukan.', 404);
+    throw new RepositoryError('Laporan tidak ditemukan.', 404, 'report_not_found');
   }
   return updated;
 }
@@ -1580,6 +1604,7 @@ export async function listModerationData(actor: ActiveSession): Promise<{
     created_at: String(r.created_at),
     updated_at: String(r.updated_at),
     resolved_at: (r.resolved_at as string | null) ?? null,
+    status_before_hide: (r.status_before_hide as ReportStatus | null) ?? null,
     vote_count: 0,
     comment_count: 0,
     has_photo: false,

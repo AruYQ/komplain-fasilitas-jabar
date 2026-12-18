@@ -1922,6 +1922,7 @@ function toFeedItem(
     title: report.title,
     body: report.body,
     status: report.status,
+    statusBeforeHide: report.statusBeforeHide ?? null,
     districtName: report.districtName,
     locationLabel: report.locationLabel,
     isSeed: report.isSeed,
@@ -2804,6 +2805,7 @@ export async function updateReportStatus(input: {
     throw new RepositoryError(
       'Hanya moderator atau admin yang dapat mengubah status laporan.',
       403,
+      'forbidden',
     );
   }
 
@@ -2819,6 +2821,7 @@ export async function updateReportStatus(input: {
       throw new RepositoryError(
         'Alasan penyembunyian wajib diisi (min. 5 karakter) untuk jejak audit moderasi.',
         400,
+        'status_reason_required',
       );
     }
   }
@@ -2826,6 +2829,7 @@ export async function updateReportStatus(input: {
     throw new RepositoryError(
       'Foto bukti selesai hanya boleh disertakan pada transisi ke status selesai.',
       400,
+      'status_proof_not_allowed',
     );
   }
 
@@ -2843,7 +2847,7 @@ export async function updateReportStatus(input: {
       !isAllowedReportMediaUrl(input.proofPhoto.storagePath) ||
       !isAllowedReportMediaUrl(input.proofPhoto.thumbPath)
     ) {
-      throw new RepositoryError('Tautan foto bukti tidak valid.', 400);
+      throw new RepositoryError('Tautan foto bukti tidak valid.', 400, 'photo_invalid');
     }
     validatedProofPhoto = {
       storagePath: input.proofPhoto.storagePath,
@@ -2855,7 +2859,7 @@ export async function updateReportStatus(input: {
   return mutateDb((db) => {
     const report = db.reports.find((r) => r.id === input.reportId);
     if (!report) {
-      throw new RepositoryError('Laporan tidak ditemukan.', 404);
+      throw new RepositoryError('Laporan tidak ditemukan.', 404, 'report_not_found');
     }
     assertStatusTransition(report.status, input.toStatus);
 
@@ -2863,25 +2867,35 @@ export async function updateReportStatus(input: {
       // Unhide: moderator/admin only (checked above), reason mandatory, and
       // only back to the status it was hidden from.
       if (!note || graphemeLength(note) < 5) {
-        throw new RepositoryError('Alasan menampilkan kembali wajib diisi (min. 5 karakter).', 400);
+        throw new RepositoryError(
+          'Alasan menampilkan kembali wajib diisi (min. 5 karakter).',
+          400,
+          'status_reason_required',
+        );
       }
       const restoreTo = report.statusBeforeHide ?? 'baru';
       if (input.toStatus !== restoreTo) {
         throw new RepositoryError(
           `Laporan hanya dapat ditampilkan kembali ke status ${restoreTo}.`,
           409,
+          'status_transition_invalid',
         );
       }
     }
     if (report.status === 'selesai' && input.toStatus === 'ditangani') {
       if (!note || graphemeLength(note) < 5) {
-        throw new RepositoryError('Alasan membuka kembali wajib diisi (min. 5 karakter).', 400);
+        throw new RepositoryError(
+          'Alasan membuka kembali wajib diisi (min. 5 karakter).',
+          400,
+          'status_reason_required',
+        );
       }
     }
     if (input.toStatus === 'selesai' && !validatedProofPhoto) {
       throw new RepositoryError(
         'Status Selesai wajib disertai unggahan foto bukti baru pada transisi ini.',
         400,
+        'status_proof_required',
       );
     }
 

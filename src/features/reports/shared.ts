@@ -1,4 +1,9 @@
-import { FACILITY_CATEGORIES, WEST_JAVA_REGIONS, type CategorySlug } from '@/lib/constants';
+import {
+  FACILITY_CATEGORIES,
+  STATUS_TRANSITIONS,
+  WEST_JAVA_REGIONS,
+  type CategorySlug,
+} from '@/lib/constants';
 import {
   graphemeLength,
   isAllowedReportMediaUrl,
@@ -38,27 +43,18 @@ export const REPORT_BODY_MAX = 4000;
 export const COMMENT_MIN = 2;
 export const COMMENT_MAX = 1500;
 
-/**
- * Explicit moderator status machine. Same-status and unlisted transitions
- * are illegal (409). `disembunyikan` may only return to the status it was
- * hidden from (handled by stores, which remember it); the generic unhide
- * targets listed here are the only legal exits. `selesai -> ditangani` is
- * the reopen path and clears resolvedAt.
- */
-export const STATUS_TRANSITIONS: Record<ReportStatus, readonly ReportStatus[]> = {
-  baru: ['terverifikasi', 'ditangani', 'selesai', 'disembunyikan'],
-  terverifikasi: ['ditangani', 'selesai', 'disembunyikan'],
-  ditangani: ['terverifikasi', 'selesai', 'disembunyikan'],
-  selesai: ['ditangani', 'disembunyikan'],
-  disembunyikan: ['baru', 'terverifikasi', 'ditangani', 'selesai'],
-};
+export { STATUS_TRANSITIONS };
 
 export function assertStatusTransition(from: ReportStatus, to: ReportStatus): void {
   if (from === to) {
-    throw new RepositoryError(`Laporan sudah berstatus ${to}.`, 409);
+    throw new RepositoryError(`Laporan sudah berstatus ${to}.`, 409, 'status_transition_invalid');
   }
   if (!STATUS_TRANSITIONS[from].includes(to)) {
-    throw new RepositoryError(`Transisi status ${from} ke ${to} tidak diizinkan.`, 409);
+    throw new RepositoryError(
+      `Transisi status ${from} ke ${to} tidak diizinkan.`,
+      409,
+      'status_transition_invalid',
+    );
   }
 }
 
@@ -97,6 +93,8 @@ export class RepositoryError extends Error {
   constructor(
     message: string,
     public readonly statusCode: number = 400,
+    /** Stable machine-readable code for localized client messages. */
+    public readonly code?: string,
   ) {
     super(message);
     this.name = 'RepositoryError';

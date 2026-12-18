@@ -59,6 +59,11 @@ export type ApiErrorCode =
   | 'photo_invalid'
   | 'photo_required'
   | 'forbidden'
+  | 'status_transition_invalid'
+  | 'status_reason_required'
+  | 'status_proof_required'
+  | 'status_proof_not_allowed'
+  | 'status_update_failed'
   | 'notifications_failed';
 
 export interface Dictionary {
@@ -810,6 +815,12 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
         photo_invalid: 'Jenis foto tidak dikenali.',
         photo_required: 'Berkas foto wajib disertakan.',
         forbidden: 'Anda tidak memiliki akses untuk tindakan ini.',
+        status_transition_invalid:
+          'Perubahan status itu tidak diizinkan dari status laporan saat ini.',
+        status_reason_required: 'Alasan wajib diisi (min. 5 karakter) untuk perubahan status ini.',
+        status_proof_required: 'Status Selesai wajib disertai foto bukti sesudah.',
+        status_proof_not_allowed: 'Foto bukti hanya boleh disertakan untuk status Selesai.',
+        status_update_failed: 'Gagal memperbarui status laporan. Coba lagi sebentar lagi.',
         notifications_failed: 'Gagal memuat notifikasi. Coba lagi sebentar lagi.',
       },
     },
@@ -1247,6 +1258,11 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
         photo_invalid: 'Unrecognized photo type.',
         photo_required: 'A photo file is required.',
         forbidden: 'You do not have access to this action.',
+        status_transition_invalid: 'That status change is not allowed from the current status.',
+        status_reason_required: 'A reason (min. 5 characters) is required for this status change.',
+        status_proof_required: 'Resolved status requires an after-photo proof.',
+        status_proof_not_allowed: 'Proof photo may only be attached for Resolved status.',
+        status_update_failed: 'Failed to update report status. Please try again shortly.',
         notifications_failed: 'Could not load notifications. Please try again shortly.',
       },
     },

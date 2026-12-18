@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { Button, EmptyState, ErrorState, SeedBadge, StatusBadge } from '@/components/ui/Primitives';
 import type { ContentFlagItem, ReportFeedItem } from '@/features/reports/types';
 import type { AdminUserSummary } from '@/lib/auth-users-store';
-import type { ReportStatus } from '@/lib/constants';
+import { legalStatusTargets, type ReportStatus } from '@/lib/constants';
 import { formatRelativeTime } from '@/lib/format';
 import { useI18n } from '@/lib/preferences-store';
 import type { UserRole } from '@/lib/supabase/types';
@@ -44,6 +44,8 @@ export function ModerationPanel({
   const [autoVerifying, setAutoVerifying] = useState(false);
   const [hideTargetId, setHideTargetId] = useState<string | null>(null);
   const [hideReason, setHideReason] = useState('');
+  const [unhideTargetId, setUnhideTargetId] = useState<string | null>(null);
+  const [unhideReason, setUnhideReason] = useState('');
 
   const ROLE_META: Record<UserRole, { id: string; en: string; badgeClass: string }> = {
     user: { id: 'Warga', en: 'Citizen', badgeClass: styles.roleBadgeUser ?? '' },
@@ -156,11 +158,11 @@ export function ModerationPanel({
           ? `Updated by moderator to ${t.status[toStatus]}.`
           : `Diubah moderator ke ${t.status[toStatus]}.`;
 
-    if (toStatus === 'disembunyikan' && note.length < 5) {
+    if ((toStatus === 'disembunyikan' || customNote !== undefined) && note.length < 5) {
       pushToast(
         locale === 'en'
-          ? 'Hide reason must be at least 5 characters.'
-          : 'Alasan penyembunyian minimal 5 karakter.',
+          ? 'A reason of at least 5 characters is required.'
+          : 'Alasan wajib diisi minimal 5 karakter.',
         'accent',
       );
       return;
@@ -194,6 +196,8 @@ export function ModerationPanel({
         }
         setHideTargetId(null);
         setHideReason('');
+        setUnhideTargetId(null);
+        setUnhideReason('');
       } else {
         const restored = hiddenReports.find((r) => r.id === reportId);
         if (restored) {
@@ -409,7 +413,12 @@ export function ModerationPanel({
                       <button
                         type="button"
                         className={styles.actionChip}
-                        disabled={isBusy || report.status === 'terverifikasi'}
+                        disabled={
+                          isBusy ||
+                          !legalStatusTargets(report.status, report.statusBeforeHide).includes(
+                            'terverifikasi',
+                          )
+                        }
                         onClick={() => submitStatusChange(report.id, 'terverifikasi')}
                       >
                         {t.status.terverifikasi}
@@ -417,7 +426,13 @@ export function ModerationPanel({
                       <button
                         type="button"
                         className={styles.actionChip}
-                        disabled={isBusy || report.status === 'ditangani'}
+                        disabled={
+                          isBusy ||
+                          report.status === 'selesai' ||
+                          !legalStatusTargets(report.status, report.statusBeforeHide).includes(
+                            'ditangani',
+                          )
+                        }
                         onClick={() => submitStatusChange(report.id, 'ditangani')}
                       >
                         {t.status.ditangani}
@@ -583,14 +598,74 @@ export function ModerationPanel({
                       type="button"
                       className={styles.actionChip}
                       disabled={busyId === report.id}
-                      onClick={() => submitStatusChange(report.id, 'baru')}
+                      aria-expanded={unhideTargetId === report.id}
+                      onClick={() => {
+                        if (unhideTargetId === report.id) {
+                          setUnhideTargetId(null);
+                          setUnhideReason('');
+                        } else {
+                          setUnhideTargetId(report.id);
+                          setUnhideReason('');
+                        }
+                      }}
                     >
-                      {t.status.baru}
+                      {t.moderation.unhide}
+                      {' → '}
+                      {t.status[report.statusBeforeHide ?? 'baru']}
                     </button>
                     <Link href={`/laporan/${report.id}`} className={styles.detailLink}>
                       Detail →
                     </Link>
                   </div>
+                  {unhideTargetId === report.id ? (
+                    <form
+                      className={styles.hidePopover}
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        void submitStatusChange(
+                          report.id,
+                          report.statusBeforeHide ?? 'baru',
+                          unhideReason,
+                        );
+                      }}
+                    >
+                      <label htmlFor={`unhide-reason-${report.id}`} className={styles.popoverLabel}>
+                        {t.moderation.moderationReason}
+                      </label>
+                      <div className={styles.popoverControls}>
+                        <input
+                          id={`unhide-reason-${report.id}`}
+                          type="text"
+                          className={styles.popoverInput}
+                          value={unhideReason}
+                          onChange={(event) => setUnhideReason(event.target.value)}
+                          placeholder={t.detail.flagPlaceholder}
+                          autoFocus
+                          minLength={5}
+                          required
+                        />
+                        <div className={styles.popoverBtns}>
+                          <button
+                            type="button"
+                            className={styles.cancelBtn}
+                            onClick={() => {
+                              setUnhideTargetId(null);
+                              setUnhideReason('');
+                            }}
+                          >
+                            {t.common.cancel}
+                          </button>
+                          <button
+                            type="submit"
+                            className={styles.confirmHideBtn}
+                            disabled={busyId === report.id || unhideReason.trim().length < 5}
+                          >
+                            {t.moderation.saveStatus}
+                          </button>
+                        </div>
+                      </div>
+                    </form>
+                  ) : null}
                 </div>
               </article>
             ))}
