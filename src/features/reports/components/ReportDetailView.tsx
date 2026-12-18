@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, FlairBadge, SeedBadge, StatusBadge } from '@/components/ui/Primitives';
+import { SkeletonImage } from '@/components/ui/SkeletonImage';
 import type { ReportCommentItem, ReportDetailItem } from '@/features/reports/types';
 import type { ReportStatus } from '@/lib/constants';
 import { useDummyUser } from '@/lib/dummy-auth';
@@ -1026,8 +1027,7 @@ export function ReportDetailView({
               {hasBothBeforeAfter ? (
                 <>
                   {/* Base image: After (or Before if mode==='before') */}
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
+                  <SkeletonImage
                     src={
                       compareMode === 'before'
                         ? initialPhotos[0]!.storagePath
@@ -1035,6 +1035,7 @@ export function ReportDetailView({
                     }
                     alt={compareMode === 'before' ? t.detail.beforePhoto : t.detail.afterPhoto}
                     className={styles.stageImg}
+                    loading="eager"
                     draggable={false}
                   />
 
@@ -1132,11 +1133,11 @@ export function ReportDetailView({
                 </>
               ) : (
                 <>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
+                  <SkeletonImage
                     src={proofPhotos[0]!.storagePath}
                     alt={t.detail.afterPhoto}
                     className={styles.stageImg}
+                    loading="eager"
                   />
                   <span className={`${styles.cornerTag} ${styles.cornerTagRight}`}>
                     {locale === 'en' ? 'After' : 'Sesudah'}
@@ -1737,11 +1738,11 @@ export function ReportDetailView({
               });
             }}
           >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
+            <SkeletonImage
               src={lightboxPhoto.src}
               alt={lightboxPhoto.caption}
               className={styles.lightboxImg}
+              loading="eager"
             />
             <figcaption className={styles.lightboxCaption}>{lightboxPhoto.caption}</figcaption>
           </figure>

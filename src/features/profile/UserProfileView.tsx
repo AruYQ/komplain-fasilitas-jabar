@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useRef, useState } from 'react';
 import { ImageCropModal } from '@/components/ui/ImageCropModal';
 import { EmptyState } from '@/components/ui/Primitives';
+import { SkeletonImage } from '@/components/ui/SkeletonImage';
 import { ReportPostCard } from '@/features/reports/components/ReportPostCard';
 import type { PublicProfileCommentItem, PublicUserProfile } from '@/features/reports/types';
 import { WEST_JAVA_REGIONS } from '@/lib/constants';
@@ -409,11 +410,11 @@ export function UserProfileView({ profile }: UserProfileViewProps) {
           aria-hidden="true"
         >
           {bannerIsImage && displayedBannerValue ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
+            <SkeletonImage
               src={displayedBannerValue}
               alt=""
               className={styles.bannerImg}
+              loading="eager"
               onError={() => setBrokenBannerSrc(displayedBannerValue)}
             />
           ) : null}
@@ -423,11 +424,11 @@ export function UserProfileView({ profile }: UserProfileViewProps) {
         <div className={styles.profileBody}>
           <div className={styles.avatarRow}>
             {displayedAvatarUrl && brokenAvatarSrc !== displayedAvatarUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
+              <SkeletonImage
                 src={displayedAvatarUrl}
                 alt={profileDisplayName}
                 className={styles.avatarImg}
+                loading="eager"
                 onError={() => setBrokenAvatarSrc(displayedAvatarUrl)}
               />
             ) : (
@@ -558,8 +559,7 @@ export function UserProfileView({ profile }: UserProfileViewProps) {
 
           <div className={styles.avatarEditRow}>
             {!clearAvatar && draftAvatarUrl && brokenAvatarSrc !== draftAvatarUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
+              <SkeletonImage
                 src={draftAvatarUrl}
                 alt={draftName || profileDisplayName}
                 className={styles.avatarPreviewImg}
@@ -679,8 +679,7 @@ export function UserProfileView({ profile }: UserProfileViewProps) {
               draftBannerUrl &&
               !draftBannerUrl.startsWith('preset:') &&
               brokenBannerSrc !== draftBannerUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
+                <SkeletonImage
                   src={draftBannerUrl}
                   alt=""
                   className={styles.bannerPreviewImg}

@@ -690,15 +690,7 @@ export function CreateReportForm({ initialRegionSlug }: { initialRegionSlug?: st
               onDrop={handleDrop}
             >
               {photos.map((photo, idx) => (
-                <div
-                  key={photo.storagePath}
-                  className={styles.previewCard}
-                  style={
-                    photo.blurDataUrl
-                      ? { backgroundImage: `url(${photo.blurDataUrl})`, backgroundSize: 'cover' }
-                      : undefined
-                  }
-                >
+                <div key={photo.storagePath} className={styles.previewCard}>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={photo.thumbPath}

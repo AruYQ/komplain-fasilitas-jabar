@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useRef, useState } from 'react';
 import { SeedBadge, StatusBadge } from '@/components/ui/Primitives';
+import { SkeletonImage } from '@/components/ui/SkeletonImage';
 import type { SearchResultsPayload, SearchScope } from '@/features/reports/types';
 import { WEST_JAVA_REGIONS } from '@/lib/constants';
 import { useI18n } from '@/lib/preferences-store';
@@ -326,13 +327,10 @@ export function SearchResultsView({
                   <li key={report.id}>
                     <Link href={`/laporan/${report.id}`} className={styles.resultCard}>
                       {report.thumbPath ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img
+                        <SkeletonImage
                           src={report.thumbPath}
                           alt=""
                           className={styles.reportThumb}
-                          loading="lazy"
-                          decoding="async"
                         />
                       ) : (
                         <span className={styles.reportThumbFallback} aria-hidden="true">
@@ -393,13 +391,10 @@ export function SearchResultsView({
                         className={styles.resultCard}
                       >
                         {profile.avatarUrl ? (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img
+                          <SkeletonImage
                             src={profile.avatarUrl}
                             alt=""
                             className={styles.profileAvatarImg}
-                            loading="lazy"
-                            decoding="async"
                           />
                         ) : (
                           <span className={`${styles.profileAvatar} mono`} aria-hidden="true">

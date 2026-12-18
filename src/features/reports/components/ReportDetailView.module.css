@@ -243,7 +243,7 @@
   border-radius: var(--radius-md);
   overflow: hidden;
   border: 1px solid var(--border);
-  background-color: var(--surface-subtle);
+  background-color: var(--skeleton-base);
   user-select: none;
 }
 
@@ -1214,10 +1214,15 @@
 }
 
 .lightboxImg {
-  max-width: 100%;
+  width: min(92vw, 1120px);
+  aspect-ratio: 16 / 10;
   max-height: 78dvh;
   border-radius: var(--radius-md);
+}
+
+.lightboxImg img {
   object-fit: contain;
+  background-color: rgba(11, 16, 20, 0.6);
 }
 
 .lightboxCaption {
