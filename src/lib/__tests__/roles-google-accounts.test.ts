@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   getWebsiteUserById,
   listWebsiteUsersForAdmin,
+  mergeAdminUserSummaries,
   registerWebsiteUser,
   updateWebsiteUserRole,
   verifyWebsiteOtp,
@@ -35,10 +36,11 @@ describe('role system: Google + website accounts', () => {
       regionSlug: 'kota-bandung',
       termsAccepted: true,
     });
-    // Unverified pending accounts are not promotable real accounts yet.
-    expect((await listWebsiteUsersForAdmin()).some((u) => u.username === 'sari.bandung')).toBe(
-      false,
-    );
+    // Unverified pending accounts are listed and labelled, not hidden:
+    // hiding them made real friends impossible to promote.
+    const pending = (await listWebsiteUsersForAdmin()).find((u) => u.username === 'sari.bandung');
+    expect(pending).toBeTruthy();
+    expect(pending?.emailVerified).toBe(false);
     const verified = await verifyWebsiteOtp({
       email: 'sari.bandung@example.com',
       code: reg.devOtpCode,
@@ -109,5 +111,72 @@ describe('role system: Google + website accounts', () => {
       'utf8',
     );
     expect(statusRoute).toContain("assertSessionPermission(session, 'mod:hide')");
+  });
+});
+
+describe('roles list: all real accounts (0016)', () => {
+  it('includes supabase provider and unverified website, excludes dummy/seed', () => {
+    const merged = mergeAdminUserSummaries(
+      [],
+      [
+        {
+          id: '11111111-1111-4111-8111-111111111111',
+          username: 'aghadustinr.0814',
+          display_name: 'Icicle',
+          initials: 'IC',
+          role: 'admin',
+          provider: 'supabase',
+          email_verified: true,
+          region_hint: 'Kota Bandung',
+          created_at: '2026-12-17T00:00:00.000Z',
+        },
+        {
+          id: '22222222-2222-4222-8222-222222222222',
+          username: 'rafa.teman',
+          display_name: 'Rafa',
+          initials: 'RA',
+          role: 'user',
+          provider: 'website',
+          email_verified: false,
+          region_hint: 'Kota Bandung',
+          created_at: '2026-12-17T01:00:00.000Z',
+        },
+        {
+          id: '33333333-3333-4333-8333-333333333333',
+          username: 'mod.jabar',
+          display_name: 'Moderator Jabar',
+          role: 'moderator',
+          provider: 'dummy',
+          is_dummy: true,
+          created_at: '2026-12-17T02:00:00.000Z',
+        },
+        {
+          id: '44444444-4444-4444-8444-444444444444',
+          username: 'galih.cimahi',
+          display_name: 'Galih',
+          role: 'user',
+          provider: 'website',
+          email_verified: false,
+          created_at: '2026-12-17T03:00:00.000Z',
+        },
+      ],
+    );
+    expect(merged.map((u) => u.username)).toEqual(['aghadustinr.0814', 'rafa.teman']);
+    expect(merged[0]?.provider).toBe('supabase');
+    expect(merged[0]?.role).toBe('admin');
+    expect(merged[1]?.emailVerified).toBe(false);
+  });
+
+  it('migration 0016 has no provider allow-list, verified filter, or limit', async () => {
+    const sql = await fs.readFile(
+      path.join(process.cwd(), 'supabase/migrations/0016_roles_list_all_accounts.sql'),
+      'utf8',
+    );
+    expect(sql).toContain("'email_verified'");
+    expect(sql).toContain("IN ('google', 'supabase')");
+    expect(sql).toContain('LEFT JOIN private.website_accounts');
+    expect(sql).not.toMatch(/LIMIT\s+\d/i);
+    expect(sql).not.toContain('a.email_verified = true');
+    expect(sql).toContain("public.profiles.provider IN ('google', 'website', 'supabase')");
   });
 });

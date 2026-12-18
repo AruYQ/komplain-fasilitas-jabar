@@ -359,6 +359,8 @@ export async function getWebsiteUserByUsername(username: string): Promise<Public
   return found && found.emailVerified ? toPublicAuthUser(found) : null;
 }
 
+export type AdminAccountProvider = 'website' | 'google' | 'supabase';
+
 export interface AdminUserSummary {
   id: string;
   username: string;
@@ -366,7 +368,7 @@ export interface AdminUserSummary {
   initials: string;
   maskedEmail: string;
   role: UserRole;
-  provider: 'website' | 'google';
+  provider: AdminAccountProvider;
   emailVerified: boolean;
   regionHint: string;
   createdAt: string;
@@ -378,10 +380,107 @@ function maskEmail(email: string): string {
   return `${local.slice(0, 2)}${'*'.repeat(Math.max(2, local.length - 2))}@${domain}`;
 }
 
+function normalizeAdminProvider(raw: unknown): AdminAccountProvider | null {
+  const provider = String(raw ?? 'website')
+    .trim()
+    .toLowerCase();
+  if (provider === 'google' || provider === 'supabase' || provider === 'website') {
+    return provider;
+  }
+  // Legacy/unknown labels on a real profile still belong in Roles; only
+  // demo/dummy profiles are excluded. Treat anything else as website.
+  if (provider === 'dummy' || provider === 'demo') return null;
+  return 'website';
+}
+
+function profileEmailVerified(p: Record<string, unknown>): boolean {
+  if (typeof p.email_verified === 'boolean') return p.email_verified;
+  if (typeof p.emailVerified === 'boolean') return p.emailVerified;
+  // Pre-0016 RPC only returned Google + verified website rows, and
+  // Google/Supabase Auth accounts are verified by their provider.
+  return true;
+}
+
+/**
+ * Merge website-account rows with Supabase profiles for Admin -> Roles.
+ * Every real non-dummy/non-seed account is listed, including provider
+ * 'supabase' and website accounts whose email is not verified yet
+ * (labelled via emailVerified=false in the UI, never silently hidden).
+ */
+export function mergeAdminUserSummaries(
+  local: AdminUserSummary[],
+  profiles: Array<Record<string, unknown>>,
+): AdminUserSummary[] {
+  const list = [...local];
+  const byKey = new Map<string, AdminUserSummary>();
+  const index = (u: AdminUserSummary) => {
+    byKey.set(u.id, u);
+    byKey.set(toSupabaseUserUuid(u.id), u);
+    byKey.set(`u:${u.username.toLowerCase()}`, u);
+  };
+  list.forEach(index);
+
+  for (const p of profiles) {
+    const username = String(p.username ?? 'warga');
+    if (p.is_dummy === true || isReservedUsername(username)) continue;
+    const provider = normalizeAdminProvider(p.provider);
+    if (!provider) continue;
+    const pid = String(p.id);
+    const existing = byKey.get(pid) ?? byKey.get(`u:${username.toLowerCase()}`);
+    const emailVerified = profileEmailVerified(p);
+    if (existing) {
+      // Profile row is authoritative for role/provider (e.g. an admin
+      // promoted in the database, provider 'supabase'); keep the masked
+      // email from the website account when we have one.
+      existing.role = (p.role as UserRole) ?? existing.role;
+      existing.provider = provider;
+      existing.emailVerified = existing.emailVerified || emailVerified;
+      if (p.display_name) {
+        existing.displayName = sanitizeDisplayName(String(p.display_name)) || existing.displayName;
+      }
+      existing.regionHint = resolveRegionDisplayName(
+        (p.region_hint as string | null | undefined) ?? existing.regionHint,
+        p.region_slug as string | null | undefined,
+      );
+      index(existing);
+      continue;
+    }
+    const summary: AdminUserSummary = {
+      id: pid,
+      username,
+      displayName: sanitizeDisplayName(String(p.display_name ?? 'Warga Jabar')) || 'Warga Jabar',
+      initials: String(p.initials ?? 'WJ'),
+      maskedEmail:
+        provider === 'google'
+          ? 'Google OAuth'
+          : provider === 'supabase'
+            ? 'Akun Supabase'
+            : 'Akun website',
+      role: (p.role as UserRole) ?? 'user',
+      provider,
+      emailVerified,
+      regionHint: resolveRegionDisplayName(
+        p.region_hint as string | null | undefined,
+        p.region_slug as string | null | undefined,
+      ),
+      createdAt: String(p.created_at ?? new Date().toISOString()),
+    };
+    list.push(summary);
+    index(summary);
+  }
+
+  const rank = (role: UserRole) => (role === 'admin' ? 0 : role === 'moderator' ? 1 : 2);
+  return list.sort(
+    (a, b) => rank(a.role) - rank(b.role) || Date.parse(b.createdAt) - Date.parse(a.createdAt),
+  );
+}
+
 export async function listWebsiteUsersForAdmin(): Promise<AdminUserSummary[]> {
   const db = await readUsersDb();
-  const list: AdminUserSummary[] = db.users
-    .filter((u) => u.emailVerified && !isReservedUsername(u.username))
+  // Unverified/pending website accounts are included and labelled in the
+  // UI; hiding them made real friends impossible to promote.
+  const local: AdminUserSummary[] = db.users
+    .filter((u) => !isReservedUsername(u.username))
     .map((u) => ({
       id: u.id,
       username: u.username,
@@ -398,40 +497,15 @@ export async function listWebsiteUsersForAdmin(): Promise<AdminUserSummary[]> {
   if (shouldUseSupabaseUsersBackend()) {
     const ctx = getSupabaseWriteContext();
     if (ctx) {
-      const seenIds = new Set(list.map((u) => u.id));
       const { data } = await ctx.client.rpc('kfj_list_non_dummy_profiles', {
         p_secret: ctx.secret,
       });
       const profiles = Array.isArray(data) ? (data as Array<Record<string, unknown>>) : [];
-      for (const p of profiles) {
-        const pid = String(p.id);
-        if (seenIds.has(pid)) continue;
-        // Belt and braces with migration 0015: never surface demo, seed,
-        // or shadow profiles as promotable real accounts.
-        if (p.is_dummy === true || isReservedUsername(String(p.username ?? ''))) continue;
-        if (p.provider !== 'google' && p.provider !== 'website') continue;
-        seenIds.add(pid);
-        list.push({
-          id: pid,
-          username: String(p.username ?? 'warga'),
-          displayName:
-            sanitizeDisplayName(String(p.display_name ?? 'Warga Jabar')) || 'Warga Jabar',
-          initials: String(p.initials ?? 'WJ'),
-          maskedEmail: p.provider === 'google' ? 'Google OAuth' : 'Akun website',
-          role: (p.role as UserRole) ?? 'user',
-          provider: p.provider === 'google' ? 'google' : 'website',
-          emailVerified: true,
-          regionHint: resolveRegionDisplayName(
-            p.region_hint as string | null | undefined,
-            p.region_slug as string | null | undefined,
-          ),
-          createdAt: String(p.created_at ?? new Date().toISOString()),
-        });
-      }
+      return mergeAdminUserSummaries(local, profiles);
     }
   }
 
-  return list.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+  return mergeAdminUserSummaries(local, []);
 }
 
 export async function updateWebsiteUserRole(input: {
@@ -497,10 +571,12 @@ export async function updateWebsiteUserRole(input: {
             ? maskEmail(account.email)
             : p.provider === 'google'
               ? 'Google OAuth'
-              : 'Akun website',
+              : p.provider === 'supabase'
+                ? 'Akun Supabase'
+                : 'Akun website',
           role: (p.role as UserRole) ?? input.nextRole,
-          provider: p.provider === 'google' ? 'google' : (account?.provider ?? 'website'),
-          emailVerified: true,
+          provider: normalizeAdminProvider(p.provider) ?? account?.provider ?? 'website',
+          emailVerified: account?.emailVerified ?? profileEmailVerified(p),
           regionHint: resolveRegionDisplayName(
             p.region_hint as string | null | undefined,
             p.region_slug as string | null | undefined,
