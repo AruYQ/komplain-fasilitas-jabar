@@ -12,6 +12,55 @@ export interface CarouselPhoto {
   alt: string;
 }
 
+/**
+ * One slide photo with the neutral skeleton shimmer. Cached images can
+ * finish before React attaches onLoad, so the ref checks `complete`
+ * (same pattern as SkeletonImage); the setState bails out when nothing
+ * changed so the ref running on every render cannot loop render ->
+ * ref -> setState forever (React error #185).
+ */
+function CarouselPhotoImage({ photo, eager }: { photo: CarouselPhoto; eager: boolean }) {
+  const [tracked, setTracked] = useState<{ src: string; loaded: boolean }>({
+    src: photo.src,
+    loaded: false,
+  });
+  const loaded = tracked.src === photo.src && tracked.loaded;
+  const markLoaded = useCallback(
+    () =>
+      setTracked((prev) =>
+        prev.src === photo.src && prev.loaded ? prev : { src: photo.src, loaded: true },
+      ),
+    [photo.src],
+  );
+  const imgRef = useCallback(
+    (node: HTMLImageElement | null) => {
+      if (node?.complete) markLoaded();
+    },
+    [markLoaded],
+  );
+
+  return (
+    <>
+      <span
+        className={`${styles.shimmer} ${loaded ? styles.shimmerHidden : ''}`}
+        aria-hidden="true"
+      />
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        ref={imgRef}
+        src={photo.src}
+        alt={photo.alt}
+        className={`${styles.img} ${loaded ? styles.imgLoaded : ''}`}
+        loading={eager ? 'eager' : 'lazy'}
+        decoding="async"
+        draggable={false}
+        onLoad={markLoaded}
+        onError={markLoaded}
+      />
+    </>
+  );
+}
+
 interface PhotoCarouselProps {
   photos: CarouselPhoto[];
   locale: Locale;
@@ -41,7 +90,6 @@ export function PhotoCarousel({
   const dragStartX = useRef<number | null>(null);
   const suppressClick = useRef(false);
   const [index, setIndex] = useState(0);
-  const [loaded, setLoaded] = useState<Record<string, boolean>>({});
   const multi = photos.length > 1;
 
   const goTo = useCallback(
@@ -69,23 +117,7 @@ export function PhotoCarousel({
   };
 
   const slideContent = (photo: CarouselPhoto, i: number) => (
-    <>
-      <span
-        className={`${styles.shimmer} ${loaded[photo.id] ? styles.shimmerHidden : ''}`}
-        aria-hidden="true"
-      />
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src={photo.src}
-        alt={photo.alt}
-        className={`${styles.img} ${loaded[photo.id] ? styles.imgLoaded : ''}`}
-        loading={i === 0 ? 'eager' : 'lazy'}
-        decoding="async"
-        draggable={false}
-        onLoad={() => setLoaded((prev) => ({ ...prev, [photo.id]: true }))}
-        onError={() => setLoaded((prev) => ({ ...prev, [photo.id]: true }))}
-      />
-    </>
+    <CarouselPhotoImage photo={photo} eager={i === 0} />
   );
 
   return (

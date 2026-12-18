@@ -20,6 +20,16 @@ describe('react 185 render loop regression', () => {
     expect(source).not.toContain('ref={(node) => {');
   });
 
+  it('PhotoCarousel reveals cached photos without looping', async () => {
+    const source = await readSource('src/features/reports/components/PhotoCarousel.tsx');
+    // Cached card photos can complete before onLoad attaches; without
+    // the complete check they stayed under the skeleton forever.
+    expect(source).toContain('if (node?.complete) markLoaded()');
+    expect(source).toContain('prev.src === photo.src && prev.loaded ? prev');
+    expect(source).toContain('const imgRef = useCallback');
+    expect(source).not.toContain('ref={(node) => {');
+  });
+
   it('ShareMenu does not set a fresh position object when unchanged', async () => {
     const source = await readSource('src/features/reports/components/ShareMenu.tsx');
     expect(source).toContain('prev.top === top && prev.left === left ? prev');
