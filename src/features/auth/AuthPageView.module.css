@@ -1263,3 +1263,43 @@
   font-weight: 600;
   line-height: 1.4;
 }
+
+/* Live field validation + 2FA explanation */
+.fieldStatus {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 0.35rem;
+  font-size: 0.73rem;
+  line-height: 1.4;
+  color: var(--muted);
+}
+.fieldStatusValid {
+  color: var(--status-resolved);
+  font-weight: 600;
+}
+.fieldStatusInvalid {
+  color: var(--accent);
+  font-weight: 600;
+}
+.twoFactorBox {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background-color: var(--surface-subtle);
+}
+.twoFactorBox .checkboxRow {
+  min-height: 32px;
+}
+.twoFactorTitle {
+  font-size: 0.81rem;
+  color: var(--text);
+}
+.twoFactorHelp {
+  margin: 0;
+  font-size: 0.76rem;
+  line-height: 1.5;
+  color: var(--secondary);
+}
