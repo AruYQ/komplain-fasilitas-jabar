@@ -44,6 +44,40 @@ export const STATUS_SHORT_LABELS: Record<ReportStatus, string> = {
   disembunyikan: 'Disembunyikan',
 };
 
+/**
+ * Explicit moderator status machine, shared by UI and server so the panel
+ * never offers a transition the store/RPC will reject. Same-status and
+ * unlisted transitions are illegal. `disembunyikan` may only return to the
+ * status it was hidden from; `selesai -> ditangani` is the reopen path.
+ */
+export const STATUS_TRANSITIONS: Record<ReportStatus, readonly ReportStatus[]> = {
+  baru: ['terverifikasi', 'ditangani', 'selesai', 'disembunyikan'],
+  terverifikasi: ['ditangani', 'selesai', 'disembunyikan'],
+  ditangani: ['terverifikasi', 'selesai', 'disembunyikan'],
+  selesai: ['ditangani', 'disembunyikan'],
+  disembunyikan: ['baru', 'terverifikasi', 'ditangani', 'selesai'],
+};
+
+/** Legal target statuses from `from`, narrowing unhide to its restore status. */
+export function legalStatusTargets(
+  from: ReportStatus,
+  statusBeforeHide?: ReportStatus | null,
+): readonly ReportStatus[] {
+  if (from === 'disembunyikan' && statusBeforeHide && statusBeforeHide !== 'disembunyikan') {
+    return [statusBeforeHide];
+  }
+  return STATUS_TRANSITIONS[from];
+}
+
+/** Transitions that require a written audit reason (min. 5 characters). */
+export function statusChangeNeedsReason(from: ReportStatus, to: ReportStatus): boolean {
+  return (
+    to === 'disembunyikan' || from === 'disembunyikan' || (from === 'selesai' && to === 'ditangani')
+  );
+}
+
+export const STATUS_REASON_MIN_LENGTH = 5;
+
 export const WEST_JAVA_REGIONS: readonly RegionOption[] = [
   // 18 Kabupaten
   {

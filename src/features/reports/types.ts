@@ -76,6 +76,8 @@ export interface ReportFeedItem {
   title: string;
   body: string;
   status: ReportStatus;
+  /** Status to restore on unhide; only meaningful while disembunyikan. */
+  statusBeforeHide?: ReportStatus | null;
   districtName: string | null;
   locationLabel: string | null;
   isSeed: boolean;

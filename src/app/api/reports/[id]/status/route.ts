@@ -29,7 +29,10 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
   // carry the same stored profile role into this check.
   const guard = assertSessionPermission(session, 'mod:hide');
   if (!guard.ok) {
-    return NextResponse.json({ error: guard.error }, { status: guard.status });
+    return NextResponse.json(
+      { error: guard.error, code: guard.status === 401 ? 'unauthenticated' : 'forbidden' },
+      { status: guard.status },
+    );
   }
   const rateError = await checkDistributedRateLimit(
     request,
@@ -45,19 +48,28 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
   if (!parsed.ok) return parsed.response;
   const payload = parsed.body;
   if (payload.note !== undefined && payload.note !== null && typeof payload.note !== 'string') {
-    return NextResponse.json({ error: 'Catatan status tidak valid.' }, { status: 400 });
+    return NextResponse.json(
+      { error: 'Catatan status tidak valid.', code: 'invalid_payload' },
+      { status: 400 },
+    );
   }
   if (
     payload.proofPhoto !== undefined &&
     payload.proofPhoto !== null &&
     (typeof payload.proofPhoto !== 'object' || Array.isArray(payload.proofPhoto))
   ) {
-    return NextResponse.json({ error: 'Foto bukti tidak valid.' }, { status: 400 });
+    return NextResponse.json(
+      { error: 'Foto bukti tidak valid.', code: 'photo_invalid' },
+      { status: 400 },
+    );
   }
 
   const toStatus = (typeof payload.toStatus === 'string' ? payload.toStatus : '') as ReportStatus;
   if (!VALID_STATUSES.has(toStatus)) {
-    return NextResponse.json({ error: 'Status tujuan tidak valid.' }, { status: 400 });
+    return NextResponse.json(
+      { error: 'Status tujuan tidak valid.', code: 'status_transition_invalid' },
+      { status: 400 },
+    );
   }
 
   const { id } = await context.params;
@@ -68,7 +80,10 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
       typeof rawProof.thumbPath !== 'string' ||
       (rawProof.blurDataUrl !== undefined && typeof rawProof.blurDataUrl !== 'string'))
   ) {
-    return NextResponse.json({ error: 'Foto bukti tidak valid.' }, { status: 400 });
+    return NextResponse.json(
+      { error: 'Foto bukti tidak valid.', code: 'photo_invalid' },
+      { status: 400 },
+    );
   }
   const proofPhoto = rawProof
     ? {
@@ -89,8 +104,14 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
     return NextResponse.json(updated);
   } catch (error) {
     if (error instanceof RepositoryError) {
-      return NextResponse.json({ error: error.message }, { status: error.statusCode });
+      return NextResponse.json(
+        { error: error.message, code: error.code ?? 'status_update_failed' },
+        { status: error.statusCode },
+      );
     }
-    return NextResponse.json({ error: 'Gagal memperbarui status.' }, { status: 500 });
+    return NextResponse.json(
+      { error: 'Gagal memperbarui status.', code: 'status_update_failed' },
+      { status: 500 },
+    );
   }
 }
