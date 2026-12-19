@@ -1,5 +1,9 @@
 import { NextResponse } from 'next/server';
-import { AuthStoreError, loginWithWebsiteCredentials } from '@/lib/auth-users-store';
+import {
+  AuthStoreError,
+  getWebsiteUserPasswordFingerprint,
+  loginWithWebsiteCredentials,
+} from '@/lib/auth-users-store';
 import {
   AUTH_SESSION_COOKIE_NAME,
   buildSessionCookieOptions,
@@ -108,6 +112,7 @@ export async function POST(request: Request) {
       displayName: result.user.displayName,
       role: result.user.role,
       provider: result.user.provider === 'google' ? 'google' : 'website',
+      pwv: (await getWebsiteUserPasswordFingerprint(result.user.id)) ?? '',
     });
 
     const response = NextResponse.json(

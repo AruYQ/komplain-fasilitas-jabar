@@ -85,6 +85,7 @@ describe('Auth (scrypt + OTP + Google + HMAC) & Automated Verified Consensus', (
       displayName: verified.displayName,
       role: verified.role,
       provider: 'website',
+      pwv: 'test-fingerprint',
     });
     const decoded = await verifySessionToken(token);
     expect(decoded?.userId).toBe(verified.id);

@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { verifyWebsiteOtp } from '@/lib/auth-users-store';
+import { getWebsiteUserPasswordFingerprint, verifyWebsiteOtp } from '@/lib/auth-users-store';
 import {
   AUTH_SESSION_COOKIE_NAME,
   buildSessionCookieOptions,
@@ -70,6 +70,7 @@ export async function POST(request: Request) {
       displayName: user.displayName,
       role: user.role,
       provider: user.provider === 'google' ? 'google' : 'website',
+      pwv: (await getWebsiteUserPasswordFingerprint(user.id)) ?? '',
     });
 
     const response = NextResponse.json(

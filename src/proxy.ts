@@ -1,7 +1,7 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 import { isDemoAuthDisabled } from '@/lib/auth-session';
-import { getWebsiteUserById } from '@/lib/auth-users-store';
+import { getWebsiteUserById, getWebsiteUserPasswordFingerprint } from '@/lib/auth-users-store';
 import { DUMMY_AUTH_COOKIE_NAME, findDummyPersonaById } from '@/lib/dummy-personas-utils';
 import {
   AUTH_SESSION_COOKIE_NAME,
@@ -116,7 +116,10 @@ export async function proxy(request: NextRequest) {
         const verified = await verifySessionToken(rawToken);
         if (verified) {
           const liveUser = await getWebsiteUserById(verified.userId);
-          if (liveUser) {
+          const liveFingerprint = liveUser
+            ? await getWebsiteUserPasswordFingerprint(verified.userId)
+            : null;
+          if (liveUser && verified.pwv && liveFingerprint === verified.pwv) {
             activeUid = liveUser.id;
             activeRole = liveUser.role;
           } else {

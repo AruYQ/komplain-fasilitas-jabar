@@ -11,6 +11,7 @@ import {
   isValidEmail,
   isValidUsername,
   normalizeEmail,
+  passwordFingerprint,
   validatePasswordStrength,
   verifyOtpHash,
   verifyPassword,
@@ -83,7 +84,7 @@ export interface StoredWebsiteUser {
   otpExpiresAt: string | null;
   otpAttempts: number;
   otpLastSentAt: string | null;
-  otpPurpose: 'register' | 'login' | null;
+  otpPurpose: 'register' | 'login' | 'reset' | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -115,6 +116,8 @@ interface UsersDbSchema {
 
 const USERS_STORE_VERSION = 1;
 const OTP_TTL_MS = 5 * 60 * 1000; // 5 minutes
+const RESET_OTP_TTL_MS = 15 * 60 * 1000; // password-reset codes live 15 minutes
+const RESET_RESEND_COOLDOWN_MS = 60 * 1000; // one reset email per minute per account
 const OTP_RESEND_COOLDOWN_MS = 45 * 1000; // 45 seconds
 const MAX_OTP_ATTEMPTS = 5;
 const MAX_FAILED_LOGINS = 5;
@@ -189,7 +192,13 @@ function mapRowToStoredUser(row: Record<string, unknown>): StoredWebsiteUser {
     otpAttempts: Number(row.otp_attempts ?? 0),
     otpLastSentAt: (row.otp_last_sent_at as string | null) ?? null,
     otpPurpose:
-      row.otp_purpose === 'login' ? 'login' : row.otp_purpose === 'register' ? 'register' : null,
+      row.otp_purpose === 'login'
+        ? 'login'
+        : row.otp_purpose === 'register'
+          ? 'register'
+          : row.otp_purpose === 'reset'
+            ? 'reset'
+            : null,
     createdAt: String(row.created_at ?? new Date().toISOString()),
     updatedAt: String(row.updated_at ?? new Date().toISOString()),
   };
@@ -326,7 +335,11 @@ async function mutateUsersDb<T>(mutator: (db: UsersDbSchema) => T | Promise<T>):
   return run;
 }
 
-function issueOtpFields(email: string, purpose: 'register' | 'login') {
+function issueOtpFields(
+  email: string,
+  purpose: 'register' | 'login' | 'reset',
+  ttlMs: number = OTP_TTL_MS,
+) {
   const code = generateNumericOtp();
   const salt = randomBytes(16).toString('hex');
   const hash = hashOtpCode(email, code, salt);
@@ -336,7 +349,7 @@ function issueOtpFields(email: string, purpose: 'register' | 'login') {
     fields: {
       otpHash: hash,
       otpSalt: salt,
-      otpExpiresAt: new Date(now + OTP_TTL_MS).toISOString(),
+      otpExpiresAt: new Date(now + ttlMs).toISOString(),
       otpAttempts: 0,
       otpLastSentAt: new Date(now).toISOString(),
       otpPurpose: purpose,
@@ -1004,7 +1017,15 @@ export async function verifyWebsiteOtp(input: {
 
   return mutateUsersDb((db) => {
     const user = db.users.find((u) => u.email === email);
-    if (!user || !user.otpHash || !user.otpSalt || !user.otpExpiresAt) {
+    if (
+      !user ||
+      !user.otpHash ||
+      !user.otpSalt ||
+      !user.otpExpiresAt ||
+      // A password-reset code proves mailbox ownership for resetting only;
+      // it must never double as a login/registration code.
+      user.otpPurpose === 'reset'
+    ) {
       // Same response as a wrong code: no oracle for registered emails.
       throw new AuthStoreError('Kode OTP salah atau sudah kedaluwarsa.', 401);
     }
@@ -1265,5 +1286,160 @@ export async function loginWithGoogleSandbox(input: {
 
     db.users.push(created);
     return toPublicAuthUser(created);
+  });
+}
+
+/**
+ * Live password fingerprint for session-token validation. Returns null when
+ * the account no longer exists. Comparing it with the token's `pwv` claim is
+ * what invalidates every pre-reset session.
+ */
+export async function getWebsiteUserPasswordFingerprint(userId: string): Promise<string | null> {
+  const db = await readUsersDb();
+  const mappedId = toSupabaseUserUuid(userId);
+  const found = db.users.find((u) => u.id === userId || u.id === mappedId);
+  return found ? passwordFingerprint(found.passwordHash) : null;
+}
+
+export type PasswordResetRequestResult =
+  | { sent: true; email: string; displayName: string; code: string; expiresInSec: number }
+  | { sent: false; reason: 'not_eligible' | 'cooldown' };
+
+/**
+ * Issues a password-reset OTP for an eligible account. Eligibility is
+ * deliberately narrow: a verified website account that actually has a
+ * password. Unknown emails, unverified registrations, and Google-only
+ * accounts all return `not_eligible` and the route layer answers with the
+ * exact same generic response either way (anti-enumeration). A fresh code
+ * replaces (invalidates) any previous OTP for the account, and requests
+ * inside the resend cooldown send nothing.
+ */
+export async function requestPasswordReset(input: {
+  email: string;
+}): Promise<PasswordResetRequestResult> {
+  const email = normalizeEmail(input.email);
+  if (!isValidEmail(email)) {
+    throw new AuthStoreError(
+      emailValidationError(email) ?? 'Format alamat email tidak valid.',
+      400,
+      'email_invalid',
+    );
+  }
+
+  return mutateUsersDb((db) => {
+    const user = db.users.find((u) => u.email === email);
+    if (!user || !user.emailVerified || !user.passwordHash || user.provider !== 'website') {
+      return { sent: false, reason: 'not_eligible' } as const;
+    }
+
+    // Cooldown only counts a previous reset code; a just-finished
+    // registration/login OTP must not block a first reset request.
+    if (user.otpPurpose === 'reset' && user.otpLastSentAt) {
+      const elapsed = Date.now() - Date.parse(user.otpLastSentAt);
+      if (elapsed < RESET_RESEND_COOLDOWN_MS) {
+        return { sent: false, reason: 'cooldown' } as const;
+      }
+    }
+
+    const { code, fields } = issueOtpFields(email, 'reset', RESET_OTP_TTL_MS);
+    Object.assign(user, fields);
+    user.updatedAt = new Date().toISOString();
+
+    return {
+      sent: true,
+      email,
+      displayName: user.displayName,
+      code,
+      expiresInSec: Math.floor(RESET_OTP_TTL_MS / 1000),
+    } as const;
+  });
+}
+
+/**
+ * Resets the password after proving mailbox ownership with the reset OTP.
+ * Rules: the new password must pass the same strength policy as
+ * registration (checked before the code is touched, so a weak password
+ * never burns attempts); the code is single-use, expires in 15 minutes,
+ * and burns after 5 wrong attempts; a successful reset clears the login
+ * lockout and changes the password hash, which invalidates every session
+ * token issued before the reset via the `pwv` fingerprint check.
+ */
+export async function resetPasswordWithOtp(input: {
+  email: string;
+  code: string;
+  newPassword: string;
+}): Promise<PublicAuthUser> {
+  const email = normalizeEmail(input.email);
+  const code = input.code.trim();
+
+  if (!isValidEmail(email)) {
+    throw new AuthStoreError('Alamat email tidak valid.', 400, 'email_invalid');
+  }
+  const passwordErr = validatePasswordStrength(input.newPassword);
+  if (passwordErr) {
+    throw new AuthStoreError(passwordErr, 400, 'weak_password');
+  }
+  if (!/^\d{6}$/.test(code)) {
+    throw new AuthStoreError(
+      'Kode reset salah atau sudah kedaluwarsa. Minta kode baru.',
+      401,
+      'reset_code_invalid',
+    );
+  }
+
+  const newPasswordHash = await hashPassword(input.newPassword);
+
+  return mutateUsersDb((db) => {
+    const user = db.users.find((u) => u.email === email);
+    const invalid = () =>
+      new AuthStoreError(
+        'Kode reset salah atau sudah kedaluwarsa. Minta kode baru.',
+        401,
+        'reset_code_invalid',
+      );
+
+    if (
+      !user ||
+      !user.emailVerified ||
+      !user.passwordHash ||
+      user.provider !== 'website' ||
+      user.otpPurpose !== 'reset' ||
+      !user.otpHash ||
+      !user.otpSalt ||
+      !user.otpExpiresAt
+    ) {
+      throw invalid();
+    }
+
+    if (Date.parse(user.otpExpiresAt) < Date.now() || user.otpAttempts >= MAX_OTP_ATTEMPTS) {
+      user.otpHash = null;
+      user.otpSalt = null;
+      user.otpExpiresAt = null;
+      user.otpPurpose = null;
+      throw invalid();
+    }
+
+    if (!verifyOtpHash(email, code, user.otpSalt, user.otpHash)) {
+      user.otpAttempts += 1;
+      if (user.otpAttempts >= MAX_OTP_ATTEMPTS) {
+        user.otpHash = null;
+        user.otpSalt = null;
+        user.otpExpiresAt = null;
+        user.otpPurpose = null;
+      }
+      throw invalid();
+    }
+
+    user.passwordHash = newPasswordHash;
+    user.otpHash = null;
+    user.otpSalt = null;
+    user.otpExpiresAt = null;
+    user.otpAttempts = 0;
+    user.otpPurpose = null;
+    user.failedLoginAttempts = 0;
+    user.lockedUntil = null;
+    user.updatedAt = new Date().toISOString();
+
+    return toPublicAuthUser(user);
   });
 }

@@ -33,6 +33,7 @@ export type ApiErrorCode =
   | 'terms_required'
   | 'registration_failed'
   | 'otp_invalid'
+  | 'reset_code_invalid'
   | 'otp_delivery_unavailable'
   | 'google_oauth_failed'
   | 'google_sandbox_disabled'
@@ -788,6 +789,7 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
         terms_required: 'Anda wajib menyetujui Syarat & Ketentuan serta Kebijakan Privasi.',
         registration_failed: 'Pendaftaran belum dapat diproses. Periksa kembali data Anda.',
         otp_invalid: 'Kode OTP salah atau sudah kedaluwarsa.',
+        reset_code_invalid: 'Kode reset salah atau sudah kedaluwarsa. Minta kode baru.',
         otp_delivery_unavailable: 'Kode OTP belum dapat dikirim. Coba lagi sebentar lagi.',
         google_oauth_failed: 'Gagal memulai login Google. Coba lagi sebentar lagi.',
         google_sandbox_disabled:
@@ -1231,6 +1233,7 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
         terms_required: 'You must agree to the Terms & Conditions and Privacy Policy.',
         registration_failed: 'Registration could not be processed. Please check your details.',
         otp_invalid: 'The OTP code is incorrect or has expired.',
+        reset_code_invalid: 'The reset code is incorrect or has expired. Request a new code.',
         otp_delivery_unavailable: 'The OTP code could not be sent. Please try again shortly.',
         google_oauth_failed: 'Could not start Google sign-in. Please try again shortly.',
         google_sandbox_disabled:

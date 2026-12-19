@@ -1,4 +1,5 @@
 import {
+  createHash,
   createHmac,
   randomBytes,
   randomInt,
@@ -141,7 +142,22 @@ export interface SignedSessionPayload {
   displayName: string;
   role: UserRole;
   provider: 'website' | 'google';
+  /**
+   * Fingerprint of the account's current password hash. A password reset
+   * changes the hash, so every session token issued before the reset stops
+   * matching the live account and is rejected (session invalidation without
+   * a server-side session table).
+   */
+  pwv: string;
   exp: number;
+}
+
+/** Short non-reversible fingerprint of a password hash (null = Google-only). */
+export function passwordFingerprint(passwordHash: string | null | undefined): string {
+  return createHash('sha256')
+    .update(passwordHash ?? 'google-only-account')
+    .digest('hex')
+    .slice(0, 24);
 }
 
 export async function signSessionToken(
@@ -204,6 +220,9 @@ export async function verifySessionToken(
           ? parsed.role
           : 'user',
       provider: parsed.provider === 'google' ? 'google' : 'website',
+      // Tokens issued before password-reset session invalidation have no
+      // fingerprint; they verify here but fail the live-account check.
+      pwv: typeof parsed.pwv === 'string' ? parsed.pwv : '',
       exp: parsed.exp,
     };
   } catch {
