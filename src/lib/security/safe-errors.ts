@@ -30,6 +30,19 @@ interface ErrorShape {
   message?: unknown;
   statusCode?: unknown;
   code?: unknown;
+  details?: unknown;
+}
+
+function errorDetails(error: unknown): Record<string, number> | undefined {
+  const details = (error as ErrorShape | null)?.details;
+  if (!details || typeof details !== 'object') return undefined;
+  const entries = Object.entries(details as Record<string, unknown>).filter(
+    ([key, value]) =>
+      /^[a-zA-Z][a-zA-Z0-9_]{0,31}$/.test(key) &&
+      typeof value === 'number' &&
+      Number.isFinite(value),
+  ) as Array<[string, number]>;
+  return entries.length ? Object.fromEntries(entries) : undefined;
 }
 
 function errorName(error: unknown): string {
@@ -96,8 +109,13 @@ export function safeErrorResponse(error: unknown, options: SafeErrorOptions): Ne
     logSafeError(options.route, error, status);
   }
 
+  const details = errorDetails(error);
   return NextResponse.json(
-    { error: message, code: options.code ?? errorCode(error) ?? 'request_failed' },
+    {
+      error: message,
+      code: options.code ?? errorCode(error) ?? 'request_failed',
+      ...(details ? { details } : {}),
+    },
     { status, headers: { 'Cache-Control': 'no-store' } },
   );
 }

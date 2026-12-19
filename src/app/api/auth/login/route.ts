@@ -99,6 +99,7 @@ export async function POST(request: Request) {
           email: result.email,
           otpExpiresInSec: result.otpExpiresInSec,
           otpDelivery: delivered.delivery,
+          emailVerified: result.emailVerified,
           ...(delivered.sandboxReason ? { sandboxReason: delivered.sandboxReason } : {}),
           ...(delivered.devOtpCode ? { devOtpCode: delivered.devOtpCode } : {}),
         },

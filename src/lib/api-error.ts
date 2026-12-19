@@ -22,6 +22,15 @@ import { getDictionary, type ApiErrorCode, type Locale } from './i18n';
 export interface ApiErrorPayload {
   error?: unknown;
   code?: unknown;
+  details?: unknown;
+}
+
+function fillTemplate(message: string, details: unknown): string {
+  if (!details || typeof details !== 'object') return message;
+  return message.replace(/\{(\w+)\}/g, (match, key: string) => {
+    const value = (details as Record<string, unknown>)[key];
+    return typeof value === 'number' && Number.isFinite(value) ? String(value) : match;
+  });
 }
 
 const MAX_SERVER_MESSAGE_LENGTH = 300;
@@ -48,7 +57,7 @@ export function resolveApiErrorMessage(
   if (locale === 'id' && serverMessage) return serverMessage;
 
   const code = knownCode(payload?.code, locale);
-  if (code) return getDictionary(locale).errors.codes[code];
+  if (code) return fillTemplate(getDictionary(locale).errors.codes[code], payload?.details);
 
   if (fallback && fallback.trim()) return fallback;
   return getDictionary(locale).errors.codes.request_failed;

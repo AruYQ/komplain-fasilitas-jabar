@@ -1,8 +1,12 @@
 import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
 import { getServerSession } from '@/lib/auth-session';
-import { getWebsiteUserById } from '@/lib/auth-users-store';
-import { AUTH_SESSION_COOKIE_NAME, buildSessionCookieOptions } from '@/lib/security/auth-crypto';
+import { getWebsiteUserById, getWebsiteUserPasswordFingerprint } from '@/lib/auth-users-store';
+import {
+  AUTH_SESSION_COOKIE_NAME,
+  buildSessionCookieOptions,
+  verifySessionToken,
+} from '@/lib/security/auth-crypto';
 import { sanitizeDisplayName } from '@/lib/security/payload-validation';
 import { safeErrorResponse } from '@/lib/security/safe-errors';
 
@@ -30,11 +34,27 @@ export async function GET() {
         .getAll()
         .some((cookie) => cookie.name.startsWith('sb-') && cookie.name.endsWith('-auth-token'));
       if (hasAuthCookie || hasSupabaseCookie) {
+        // A still-valid token whose password fingerprint no longer matches
+        // means the password was changed/reset elsewhere: say so clearly
+        // instead of a plain "session expired".
+        let passwordChanged = false;
+        if (hasAuthCookie) {
+          const verified = await verifySessionToken(
+            cookieStore.get(AUTH_SESSION_COOKIE_NAME)?.value,
+          );
+          if (verified) {
+            const liveFingerprint = await getWebsiteUserPasswordFingerprint(verified.userId);
+            passwordChanged =
+              liveFingerprint !== null && (!verified.pwv || verified.pwv !== liveFingerprint);
+          }
+        }
         const response = NextResponse.json(
           {
             user: null,
-            error: 'Sesi Anda sudah berakhir. Masuk kembali untuk melanjutkan.',
-            code: 'session_expired',
+            error: passwordChanged
+              ? 'Sesi Anda berakhir karena kata sandi akun diganti. Silakan masuk lagi dengan kata sandi baru.'
+              : 'Sesi Anda sudah berakhir. Masuk kembali untuk melanjutkan.',
+            code: passwordChanged ? 'session_password_changed' : 'session_expired',
           },
           { status: 401, headers: NO_STORE },
         );
