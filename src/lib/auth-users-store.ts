@@ -56,6 +56,7 @@ export class AuthStoreError extends Error {
     message: string,
     public readonly statusCode: number = 400,
     public readonly code?: string,
+    public readonly details?: Record<string, number>,
   ) {
     super(message);
     this.name = 'AuthStoreError';
@@ -528,7 +529,11 @@ export async function updateWebsiteUserRole(input: {
   nextRole: UserRole;
 }): Promise<AdminUserSummary> {
   if (input.actorRole !== 'admin') {
-    throw new AuthStoreError('Hanya Admin Provinsi yang berhak mengubah role pengguna.', 403);
+    throw new AuthStoreError(
+      'Hanya Admin Provinsi yang berhak mengubah role pengguna.',
+      403,
+      'forbidden',
+    );
   }
   if (
     input.targetUserId === input.actorId ||
@@ -537,10 +542,11 @@ export async function updateWebsiteUserRole(input: {
     throw new AuthStoreError(
       'Admin tidak dapat mengubah role akun miliknya sendiri demi mencegah terkunci.',
       400,
+      'forbidden',
     );
   }
   if (input.nextRole !== 'user' && input.nextRole !== 'moderator' && input.nextRole !== 'admin') {
-    throw new AuthStoreError('Role tujuan tidak valid.', 400);
+    throw new AuthStoreError('Role tujuan tidak valid.', 400, 'invalid_payload');
   }
 
   // Supabase first through the dedicated role RPC: it updates profiles +
@@ -647,7 +653,7 @@ export async function updateWebsiteUserRole(input: {
     return fromWebsite;
   }
 
-  throw new AuthStoreError('Pengguna tidak ditemukan.', 404);
+  throw new AuthStoreError('Pengguna tidak ditemukan.', 404, 'account_not_found');
 }
 
 /** Public profile lookup by stable author id; unverified accounts stay hidden. */
@@ -736,18 +742,23 @@ export async function updateWebsiteUserProfile(input: {
     throw new AuthStoreError(
       'Akun pratinjau demo tidak mendukung edit profil permanen. Masuk dengan akun warga atau Google terlebih dahulu.',
       403,
+      'forbidden',
     );
   }
 
   const displayName = sanitizeDisplayName(input.displayName, 60);
   if ([...displayName].length < 3) {
-    throw new AuthStoreError('Nama tampilan harus antara 3 hingga 60 karakter.', 400);
+    throw new AuthStoreError(
+      'Nama tampilan harus antara 3 hingga 60 karakter.',
+      400,
+      'display_name_invalid',
+    );
   }
   const initials = buildInitials(displayName);
 
   const region = input.regionSlug ? getRegionBySlug(input.regionSlug) : null;
   if (input.regionSlug && !region) {
-    throw new AuthStoreError('Wilayah kabupaten/kota tidak valid.', 400);
+    throw new AuthStoreError('Wilayah kabupaten/kota tidak valid.', 400, 'region_invalid');
   }
 
   const nextAvatar = input.clearAvatar ? null : input.avatarUrl?.trim() || undefined;
@@ -823,7 +834,7 @@ export async function updateWebsiteUserProfile(input: {
     return updatedLocal;
   }
 
-  throw new AuthStoreError('Profil akun tidak ditemukan.', 404);
+  throw new AuthStoreError('Profil akun tidak ditemukan.', 404, 'account_not_found');
 }
 
 /**
@@ -888,12 +899,13 @@ export async function registerWebsiteUser(input: {
     throw new AuthStoreError(
       'Anda wajib menyetujui Syarat & Ketentuan serta Kebijakan Privasi.',
       400,
+      'terms_required',
     );
   }
 
   const displayName = sanitizeDisplayName(input.displayName, 60);
   if ([...displayName].length < 3) {
-    throw new AuthStoreError('Nama tampilan minimal 3 karakter.', 400);
+    throw new AuthStoreError('Nama tampilan minimal 3 karakter.', 400, 'display_name_invalid');
   }
 
   const username = sanitizeUsernameInput(input.username).slice(0, 24);
@@ -901,11 +913,16 @@ export async function registerWebsiteUser(input: {
     throw new AuthStoreError(
       'Username harus 3–24 karakter (huruf kecil, angka, titik, garis bawah, atau strip).',
       400,
+      'username_invalid',
     );
   }
 
   if (isReservedUsername(username)) {
-    throw new AuthStoreError('Username tersebut tidak dapat digunakan. Pilih username lain.', 409);
+    throw new AuthStoreError(
+      'Username tersebut tidak dapat digunakan. Pilih username lain.',
+      409,
+      'username_reserved',
+    );
   }
 
   const email = normalizeEmail(input.email);
@@ -919,12 +936,12 @@ export async function registerWebsiteUser(input: {
 
   const passwordErr = validatePasswordStrength(input.password);
   if (passwordErr) {
-    throw new AuthStoreError(passwordErr, 400);
+    throw new AuthStoreError(passwordErr, 400, 'weak_password');
   }
 
   const region = input.regionSlug ? getRegionBySlug(input.regionSlug) : null;
   if (input.regionSlug && !region) {
-    throw new AuthStoreError('Wilayah kabupaten/kota tidak valid.', 400);
+    throw new AuthStoreError('Wilayah kabupaten/kota tidak valid.', 400, 'region_invalid');
   }
   const regionSlug = region?.slug ?? 'kota-bandung';
   // Hint must match the slug actually stored; the generic placeholder next
@@ -942,7 +959,11 @@ export async function registerWebsiteUser(input: {
     );
 
     if (verifiedUsernameHolder) {
-      throw new AuthStoreError('Username sudah digunakan warga lain. Pilih username lain.', 409);
+      throw new AuthStoreError(
+        'Username sudah digunakan warga lain. Pilih username lain.',
+        409,
+        'username_taken',
+      );
     }
 
     if (existingByEmail && existingByEmail.emailVerified) {
@@ -1009,10 +1030,10 @@ export async function verifyWebsiteOtp(input: {
   const code = input.code.trim();
 
   if (!isValidEmail(email)) {
-    throw new AuthStoreError('Alamat email tidak valid.', 400);
+    throw new AuthStoreError('Alamat email tidak valid.', 400, 'email_invalid');
   }
   if (!/^\d{6}$/.test(code)) {
-    throw new AuthStoreError('Kode OTP harus berupa 6 digit angka.', 400);
+    throw new AuthStoreError('Kode OTP harus berupa 6 digit angka.', 400, 'otp_invalid');
   }
 
   return mutateUsersDb((db) => {
@@ -1027,14 +1048,14 @@ export async function verifyWebsiteOtp(input: {
       user.otpPurpose === 'reset'
     ) {
       // Same response as a wrong code: no oracle for registered emails.
-      throw new AuthStoreError('Kode OTP salah atau sudah kedaluwarsa.', 401);
+      throw new AuthStoreError('Kode OTP salah atau sudah kedaluwarsa.', 401, 'otp_invalid');
     }
 
     if (Date.parse(user.otpExpiresAt) < Date.now()) {
       user.otpHash = null;
       user.otpSalt = null;
       user.otpExpiresAt = null;
-      throw new AuthStoreError('Kode OTP salah atau sudah kedaluwarsa.', 401);
+      throw new AuthStoreError('Kode OTP salah atau sudah kedaluwarsa.', 401, 'otp_invalid');
     }
 
     if (user.otpAttempts >= MAX_OTP_ATTEMPTS) {
@@ -1044,6 +1065,7 @@ export async function verifyWebsiteOtp(input: {
       throw new AuthStoreError(
         'Terlalu banyak percobaan OTP salah. Silakan kirim ulang kode OTP baru.',
         429,
+        'otp_attempts_exceeded',
       );
     }
 
@@ -1060,7 +1082,7 @@ export async function verifyWebsiteOtp(input: {
           429,
         );
       }
-      throw new AuthStoreError('Kode OTP salah atau sudah kedaluwarsa.', 401);
+      throw new AuthStoreError('Kode OTP salah atau sudah kedaluwarsa.', 401, 'otp_invalid');
     }
 
     if (!user.emailVerified) {
@@ -1120,7 +1142,12 @@ export async function resendWebsiteOtp(input: {
       const elapsed = Date.now() - Date.parse(user.otpLastSentAt);
       if (elapsed < OTP_RESEND_COOLDOWN_MS) {
         const waitSec = Math.ceil((OTP_RESEND_COOLDOWN_MS - elapsed) / 1000);
-        throw new AuthStoreError(`Tunggu ${waitSec} detik sebelum mengirim ulang OTP.`, 429);
+        throw new AuthStoreError(
+          `Tunggu ${waitSec} detik sebelum mengirim ulang OTP.`,
+          429,
+          'otp_resend_cooldown',
+          { seconds: waitSec },
+        );
       }
     }
 
@@ -1143,11 +1170,21 @@ export async function loginWithWebsiteCredentials(input: {
   requireOtp2fa?: boolean;
 }): Promise<
   | { status: 'authenticated'; user: PublicAuthUser }
-  | { status: 'otp_required'; email: string; otpExpiresInSec: number; devOtpCode: string }
+  | {
+      status: 'otp_required';
+      email: string;
+      otpExpiresInSec: number;
+      devOtpCode: string;
+      emailVerified: boolean;
+    }
 > {
   const email = normalizeEmail(input.email);
   if (!isValidEmail(email) || !input.password) {
-    throw new AuthStoreError('Email atau kata sandi wajib diisi dengan benar.', 400);
+    throw new AuthStoreError(
+      'Email dan kata sandi wajib diisi dengan benar.',
+      400,
+      'credentials_required',
+    );
   }
 
   return mutateUsersDb(async (db) => {
@@ -1156,14 +1193,16 @@ export async function loginWithWebsiteCredentials(input: {
       // Spend comparable scrypt time so response timing does not reveal
       // whether the email is registered.
       await verifyPassword(input.password, DUMMY_PASSWORD_HASH);
-      throw new AuthStoreError('Email atau kata sandi salah.', 401);
+      throw new AuthStoreError('Email atau kata sandi salah.', 401, 'invalid_credentials');
     }
 
     if (user.lockedUntil && Date.parse(user.lockedUntil) > Date.now()) {
       const waitMin = Math.max(1, Math.ceil((Date.parse(user.lockedUntil) - Date.now()) / 60000));
       throw new AuthStoreError(
-        `Akun dikunci sementara demi keamanan (${MAX_FAILED_LOGINS}x salah). Coba lagi dalam ${waitMin} menit.`,
+        `Akun dikunci sementara demi keamanan karena terlalu banyak percobaan masuk yang gagal. Coba lagi dalam ${waitMin} menit, atau gunakan Lupa kata sandi.`,
         423,
+        'account_locked',
+        { minutes: waitMin },
       );
     }
 
@@ -1174,7 +1213,7 @@ export async function loginWithWebsiteCredentials(input: {
         user.lockedUntil = new Date(Date.now() + LOCKOUT_DURATION_MS).toISOString();
       }
       user.updatedAt = new Date().toISOString();
-      throw new AuthStoreError('Email atau kata sandi salah.', 401);
+      throw new AuthStoreError('Email atau kata sandi salah.', 401, 'invalid_credentials');
     }
 
     // Reset brute-force counter on correct password
@@ -1191,6 +1230,7 @@ export async function loginWithWebsiteCredentials(input: {
         email,
         otpExpiresInSec: Math.floor(OTP_TTL_MS / 1000),
         devOtpCode: code,
+        emailVerified: user.emailVerified,
       };
     }
 
@@ -1215,6 +1255,7 @@ export async function loginWithGoogleSandbox(input: {
     throw new AuthStoreError(
       'Anda wajib menyetujui Syarat & Ketentuan serta Kebijakan Privasi.',
       400,
+      'terms_required',
     );
   }
   const email = normalizeEmail(input.email);
@@ -1228,7 +1269,7 @@ export async function loginWithGoogleSandbox(input: {
   const displayName = sanitizeDisplayName(input.displayName, 60) || 'Warga Google Jabar';
   const region = input.regionSlug ? getRegionBySlug(input.regionSlug) : null;
   if (input.regionSlug && !region) {
-    throw new AuthStoreError('Wilayah kabupaten/kota tidak valid.', 400);
+    throw new AuthStoreError('Wilayah kabupaten/kota tidak valid.', 400, 'region_invalid');
   }
   const regionSlug = region?.slug ?? 'kota-bandung';
   const regionHint = region?.displayName ?? 'Kota Bandung';

@@ -65,7 +65,18 @@ export type ApiErrorCode =
   | 'status_proof_required'
   | 'status_proof_not_allowed'
   | 'status_update_failed'
-  | 'notifications_failed';
+  | 'notifications_failed'
+  | 'account_locked'
+  | 'session_password_changed'
+  | 'email_unverified'
+  | 'credentials_required'
+  | 'username_taken'
+  | 'username_invalid'
+  | 'username_reserved'
+  | 'display_name_invalid'
+  | 'region_invalid'
+  | 'otp_attempts_exceeded'
+  | 'otp_resend_cooldown';
 
 export interface Dictionary {
   appName: string;
@@ -824,6 +835,22 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
         status_proof_not_allowed: 'Foto bukti hanya boleh disertakan untuk status Selesai.',
         status_update_failed: 'Gagal memperbarui status laporan. Coba lagi sebentar lagi.',
         notifications_failed: 'Gagal memuat notifikasi. Coba lagi sebentar lagi.',
+        account_locked:
+          'Akun dikunci sementara demi keamanan karena terlalu banyak percobaan masuk yang gagal. Coba lagi dalam {minutes} menit, atau gunakan Lupa kata sandi.',
+        session_password_changed:
+          'Sesi Anda berakhir karena kata sandi akun diganti. Silakan masuk lagi dengan kata sandi baru.',
+        email_unverified:
+          'Email Anda belum terverifikasi. Masukkan kode verifikasi 6 digit yang kami kirim ke email Anda.',
+        credentials_required: 'Email dan kata sandi wajib diisi dengan benar.',
+        username_taken: 'Username sudah digunakan warga lain. Pilih username lain.',
+        username_invalid:
+          'Username harus 3–24 karakter (huruf kecil, angka, titik, garis bawah, atau strip).',
+        username_reserved: 'Username tersebut tidak dapat digunakan. Pilih username lain.',
+        display_name_invalid: 'Nama tampilan harus antara 3 hingga 60 karakter.',
+        region_invalid: 'Wilayah kabupaten/kota tidak valid.',
+        otp_attempts_exceeded:
+          'Terlalu banyak percobaan OTP salah. Silakan kirim ulang kode OTP baru.',
+        otp_resend_cooldown: 'Tunggu {seconds} detik sebelum mengirim ulang OTP.',
       },
     },
     common: {
@@ -1267,6 +1294,21 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
         status_proof_not_allowed: 'Proof photo may only be attached for Resolved status.',
         status_update_failed: 'Failed to update report status. Please try again shortly.',
         notifications_failed: 'Could not load notifications. Please try again shortly.',
+        account_locked:
+          'Your account is temporarily locked for security after too many failed sign-in attempts. Try again in {minutes} minutes, or use Forgot your password.',
+        session_password_changed:
+          'Your session ended because your account password was changed. Please sign in again with your new password.',
+        email_unverified:
+          'Your email is not verified yet. Enter the 6-digit verification code we sent to your email.',
+        credentials_required: 'Email and password are required.',
+        username_taken: 'That username is already taken. Choose another one.',
+        username_invalid:
+          'Username must be 3–24 characters (lowercase letters, numbers, dots, underscores, or hyphens).',
+        username_reserved: 'That username cannot be used. Choose another one.',
+        display_name_invalid: 'Display name must be between 3 and 60 characters.',
+        region_invalid: 'Invalid regency/city region.',
+        otp_attempts_exceeded: 'Too many incorrect OTP attempts. Please request a new OTP code.',
+        otp_resend_cooldown: 'Wait {seconds} seconds before resending the OTP.',
       },
     },
     common: {

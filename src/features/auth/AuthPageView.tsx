@@ -298,6 +298,7 @@ export function AuthPageView({ initialMode }: AuthPageViewProps) {
   // Shared submit, error, & in-place legal modal state
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [legalModalDoc, setLegalModalDoc] = useState<'terms' | 'privacy' | 'rules' | null>(null);
 
   useEffect(() => {
@@ -493,9 +494,11 @@ export function AuthPageView({ initialMode }: AuthPageViewProps) {
         email?: string;
         devOtpCode?: string;
         sandboxReason?: 'missing_api_key' | 'resend_testing_sender_limit';
+        emailVerified?: boolean;
         user?: ClientAuthUser;
         error?: string;
         code?: string;
+        details?: Record<string, number>;
       };
 
       if (!response.ok) {
@@ -517,7 +520,13 @@ export function AuthPageView({ initialMode }: AuthPageViewProps) {
           sandboxReason: data.sandboxReason,
         });
         pushToast(
-          isEn ? '6-digit verification code sent.' : 'Kode verifikasi OTP 6 digit telah dikirim.',
+          data.emailVerified === false
+            ? isEn
+              ? 'Your email is not verified yet. Enter the 6-digit verification code we sent to your email.'
+              : 'Email Anda belum terverifikasi. Masukkan kode verifikasi 6 digit yang kami kirim ke email Anda.'
+            : isEn
+              ? '6-digit verification code sent.'
+              : 'Kode verifikasi OTP 6 digit telah dikirim.',
         );
         return;
       }
@@ -900,7 +909,14 @@ export function AuthPageView({ initialMode }: AuthPageViewProps) {
       setResetPassword('');
       setResetPasswordConfirm('');
       setForgotDevCode(null);
-      setForgotStep('done');
+      setForgotStep('request');
+      setLoginEmail(forgotEmail.trim().toLowerCase());
+      switchMode('login');
+      setSuccessMessage(
+        isEn
+          ? 'Password reset successful. Sign in with your new password. Other sessions have been signed out.'
+          : 'Kata sandi berhasil diganti. Masuk dengan kata sandi baru Anda. Sesi lain sudah dikeluarkan.',
+      );
     } catch {
       setErrorMessage(
         isEn
@@ -1385,6 +1401,12 @@ export function AuthPageView({ initialMode }: AuthPageViewProps) {
                     <span className={styles.dividerLine} />
                   </div>
 
+                  {successMessage ? (
+                    <div className={styles.successAlert} role="status" aria-live="polite">
+                      {successMessage}
+                    </div>
+                  ) : null}
+
                   {errorMessage ? (
                     <div className={styles.errorAlert} role="alert" aria-live="polite">
                       {errorMessage}
@@ -1452,8 +1474,9 @@ export function AuthPageView({ initialMode }: AuthPageViewProps) {
                       <div className={styles.forgotRow}>
                         <button
                           type="button"
-                          className={styles.inlineLinkBtn}
+                          className={styles.forgotLinkBtn}
                           onClick={() => {
+                            setSuccessMessage(null);
                             setForgotEmail(loginEmail);
                             setForgotStep('request');
                             switchMode('forgot');

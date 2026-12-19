@@ -73,6 +73,48 @@ describe('resolveApiErrorMessage', () => {
     );
   });
 
+  it('maps auth failures to specific messages, never the generic one', () => {
+    // Wrong password (the screenshot bug): specific in both locales.
+    expect(
+      resolveApiErrorMessage(
+        { error: 'Email atau kata sandi salah.', code: 'invalid_credentials' },
+        'en',
+      ),
+    ).toBe('Invalid email or password.');
+    expect(resolveApiErrorMessage({ code: 'invalid_credentials' }, 'id')).toBe(
+      'Email atau kata sandi salah.',
+    );
+    // Locked account carries the wait time from details.
+    expect(
+      resolveApiErrorMessage({ code: 'account_locked', details: { minutes: 7 } }, 'en'),
+    ).toContain('Try again in 7 minutes');
+    expect(
+      resolveApiErrorMessage({ code: 'otp_resend_cooldown', details: { seconds: 42 } }, 'en'),
+    ).toBe('Wait 42 seconds before resending the OTP.');
+    // Session ended because the password changed.
+    expect(resolveApiErrorMessage({ code: 'session_password_changed' }, 'en')).toContain(
+      'password was changed',
+    );
+    expect(resolveApiErrorMessage({ code: 'session_password_changed' }, 'id')).toContain(
+      'kata sandi akun diganti',
+    );
+    expect(resolveApiErrorMessage({ code: 'email_unverified' }, 'en')).toContain(
+      'not verified yet',
+    );
+    for (const code of [
+      'invalid_credentials',
+      'account_locked',
+      'session_password_changed',
+      'email_unverified',
+      'username_taken',
+      'otp_attempts_exceeded',
+    ] as const) {
+      expect(resolveApiErrorMessage({ code }, 'en')).not.toBe(
+        DICTIONARIES.en.errors.codes.request_failed,
+      );
+    }
+  });
+
   it('has ID and EN dictionary entries for every error code and common label', () => {
     expect(Object.keys(DICTIONARIES.en.errors.codes).sort()).toEqual(
       Object.keys(DICTIONARIES.id.errors.codes).sort(),
