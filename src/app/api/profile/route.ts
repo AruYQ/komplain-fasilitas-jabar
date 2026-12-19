@@ -1,7 +1,10 @@
 import { NextResponse } from 'next/server';
 import { getServerSession } from '@/lib/auth-session';
 import { claimProfileUpload } from '@/features/reports/repository';
-import { updateWebsiteUserProfile } from '@/lib/auth-users-store';
+import {
+  getWebsiteUserPasswordFingerprint,
+  updateWebsiteUserProfile,
+} from '@/lib/auth-users-store';
 import { getRegionBySlug } from '@/lib/format';
 import {
   AUTH_SESSION_COOKIE_NAME,
@@ -140,6 +143,7 @@ export async function PATCH(request: Request) {
         displayName: updated.displayName,
         role: updated.role,
         provider: updated.provider === 'google' ? 'google' : 'website',
+        pwv: (await getWebsiteUserPasswordFingerprint(updated.id)) ?? '',
       });
       response.cookies.set(AUTH_SESSION_COOKIE_NAME, nextToken, buildSessionCookieOptions());
     }

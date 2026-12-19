@@ -1213,3 +1213,9 @@
   outline: 2px solid var(--brand);
   outline-offset: 2px;
 }
+
+.forgotRow {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: -2px;
+}

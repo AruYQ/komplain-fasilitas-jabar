@@ -1,5 +1,5 @@
 import { cookies } from 'next/headers';
-import { getWebsiteUserById } from './auth-users-store';
+import { getWebsiteUserById, getWebsiteUserPasswordFingerprint } from './auth-users-store';
 import { resolveRegionDisplayName } from './format';
 import { DUMMY_AUTH_COOKIE_NAME, findDummyPersonaById } from './dummy-personas-utils';
 import { isAdminBootstrapEmail } from './security/admin-bootstrap';
@@ -105,6 +105,12 @@ export async function getServerSession(): Promise<ActiveSession | null> {
     // Re-check live user store so role promotions, profile updates & locks take effect immediately
     const liveUser = await getWebsiteUserById(verified.userId);
     if (!liveUser) {
+      return null;
+    }
+    // Password-reset invalidation: tokens carry the password fingerprint
+    // from issuance; after a reset it no longer matches the live account.
+    const liveFingerprint = await getWebsiteUserPasswordFingerprint(verified.userId);
+    if (!verified.pwv || liveFingerprint === null || verified.pwv !== liveFingerprint) {
       return null;
     }
     return {

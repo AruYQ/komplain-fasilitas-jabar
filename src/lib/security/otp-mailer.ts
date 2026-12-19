@@ -29,11 +29,19 @@ export function otpSandboxAllowed(): boolean {
  * is never returned to the client when email cannot be delivered. On-screen
  * sandbox OTP exists only with ENABLE_OTP_SANDBOX=true outside production.
  */
+export function isOtpDeliveryConfigured(): boolean {
+  const apiKey = process.env.RESEND_API_KEY?.trim();
+  const fromAddress = process.env.OTP_FROM_EMAIL?.trim();
+  const senderIsTesting = !fromAddress || fromAddress.toLowerCase().includes('@resend.dev');
+  return Boolean(apiKey) && !senderIsTesting;
+}
+
 export async function deliverOtpChallenge(input: {
   email: string;
   code: string;
-  purpose: 'register' | 'login';
+  purpose: 'register' | 'login' | 'reset';
   displayName?: string;
+  locale?: 'id' | 'en';
 }): Promise<OtpDeliveryResult> {
   const apiKey = process.env.RESEND_API_KEY?.trim();
   const fromAddress = process.env.OTP_FROM_EMAIL?.trim();
@@ -44,24 +52,42 @@ export async function deliverOtpChallenge(input: {
     }
     throw new OtpDeliveryError();
   }
-  const subject =
-    input.purpose === 'login'
+  const isEn = input.locale === 'en';
+  const isReset = input.purpose === 'reset';
+  const validMinutes = isReset ? 15 : 5;
+  const subject = isReset
+    ? isEn
+      ? `Reset your Komplain Jabar password: ${input.code}`
+      : `Kode Reset Kata Sandi Komplain Jabar: ${input.code}`
+    : input.purpose === 'login'
       ? `Kode OTP Login Komplain Jabar: ${input.code}`
       : `Kode Verifikasi Akun Komplain Jabar: ${input.code}`;
   const greetingName = input.displayName?.trim() || 'Warga Jabar';
+  const intro = isReset
+    ? isEn
+      ? 'use this 6-digit code to set a new password for your account'
+      : 'gunakan kode 6 digit berikut untuk membuat kata sandi baru akun Anda'
+    : 'gunakan kode OTP 6 digit berikut untuk melanjutkan verifikasi akun Anda';
+  const ignoreNote = isReset
+    ? isEn
+      ? 'Never share this code. If you did not request a password reset, ignore this email — your password stays unchanged.'
+      : 'Jangan bagikan kode ini kepada siapa pun. Jika bukan Anda yang meminta reset, abaikan email ini — kata sandi Anda tidak berubah.'
+    : 'Jangan bagikan kode ini kepada siapa pun. Jika bukan Anda yang meminta, abaikan email ini.';
 
   const html = `
     <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; max-width: 480px; margin: 0 auto; padding: 24px; color: #111418;">
       <h2 style="margin: 0 0 12px; color: #0b6656;">Komplain Jabar</h2>
-      <p style="margin: 0 0 16px; line-height: 1.5;">Halo <strong>${greetingName.replace(/[<>&"]/g, '')}</strong>, gunakan kode OTP 6 digit berikut untuk melanjutkan verifikasi akun Anda (berlaku 5 menit):</p>
+      <p style="margin: 0 0 16px; line-height: 1.5;">${isEn ? 'Hello' : 'Halo'} <strong>${greetingName.replace(/[<>&"]/g, '')}</strong>, ${intro} (${isEn ? `valid for ${validMinutes} minutes` : `berlaku ${validMinutes} menit`}):</p>
       <div style="font-family: monospace; font-size: 32px; font-weight: 800; letter-spacing: 6px; padding: 14px 20px; background: #f0f2f5; border-radius: 10px; text-align: center; color: #111418; margin: 16px 0;">
         ${input.code}
       </div>
-      <p style="margin: 16px 0 0; font-size: 13px; color: #54606d;">Jangan bagikan kode ini kepada siapa pun. Jika bukan Anda yang meminta, abaikan email ini.</p>
+      <p style="margin: 16px 0 0; font-size: 13px; color: #54606d;">${ignoreNote}</p>
     </div>
   `.trim();
 
-  const text = `Halo ${greetingName},\n\nKode OTP Komplain Jabar Anda: ${input.code} (berlaku 5 menit).\nJangan bagikan kode ini kepada siapa pun.`;
+  const text = isEn
+    ? `Hello ${greetingName},\n\nYour Komplain Jabar code: ${input.code} (valid for ${validMinutes} minutes).\n${ignoreNote}`
+    : `Halo ${greetingName},\n\nKode Komplain Jabar Anda: ${input.code} (berlaku ${validMinutes} menit).\n${ignoreNote}`;
 
   const res = await fetch('https://api.resend.com/emails', {
     method: 'POST',

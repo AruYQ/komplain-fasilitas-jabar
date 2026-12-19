@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { loginWithGoogleSandbox } from '@/lib/auth-users-store';
+import { getWebsiteUserPasswordFingerprint, loginWithGoogleSandbox } from '@/lib/auth-users-store';
 import { getRegionBySlug } from '@/lib/format';
 import {
   AUTH_SESSION_COOKIE_NAME,
@@ -101,6 +101,7 @@ export async function POST(request: Request) {
       displayName: user.displayName,
       role: user.role,
       provider: 'google',
+      pwv: (await getWebsiteUserPasswordFingerprint(user.id)) ?? '',
     });
 
     const response = NextResponse.json(
