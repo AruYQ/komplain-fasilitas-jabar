@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { BrandLogo } from '@/components/nav/BrandLogo';
 import { PrivacyPageView, TermsPageView } from '@/features/legal/LegalPagesView';
 import { RulesPageView } from '@/features/rules/RulesPageView';
@@ -22,6 +22,14 @@ import {
   type ClientAuthUser,
 } from '@/lib/dummy-auth';
 import { resolveApiErrorMessage } from '@/lib/api-error';
+import {
+  getConfirmPasswordState,
+  getEmailFormatState,
+  getOtpCodeState,
+  getPasswordChecks,
+  getUsernameState,
+  type LiveFieldState,
+} from '@/lib/auth-form-validation';
 import { useI18n } from '@/lib/preferences-store';
 import { applyTheme, useTheme } from '@/lib/theme-store';
 import { pushToast } from '@/lib/toast-store';
@@ -34,6 +42,7 @@ interface AuthPageViewProps {
 interface OtpChallengeState {
   email: string;
   purpose: 'login' | 'register';
+  emailVerified?: boolean;
   devOtpCode: string | null;
   sandboxReason?: 'missing_api_key' | 'resend_testing_sender_limit';
 }
@@ -83,6 +92,116 @@ async function resolveClientProfile(directUser: unknown): Promise<ClientAuthUser
   }
 }
 
+const VALIDATION_DEBOUNCE_MS = 500;
+
+/** Validation verdicts wait until typing pauses, like large apps do. */
+function useDebouncedValue<T>(value: T, delayMs = VALIDATION_DEBOUNCE_MS): T {
+  const [debounced, setDebounced] = useState(value);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebounced(value), delayMs);
+    return () => window.clearTimeout(timer);
+  }, [value, delayMs]);
+  return debounced;
+}
+
+function FieldStatus({
+  id,
+  state,
+  children,
+}: {
+  id: string;
+  state: LiveFieldState;
+  children: React.ReactNode;
+}) {
+  return (
+    <span
+      id={id}
+      className={`${styles.fieldStatus} ${
+        state === 'valid'
+          ? styles.fieldStatusValid
+          : state === 'invalid'
+            ? styles.fieldStatusInvalid
+            : ''
+      }`}
+      aria-live="polite"
+    >
+      <span aria-hidden="true">{state === 'valid' ? '✓' : state === 'invalid' ? '!' : '•'}</span>
+      <span>{children}</span>
+    </span>
+  );
+}
+
+function PasswordStrength({ password, isEn }: { password: string; isEn: boolean }) {
+  const debouncedPassword = useDebouncedValue(password);
+  const checks = getPasswordChecks(debouncedPassword);
+  const label =
+    debouncedPassword.length === 0
+      ? isEn
+        ? 'Not entered yet'
+        : 'Belum diisi'
+      : checks.score <= 1
+        ? isEn
+          ? 'Weak'
+          : 'Lemah'
+        : checks.score === 2
+          ? isEn
+            ? 'Fair'
+            : 'Cukup'
+          : checks.score === 3
+            ? isEn
+              ? 'Good'
+              : 'Baik'
+            : isEn
+              ? 'Strong — meets the requirements'
+              : 'Kuat — memenuhi syarat';
+  const criteria = [
+    [checks.hasLength, isEn ? '8–128 characters' : '8–128 karakter'],
+    [checks.hasUpper, isEn ? 'Uppercase' : 'Huruf besar'],
+    [checks.hasLower, isEn ? 'Lowercase' : 'Huruf kecil'],
+    [checks.hasNumber, isEn ? 'Number' : 'Angka'],
+  ] as const;
+  return (
+    <div className={styles.strengthBox} aria-live="polite">
+      <div className={styles.strengthRow}>
+        <div className={styles.strengthBars} aria-hidden="true">
+          {[1, 2, 3, 4].map((segment) => {
+            const active = checks.score >= segment;
+            const toneClass = !active
+              ? ''
+              : checks.score === 4
+                ? styles.strengthBarStrong
+                : checks.score >= 2
+                  ? styles.strengthBarFair
+                  : styles.strengthBarWeak;
+            return <span key={segment} className={`${styles.strengthBar} ${toneClass}`} />;
+          })}
+        </div>
+        <span
+          className={`${styles.strengthLabel} ${
+            password.length === 0
+              ? styles.strengthLabelNeutral
+              : checks.score === 4
+                ? styles.strengthLabelStrong
+                : checks.score >= 2
+                  ? styles.strengthLabelMedium
+                  : styles.strengthLabelWeak
+          }`}
+        >
+          {label}
+        </span>
+      </div>
+      <ul className={styles.strengthCriteria}>
+        {criteria.map(([met, text]) => (
+          <li key={text} className={`${styles.criterionItem} ${met ? styles.criterionMet : ''}`}>
+            <span aria-hidden="true">{met ? '✓' : '•'}</span>
+            <span>{text}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 function EmailDomainField({
   id,
   label,
@@ -103,6 +222,7 @@ function EmailDomainField({
   );
 
   const emit = (next: EmailParts) => {
+    setTouched(true);
     setParts(next);
     onChange(composeEmail(next));
   };
@@ -127,9 +247,16 @@ function EmailDomainField({
     }
   };
 
+  const [touched, setTouched] = useState(false);
+  const [blurred, setBlurred] = useState(false);
   const fullEmail = composeEmail(parts);
-  const validation = parts.localPart && parts.domain ? validateEmailAddress(fullEmail) : null;
-  const showError = Boolean(validation && !validation.valid && parts.domain.includes('.'));
+  const debouncedEmail = useDebouncedValue(fullEmail);
+  const validation = parts.localPart && parts.domain ? validateEmailAddress(debouncedEmail) : null;
+  const format = getEmailFormatState(debouncedEmail);
+  const showError = Boolean(
+    touched && blurred && validation && !validation.valid && parts.localPart,
+  );
+  const showValid = Boolean(touched && debouncedEmail === fullEmail && format.state === 'valid');
 
   return (
     <div className={styles.fieldGroup}>
@@ -147,6 +274,7 @@ function EmailDomainField({
           placeholder={isEn ? 'your.name' : 'nama.anda'}
           value={parts.localPart}
           onChange={(event) => handleLocalChange(event.target.value)}
+          onBlur={() => setBlurred(true)}
           aria-describedby={`${id}-hint`}
           aria-invalid={showError || undefined}
         />
@@ -164,6 +292,9 @@ function EmailDomainField({
               className={`${styles.input} ${styles.emailDomainInput}`}
               placeholder="binus.ac.id"
               value={parts.domain}
+              onBlur={() => setBlurred(true)}
+              aria-describedby={`${id}-hint`}
+              aria-invalid={showError || undefined}
               onChange={(event) =>
                 emit({
                   localPart: parts.localPart,
@@ -198,17 +329,27 @@ function EmailDomainField({
           </button>
         ))}
       </div>
-      <span
-        id={`${id}-hint`}
-        className={showError ? styles.emailErrorHint : styles.fieldHint}
-        role={showError ? 'alert' : undefined}
-      >
-        {showError
-          ? validation?.error
-          : isEn
+      {showError || showValid ? (
+        <FieldStatus id={`${id}-hint`} state={showValid ? 'valid' : 'invalid'}>
+          {showValid
+            ? isEn
+              ? 'Email format looks valid. This does not check whether an account exists.'
+              : 'Format email valid. Ini tidak memeriksa apakah akunnya ada.'
+            : format.suggestion
+              ? isEn
+                ? `Possible typo. Did you mean ${format.suggestion}?`
+                : `Sepertinya salah ketik. Maksud Anda ${format.suggestion}?`
+              : isEn
+                ? 'Check the email format and domain.'
+                : 'Periksa format dan domain email.'}
+        </FieldStatus>
+      ) : (
+        <span id={`${id}-hint`} className={styles.fieldHint}>
+          {isEn
             ? 'Or paste a full email to use its domain.'
             : 'Atau tempel email penuh untuk domain lain.'}
-      </span>
+        </span>
+      )}
     </div>
   );
 }
@@ -277,6 +418,9 @@ export function AuthPageView({ initialMode }: AuthPageViewProps) {
   const [registerEmail, setRegisterEmail] = useState('');
   const [regionSlug, setRegionSlug] = useState('kota-bandung');
   const [registerPassword, setRegisterPassword] = useState('');
+  const [registerPasswordConfirm, setRegisterPasswordConfirm] = useState('');
+  const [usernameBlurred, setUsernameBlurred] = useState(false);
+  const [displayNameBlurred, setDisplayNameBlurred] = useState(false);
   const [showRegisterPw, setShowRegisterPw] = useState(false);
   const [termsAccepted, setTermsAccepted] = useState(false);
 
@@ -327,24 +471,18 @@ export function AuthPageView({ initialMode }: AuthPageViewProps) {
     return () => window.clearInterval(timer);
   }, [forgotCooldown]);
 
-  const passwordChecks = useMemo(() => {
-    const hasLength = registerPassword.length >= 8;
-    const hasUpper = /[A-Z]/.test(registerPassword);
-    const hasLower = /[a-z]/.test(registerPassword);
-    const hasNumber = /[0-9]/.test(registerPassword);
-    const score = [hasLength, hasUpper, hasLower, hasNumber].filter(Boolean).length;
-    return { hasLength, hasUpper, hasLower, hasNumber, score };
-  }, [registerPassword]);
-
-  const strengthText = useMemo(() => {
-    if (registerPassword.length === 0) {
-      return isEn ? 'Not entered yet' : 'Belum diisi';
-    }
-    if (passwordChecks.score <= 1) return isEn ? 'Weak' : 'Lemah';
-    if (passwordChecks.score === 2) return isEn ? 'Fair' : 'Cukup';
-    if (passwordChecks.score === 3) return isEn ? 'Good' : 'Baik';
-    return isEn ? 'Strong' : 'Kuat';
-  }, [isEn, passwordChecks.score, registerPassword.length]);
+  const passwordChecks = getPasswordChecks(registerPassword);
+  const resetPasswordChecks = getPasswordChecks(resetPassword);
+  const debouncedRegisterConfirm = useDebouncedValue(registerPasswordConfirm);
+  const debouncedResetConfirm = useDebouncedValue(resetPasswordConfirm);
+  const debouncedUsername = useDebouncedValue(username);
+  const debouncedResetCode = useDebouncedValue(resetCode);
+  const debouncedLoginEmail = useDebouncedValue(loginEmail);
+  const registerConfirmState = getConfirmPasswordState(registerPassword, debouncedRegisterConfirm);
+  const resetConfirmState = getConfirmPasswordState(resetPassword, debouncedResetConfirm);
+  const usernameState = getUsernameState(debouncedUsername);
+  const resetCodeState = getOtpCodeState(debouncedResetCode);
+  const loginEmailFormat = getEmailFormatState(debouncedLoginEmail);
 
   const completeSignIn = async (directUser: unknown) => {
     const profile = await resolveClientProfile(directUser);
@@ -516,6 +654,7 @@ export function AuthPageView({ initialMode }: AuthPageViewProps) {
         enterOtpChallenge({
           email: data.email ?? loginEmail.trim().toLowerCase(),
           purpose: 'login',
+          emailVerified: data.emailVerified,
           devOtpCode: typeof data.devOtpCode === 'string' ? data.devOtpCode : null,
           sandboxReason: data.sandboxReason,
         });
@@ -555,6 +694,12 @@ export function AuthPageView({ initialMode }: AuthPageViewProps) {
       return;
     }
 
+    if (registerPasswordConfirm !== registerPassword) {
+      setErrorMessage(
+        isEn ? 'Password confirmation does not match.' : 'Konfirmasi kata sandi tidak sama.',
+      );
+      return;
+    }
     if (passwordChecks.score < 4) {
       setErrorMessage(
         isEn
@@ -604,6 +749,7 @@ export function AuthPageView({ initialMode }: AuthPageViewProps) {
         enterOtpChallenge({
           email: data.email ?? registerEmail.trim().toLowerCase(),
           purpose: 'register',
+          emailVerified: false,
           devOtpCode: typeof data.devOtpCode === 'string' ? data.devOtpCode : null,
           sandboxReason: data.sandboxReason,
         });
@@ -872,6 +1018,14 @@ export function AuthPageView({ initialMode }: AuthPageViewProps) {
       );
       return;
     }
+    if (!resetPasswordChecks.valid) {
+      setErrorMessage(
+        isEn
+          ? 'New password must be 8–128 characters with uppercase, lowercase, and a number.'
+          : 'Kata sandi baru wajib 8–128 karakter dengan huruf besar, huruf kecil, dan angka.',
+      );
+      return;
+    }
     if (resetPassword !== resetPasswordConfirm) {
       setErrorMessage(
         isEn ? 'The new passwords do not match.' : 'Kata sandi baru dan konfirmasinya tidak sama.',
@@ -930,9 +1084,13 @@ export function AuthPageView({ initialMode }: AuthPageViewProps) {
 
   const otpJoined = otpDigits.join('');
   const headerTitle = otpState
-    ? isEn
-      ? 'Verify 6-Digit OTP'
-      : 'Verifikasi Kode OTP'
+    ? otpState.purpose === 'register' || otpState.emailVerified === false
+      ? isEn
+        ? 'Verify your email'
+        : 'Verifikasi email Anda'
+      : isEn
+        ? 'Extra security check (2FA)'
+        : 'Pemeriksaan keamanan ekstra (2FA)'
     : isForgot
       ? isEn
         ? 'Forgot your password?'
@@ -946,9 +1104,13 @@ export function AuthPageView({ initialMode }: AuthPageViewProps) {
           : 'Daftar Akun Warga';
 
   const headerSubtitle = otpState
-    ? isEn
-      ? 'Enter the 6-digit verification code sent for your account security.'
-      : 'Masukkan 6 digit kode verifikasi untuk keamanan akun Anda.'
+    ? otpState.purpose === 'register' || otpState.emailVerified === false
+      ? isEn
+        ? `Enter the 6-digit code sent to ${otpState.email}. This one-time step proves the email is yours.`
+        : `Masukkan kode 6 digit yang dikirim ke ${otpState.email}. Langkah satu kali ini membuktikan email tersebut milik Anda.`
+      : isEn
+        ? `Your password was correct. Enter the 6-digit code sent to ${otpState.email} to finish signing in.`
+        : `Kata sandi Anda benar. Masukkan kode 6 digit yang dikirim ke ${otpState.email} untuk menyelesaikan proses masuk.`
     : isForgot
       ? forgotStep === 'done'
         ? isEn
@@ -1052,7 +1214,22 @@ export function AuthPageView({ initialMode }: AuthPageViewProps) {
               placeholder="123456"
               value={resetCode}
               onChange={(event) => setResetCode(event.target.value.replace(/\D/g, '').slice(0, 6))}
+              aria-describedby="reset-code-status"
+              aria-invalid={resetCodeState === 'invalid' || undefined}
             />
+            <FieldStatus id="reset-code-status" state={resetCodeState}>
+              {resetCodeState === 'valid'
+                ? isEn
+                  ? '6 digits entered. We will check the code when you submit.'
+                  : '6 digit terisi. Kode diperiksa saat Anda mengirim.'
+                : resetCode
+                  ? isEn
+                    ? `${resetCode.length}/6 digits — keep typing.`
+                    : `${resetCode.length}/6 digit — lanjutkan.`
+                  : isEn
+                    ? 'Enter the 6-digit code from your email.'
+                    : 'Masukkan kode 6 digit dari email.'}
+            </FieldStatus>
           </div>
 
           <div className={styles.fieldGroup}>
@@ -1088,11 +1265,7 @@ export function AuthPageView({ initialMode }: AuthPageViewProps) {
                 {showResetPw ? t.common.hide : t.common.show}
               </button>
             </div>
-            <span className={styles.fieldHint}>
-              {isEn
-                ? 'Min. 8 characters with uppercase, lowercase, and a number.'
-                : 'Min. 8 karakter dengan huruf besar, huruf kecil, dan angka.'}
-            </span>
+            <PasswordStrength password={resetPassword} isEn={isEn} />
           </div>
 
           <div className={styles.fieldGroup}>
@@ -1109,7 +1282,22 @@ export function AuthPageView({ initialMode }: AuthPageViewProps) {
               placeholder={isEn ? 'Repeat the new password' : 'Ulangi kata sandi baru'}
               value={resetPasswordConfirm}
               onChange={(event) => setResetPasswordConfirm(event.target.value)}
+              aria-describedby="reset-confirm-status"
+              aria-invalid={resetConfirmState === 'invalid' || undefined}
             />
+            <FieldStatus id="reset-confirm-status" state={resetConfirmState}>
+              {resetConfirmState === 'valid'
+                ? isEn
+                  ? 'Passwords match.'
+                  : 'Kata sandi sama.'
+                : resetConfirmState === 'invalid'
+                  ? isEn
+                    ? 'Passwords do not match yet.'
+                    : 'Kata sandi belum sama.'
+                  : isEn
+                    ? 'Repeat the new password to check for typos.'
+                    : 'Ulangi kata sandi baru untuk memeriksa salah ketik.'}
+            </FieldStatus>
           </div>
 
           <button type="submit" className={styles.submitBtn} disabled={submitting}>
@@ -1457,19 +1645,33 @@ export function AuthPageView({ initialMode }: AuthPageViewProps) {
                         </div>
                       </div>
 
-                      <label className={styles.checkboxRow}>
-                        <input
-                          type="checkbox"
-                          className={styles.checkboxInput}
-                          checked={requireOtp2fa}
-                          onChange={(event) => setRequireOtp2fa(event.target.checked)}
-                        />
-                        <span>
-                          {isEn
-                            ? 'Require 2FA OTP verification on sign-in'
-                            : 'Minta verifikasi OTP 2FA setiap masuk'}
-                        </span>
-                      </label>
+                      <div className={styles.twoFactorBox}>
+                        <label className={styles.checkboxRow}>
+                          <input
+                            type="checkbox"
+                            className={styles.checkboxInput}
+                            checked={requireOtp2fa}
+                            onChange={(event) => setRequireOtp2fa(event.target.checked)}
+                            aria-describedby="login-2fa-help"
+                          />
+                          <span>
+                            <strong>
+                              {isEn
+                                ? 'Extra security (2FA) for this sign-in'
+                                : 'Keamanan ekstra (2FA) untuk masuk kali ini'}
+                            </strong>
+                          </span>
+                        </label>
+                        <p id="login-2fa-help" className={styles.twoFactorHelp} aria-live="polite">
+                          {requireOtp2fa
+                            ? isEn
+                              ? `On: after your password is correct, we email a 6-digit code to ${loginEmailFormat.state === 'valid' ? loginEmail.trim().toLowerCase() : 'your account email'}. You finish signing in only after entering it.`
+                              : `Aktif: setelah kata sandi benar, kode 6 digit dikirim ke ${loginEmailFormat.state === 'valid' ? loginEmail.trim().toLowerCase() : 'email akun Anda'}. Anda baru selesai masuk setelah memasukkan kode itu.`
+                            : isEn
+                              ? 'Off: a correct password signs you in directly. If your email is not verified yet, we still send a one-time verification code.'
+                              : 'Nonaktif: kata sandi yang benar langsung membuat Anda masuk. Jika email belum terverifikasi, kami tetap mengirim kode verifikasi satu kali.'}
+                        </p>
+                      </div>
 
                       <div className={styles.forgotRow}>
                         <button
@@ -1514,7 +1716,26 @@ export function AuthPageView({ initialMode }: AuthPageViewProps) {
                             placeholder={isEn ? 'e.g. Raka Pratama' : 'Contoh: Raka Pratama'}
                             value={displayName}
                             onChange={(event) => setDisplayName(event.target.value)}
+                            onBlur={() => setDisplayNameBlurred(true)}
+                            aria-describedby="reg-display-name-status"
+                            aria-invalid={
+                              (displayNameBlurred && displayName.trim().length < 3) || undefined
+                            }
                           />
+                          {displayNameBlurred || displayName.trim().length >= 3 ? (
+                            <FieldStatus
+                              id="reg-display-name-status"
+                              state={displayName.trim().length >= 3 ? 'valid' : 'invalid'}
+                            >
+                              {displayName.trim().length >= 3
+                                ? isEn
+                                  ? 'Name looks good.'
+                                  : 'Nama sudah cukup.'
+                                : isEn
+                                  ? 'Use at least 3 characters.'
+                                  : 'Minimal 3 karakter.'}
+                            </FieldStatus>
+                          ) : null}
                         </div>
 
                         <div className={styles.fieldGroup}>
@@ -1536,8 +1757,35 @@ export function AuthPageView({ initialMode }: AuthPageViewProps) {
                             className={`${styles.input} mono`}
                             placeholder="raka.bandung"
                             value={username}
-                            onChange={(event) => setUsername(event.target.value.toLowerCase())}
+                            onChange={(event) =>
+                              setUsername(event.target.value.toLowerCase().replace(/\s/g, ''))
+                            }
+                            onBlur={() => setUsernameBlurred(true)}
+                            aria-describedby="reg-username-status"
+                            aria-invalid={
+                              (usernameBlurred && usernameState === 'invalid') || undefined
+                            }
                           />
+                          {username ? (
+                            <FieldStatus
+                              id="reg-username-status"
+                              state={
+                                usernameState === 'valid'
+                                  ? 'valid'
+                                  : usernameBlurred
+                                    ? 'invalid'
+                                    : 'neutral'
+                              }
+                            >
+                              {usernameState === 'valid'
+                                ? isEn
+                                  ? `Format is valid: u/${debouncedUsername}. Availability is confirmed when you submit.`
+                                  : `Format valid: u/${debouncedUsername}. Ketersediaan dipastikan saat daftar dikirim.`
+                                : isEn
+                                  ? 'Use 3–24 lowercase letters, numbers, dots, underscores, or hyphens.'
+                                  : 'Gunakan 3–24 huruf kecil, angka, titik, garis bawah, atau strip.'}
+                            </FieldStatus>
+                          ) : null}
                         </div>
                       </div>
 
@@ -1603,76 +1851,52 @@ export function AuthPageView({ initialMode }: AuthPageViewProps) {
                           </button>
                         </div>
 
-                        <div className={styles.strengthBox} aria-live="polite">
-                          <div className={styles.strengthRow}>
-                            <div className={styles.strengthBars} aria-hidden="true">
-                              {[1, 2, 3, 4].map((segment) => {
-                                const active = passwordChecks.score >= segment;
-                                const toneClass = !active
-                                  ? ''
-                                  : passwordChecks.score === 4
-                                    ? styles.strengthBarStrong
-                                    : passwordChecks.score >= 2
-                                      ? styles.strengthBarFair
-                                      : styles.strengthBarWeak;
-                                return (
-                                  <span
-                                    key={segment}
-                                    className={`${styles.strengthBar} ${toneClass}`}
-                                  />
-                                );
-                              })}
-                            </div>
-                            <span
-                              className={`${styles.strengthLabel} ${
-                                registerPassword.length === 0
-                                  ? styles.strengthLabelNeutral
-                                  : passwordChecks.score === 4
-                                    ? styles.strengthLabelStrong
-                                    : passwordChecks.score >= 2
-                                      ? styles.strengthLabelMedium
-                                      : styles.strengthLabelWeak
-                              }`}
-                            >
-                              {strengthText}
-                            </span>
-                          </div>
+                        <PasswordStrength password={registerPassword} isEn={isEn} />
+                      </div>
 
-                          <ul className={styles.strengthCriteria}>
-                            <li
-                              className={`${styles.criterionItem} ${
-                                passwordChecks.hasLength ? styles.criterionMet : ''
-                              }`}
-                            >
-                              <span className={styles.criterionDot} aria-hidden="true" />
-                              <span>{isEn ? '8+ characters' : 'Min. 8 karakter'}</span>
-                            </li>
-                            <li
-                              className={`${styles.criterionItem} ${
-                                passwordChecks.hasUpper ? styles.criterionMet : ''
-                              }`}
-                            >
-                              <span className={styles.criterionDot} aria-hidden="true" />
-                              <span>{isEn ? 'Uppercase' : 'Huruf besar'}</span>
-                            </li>
-                            <li
-                              className={`${styles.criterionItem} ${
-                                passwordChecks.hasLower ? styles.criterionMet : ''
-                              }`}
-                            >
-                              <span className={styles.criterionDot} aria-hidden="true" />
-                              <span>{isEn ? 'Lowercase' : 'Huruf kecil'}</span>
-                            </li>
-                            <li
-                              className={`${styles.criterionItem} ${
-                                passwordChecks.hasNumber ? styles.criterionMet : ''
-                              }`}
-                            >
-                              <span className={styles.criterionDot} aria-hidden="true" />
-                              <span>{isEn ? 'Number' : 'Angka'}</span>
-                            </li>
-                          </ul>
-                        </div>
+                      <div className={styles.fieldGroup}>
+                        <label htmlFor="reg-password-confirm" className={styles.label}>
+                          {isEn ? 'Confirm password' : 'Konfirmasi kata sandi'}
+                        </label>
+                        <input
+                          id="reg-password-confirm"
+                          type={showRegisterPw ? 'text' : 'password'}
+                          required
+                          minLength={8}
+                          autoComplete="new-password"
+                          className={styles.input}
+                          placeholder={isEn ? 'Repeat your password' : 'Ulangi kata sandi'}
+                          value={registerPasswordConfirm}
+                          onChange={(event) => setRegisterPasswordConfirm(event.target.value)}
+                          aria-describedby="reg-confirm-status"
+                          aria-invalid={registerConfirmState === 'invalid' || undefined}
+                        />
+                        <FieldStatus id="reg-confirm-status" state={registerConfirmState}>
+                          {registerConfirmState === 'valid'
+                            ? isEn
+                              ? 'Passwords match.'
+                              : 'Kata sandi sama.'
+                            : registerConfirmState === 'invalid'
+                              ? isEn
+                                ? 'Passwords do not match yet.'
+                                : 'Kata sandi belum sama.'
+                              : isEn
+                                ? 'Repeat your password to check for typos.'
+                                : 'Ulangi kata sandi untuk memeriksa salah ketik.'}
+                        </FieldStatus>
+                      </div>
+
+                      <div className={styles.twoFactorBox} role="note">
+                        <strong className={styles.twoFactorTitle}>
+                          {isEn
+                            ? 'Email verification, then optional 2FA'
+                            : 'Verifikasi email, lalu 2FA opsional'}
+                        </strong>
+                        <p className={styles.twoFactorHelp}>
+                          {isEn
+                            ? 'Signing up always sends a 6-digit code to your email once, to prove the address is yours. That is email verification, not 2FA. Later, on the sign-in form, you can turn on extra security (2FA) whenever you want a fresh code after your password.'
+                            : 'Daftar selalu mengirim kode 6 digit ke email Anda satu kali untuk membuktikan alamat itu milik Anda. Itu verifikasi email, bukan 2FA. Nanti di form masuk, Anda bisa menyalakan keamanan ekstra (2FA) kapan pun ingin kode baru setelah kata sandi.'}
+                        </p>
                       </div>
 
                       <label className={styles.checkboxRow}>
@@ -1715,8 +1939,8 @@ export function AuthPageView({ initialMode }: AuthPageViewProps) {
                             ? 'Creating account...'
                             : 'Mendaftarkan...'
                           : isEn
-                            ? 'Create Account & Send OTP'
-                            : 'Daftar & Kirim OTP'}
+                            ? 'Create account & email verification code'
+                            : 'Daftar & kirim kode verifikasi email'}
                       </button>
                     </form>
                   )}
@@ -1764,9 +1988,13 @@ export function AuthPageView({ initialMode }: AuthPageViewProps) {
                 ) : (
                   <div className={styles.devOtpBox} role="status" aria-live="polite">
                     <span className={styles.devOtpText}>
-                      {isEn
-                        ? 'A 6-digit OTP code has been sent to your email inbox (check Spam if needed).'
-                        : 'Kode OTP 6 digit telah dikirim ke kotak masuk email Anda (cek folder Spam bila belum muncul).'}
+                      {otpState.purpose === 'register' || otpState.emailVerified === false
+                        ? isEn
+                          ? 'Check your inbox (and Spam). This code verifies your email once; it is not a password.'
+                          : 'Cek kotak masuk (dan Spam). Kode ini memverifikasi email Anda satu kali; ini bukan kata sandi.'
+                        : isEn
+                          ? 'Check your inbox (and Spam). This 2FA code is only for this sign-in.'
+                          : 'Cek kotak masuk (dan Spam). Kode 2FA ini hanya untuk proses masuk kali ini.'}
                     </span>
                   </div>
                 )}
@@ -1803,6 +2031,16 @@ export function AuthPageView({ initialMode }: AuthPageViewProps) {
                   ))}
                 </div>
 
+                <FieldStatus id="otp-code-status" state={getOtpCodeState(otpJoined)}>
+                  {otpJoined.length === OTP_LENGTH
+                    ? isEn
+                      ? '6 digits entered. We will check the code when you submit.'
+                      : '6 digit terisi. Kode diperiksa saat Anda mengirim.'
+                    : isEn
+                      ? `${otpJoined.length}/6 digits entered.`
+                      : `${otpJoined.length}/6 digit terisi.`}
+                </FieldStatus>
+
                 <div className={styles.otpResendRow}>
                   <span>{isEn ? "Didn't receive the code?" : 'Belum menerima kode?'}</span>
                   <button
@@ -1835,8 +2073,12 @@ export function AuthPageView({ initialMode }: AuthPageViewProps) {
                       ? 'Verifying...'
                       : 'Memverifikasi...'
                     : isEn
-                      ? 'Verify & Sign In'
-                      : 'Verifikasi & Masuk'}
+                      ? otpState.purpose === 'register'
+                        ? 'Verify email & sign in'
+                        : 'Verify code & sign in'
+                      : otpState.purpose === 'register'
+                        ? 'Verifikasi email & masuk'
+                        : 'Verifikasi kode & masuk'}
                 </button>
               </form>
             )}
